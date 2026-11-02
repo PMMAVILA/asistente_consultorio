@@ -3,17 +3,39 @@ import { newId } from "./ids";
 import { defineStore } from "./store";
 
 // ───────────── Notas de la historia clínica ─────────────
-export interface ClinicalNote { id: number; t: string; /** ISO */ date: string }
+/**
+ * Registro de una sesión en la historia clínica (como el cuaderno): fecha, procedimiento narrado por el odontólogo,
+ * quién lo hizo y, si corresponde, el aporte (pago) de esa sesión.
+ */
+export interface ClinicalNote {
+  id: number; t: string; /** ISO */ date: string;
+  /** odontólogo que realizó el procedimiento (nombre con tratamiento) */ doc?: string;
+  /** cita de la sesión: de ahí salen los aportes (cobros) */ apptId?: number;
+  /** aporte anotado a mano (registros anteriores al sistema); si falta, se calcula desde los cobros */ aporte?: number;
+  /** ficha de personal de quien lo registró: solo él o un administrador pueden corregirlo */ author?: string;
+  /** última corrección (ISO) */ edited?: string;
+}
 export const notesStore = defineStore<Record<number, ClinicalNote[]>>("da-notes-v1", () => ({
   1: [
-    { id: 3, t: "Control mensual · Ajuste de arco superior. Sin dolor.", date: "2026-10-14" },
-    { id: 2, t: "Colocación de brackets · Metálicos, ambas arcadas.", date: "2026-04-10" },
-    { id: 1, t: "Primera consulta · Evaluación y plan de tratamiento.", date: "2026-03-20" },
+    { id: 3, t: "Control mensual · Ajuste de arco superior. Sin dolor.", date: "2026-10-14", doc: "Dra. Ana Quispe Huamán", aporte: 350 },
+    { id: 2, t: "Colocación de brackets · Metálicos, ambas arcadas.", date: "2026-04-10", doc: "Dra. Ana Quispe Huamán", aporte: 1200 },
+    { id: 1, t: "Primera consulta · Evaluación y plan de tratamiento.", date: "2026-03-20", doc: "Dra. Ana Quispe Huamán" },
   ],
 }), { remote: { name: "notes", empty: () => ({}) } });
 
-export function addNote(patientId: number, t: string, date: string) {
-  notesStore.update((all) => ({ ...all, [patientId]: [{ id: newId(), t, date }, ...(all[patientId] ?? [])] }));
+export type NoteExtra = Partial<Omit<ClinicalNote, "id" | "t" | "date">>;
+
+export function addNote(patientId: number, t: string, date: string, extra: NoteExtra = {}) {
+  notesStore.update((all) => ({ ...all, [patientId]: [{ id: newId(), t, date, ...extra }, ...(all[patientId] ?? [])] }));
+}
+
+/** Corrige un registro de la historia (la fecha de la corrección queda anotada). */
+export function updateNote(patientId: number, id: number, patch: Partial<Omit<ClinicalNote, "id">>) {
+  notesStore.update((all) => ({ ...all, [patientId]: (all[patientId] ?? []).map((n) => (n.id === id ? { ...n, ...patch, edited: new Date().toISOString() } : n)) }));
+}
+
+export function deleteNote(patientId: number, id: number) {
+  notesStore.update((all) => ({ ...all, [patientId]: (all[patientId] ?? []).filter((n) => n.id !== id) }));
 }
 
 // ───────────── Plan de tratamiento (por paciente) ─────────────

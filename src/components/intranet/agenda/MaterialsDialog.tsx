@@ -5,6 +5,8 @@ import type { Appt } from "@/lib/agenda";
 import { finishAttention } from "@/lib/agenda-actions";
 import { liquidateMaterials, matError } from "@/lib/materials";
 import { useMod } from "@/lib/mod";
+import { patientOf, patientsStore } from "@/lib/patients";
+import HistoriaForm from "../pacientes/HistoriaForm";
 import { toast } from "@/lib/toast";
 
 /**
@@ -15,6 +17,9 @@ export default function MaterialsDialog({ a, finish, sheet, onClose }: { a: Appt
   const { data } = useMod();
   const [lines, setLines] = useState<{ invId: string; qty: string }[]>([]);
   const [tried, setTried] = useState(false);
+  const [proc, setProc] = useState(false);
+  const [patients] = patientsStore.useStore();
+  const patient = patientOf(patients, a);
   const free = data.inv.filter((i) => !lines.some((l) => l.invId === i.id));
   const parsed = lines.map((l) => ({ invId: l.invId, qty: parseFloat(l.qty.replace(",", ".")) }));
   const err = matError(data.inv, parsed);
@@ -32,9 +37,22 @@ export default function MaterialsDialog({ a, finish, sheet, onClose }: { a: Appt
       if (r.low.length) msg += ` · stock bajo: ${r.low.join(", ")}`;
     }
     toast(msg || "Sin materiales que liquidar");
-    onClose();
+    // Al terminar la atención se pide el procedimiento de la sesión para la historia clínica (si el paciente está registrado).
+    if (finish && patient) setProc(true);
+    else onClose();
   }
   const inp = { ...fieldStyle, height: 42, fontSize: 15 };
+  if (proc && patient) {
+    return (
+      <Modal onClose={onClose} width={560} label="Procedimiento de la sesión" sheet={sheet} z={120}>
+        <div style={{ padding: 26, display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b style={{ fontSize: 22 }}>Procedimiento de la sesión</b><CloseBtn onClick={onClose} /></div>
+          <span style={{ fontSize: 14, color: "var(--ink-500)" }}>{a.p} · {a.s}. Queda en la historia clínica con la fecha, el odontólogo y los aportes de la sesión. Si prefieres, puedes hacerlo después desde la ficha del paciente.</span>
+          <HistoriaForm p={patient} appt={a} autoFocus onDone={onClose} />
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal onClose={onClose} width={520} label="Liquidación de materiales" sheet={sheet} z={120}>
       <div style={{ padding: 26, display: "flex", flexDirection: "column", gap: 14 }}>

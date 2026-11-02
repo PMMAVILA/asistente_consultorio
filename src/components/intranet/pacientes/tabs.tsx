@@ -6,13 +6,19 @@ import Icon, { type IconName } from "@/components/ui/Icon";
 import { STATUS_LABEL, hm } from "@/lib/agenda";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
-import { modStore, payInstallment } from "@/lib/mod";
-import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, addNote, advance, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance } from "@/lib/clinical";
+import { modStore, payInstallment, useMod } from "@/lib/mod";
+import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, advance, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance, deleteNote, updateNote } from "@/lib/clinical";
 import { newId } from "@/lib/ids";
 import { isISODate, labelDate, labelShort, todayISO } from "@/lib/dates";
 import { type Patient, patchPatient, samePatientName } from "@/lib/patients";
 import { type Payment, money, paymentsStore } from "@/lib/payments";
 import { useBrand } from "@/lib/brand";
+import { historyRows, historyTotal } from "@/lib/clinical-history";
+import { openHistory } from "@/lib/clinical-history-open";
+import { useMediaQuery } from "@/lib/media-query";
+import { currentUser, sessionStore } from "@/lib/session";
+import { btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
+import HistoriaForm from "./HistoriaForm";
 import { apptCode, receiptGroup, sessionGroup } from "@/lib/receipts";
 import { openSessionReceipt } from "@/lib/receipts-open";
 import { toast } from "@/lib/toast";
@@ -24,52 +30,129 @@ const payLabel = (d: string) => (isISODate(d) ? labelDate(d) : d);
 const primaryBtn: React.CSSProperties = { cursor: "pointer", padding: "12px 16px", borderRadius: 12, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontSize: 14, border: 0, fontFamily: "inherit" };
 const outlineBtn: React.CSSProperties = { cursor: "pointer", padding: "12px 16px", borderRadius: 12, boxShadow: "inset 0 0 0 1.5px var(--brand-200)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, background: "transparent", border: 0, fontFamily: "inherit" };
 
-// ───────────── Historia clínica (línea de tiempo) ─────────────
+// ───────────── Historia clínica evolutiva (como el cuaderno) ─────────────
+const HCOLS = "84px 1fr 170px 92px";
+
+function EditEntry({ n, pid, onDone }: { n: ClinicalNote; pid: number; onDone: () => void }) {
+  const doctors = useDoctors();
+  const [text, setText] = useState(n.t);
+  const [date, setDate] = useState(n.date);
+  const [doc, setDoc] = useState(n.doc ?? "");
+  const [aporte, setAporte] = useState(n.aporte !== undefined ? String(n.aporte) : "");
+  const ap = aporte.trim() === "" ? undefined : parseFloat(aporte.replace(",", "."));
+  const ok = text.trim().length >= 3 && !!date && !(ap !== undefined && !(ap >= 0));
+  const inp = { ...fieldStyle, height: 42, fontSize: 14 };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 12, boxShadow: "inset 0 0 0 1.5px var(--brand-200)" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 8 }}>
+        <input type="date" aria-label="Fecha" value={date} onChange={(e) => setDate(e.target.value)} style={inp} />
+        <select aria-label="Odontólogo" value={doc} onChange={(e) => setDoc(e.target.value)} style={inp}>
+          <option value="">— Odontólogo —</option>
+          {doc && !doctors.some((d) => d.full === doc) && <option value={doc}>{doc}</option>}
+          {doctors.map((d) => <option key={d.id} value={d.full}>{d.full}</option>)}
+        </select>
+        <input aria-label="Aporte anotado a mano (S/)" value={aporte} inputMode="decimal" className="tnum" onChange={(e) => setAporte(e.target.value)} placeholder="Aporte a mano (S/)" style={inp} />
+      </div>
+      <textarea aria-label="Procedimiento" value={text} onChange={(e) => setText(e.target.value)} rows={4} style={{ ...fieldStyle, height: "auto", minHeight: 90, padding: "10px 14px", fontSize: 14, resize: "vertical", fontFamily: "inherit" }} />
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <button type="button" onClick={onDone} style={btnOutline}>Cancelar</button>
+        <button type="button" disabled={!ok} onClick={() => { updateNote(pid, n.id, { t: text.trim(), date, doc: doc || undefined, aporte: ap }); toast("Registro corregido"); onDone(); }} style={btnPrimary(ok)}>Guardar corrección</button>
+      </div>
+    </div>
+  );
+}
+
 export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean }) {
   const [notes] = notesStore.useStore();
   const [payments] = paymentsStore.useStore();
   const [{ appts }] = agendaStore.useStore();
   const doctors = useDoctors();
-  const [text, setText] = useState("");
-  const can = text.trim().length > 2;
+  const brand = useBrand();
+  const { data: mod } = useMod();
+  const [session] = sessionStore.useStore();
+  const me = currentUser(session, mod);
+  const wide = useMediaQuery("(min-width: 760px)");
+  const [adding, setAdding] = useState(!!autoFocus);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [delId, setDelId] = useState<number | null>(null);
 
   const mine = appts.filter((a) => samePatientName(a.p, p.name));
   const next = mine.filter((a) => !["atendida", "cancelada", "no-show"].includes(a.st)).sort((x, y) => x.date.localeCompare(y.date) || x.slot - y.slot);
   const done = mine.filter((a) => a.st === "atendida");
   const pays = payments.filter((x) => samePatientName(x.patient, p.name));
+  const rows = historyRows(notes[p.id] ?? [], pays);
+  const total = historyTotal(rows);
+  const canEdit = (n: ClinicalNote) => me?.rol === "Administrador" || (!!n.author && n.author === me?.id);
   type Item = { ord: string; icon: IconName; t: string; d: string };
-  const timeline: Item[] = [
-    ...(notes[p.id] ?? []).map((n: ClinicalNote): Item => ({ ord: n.date + String(n.id).padStart(16, "0"), icon: "notebook-pen", t: n.t, d: labelDate(n.date) })),
-    ...pays.map((x): Item => ({ ord: (isISODate(x.date) ? x.date : x.at.slice(0, 10)) + String(x.id).padStart(16, "0"), icon: "banknote", t: `Pago registrado · ${money(x.amount)} (${x.method})`, d: payLabel(x.date) })),
+  const movements: Item[] = [
+    ...pays.map((x): Item => ({ ord: (isISODate(x.date) ? x.date : x.at.slice(0, 10)) + String(x.id).padStart(16, "0"), icon: "banknote", t: `Pago registrado · ${money(x.amount)} (${x.method})${x.voided ? " · anulado" : ""}`, d: payLabel(x.date) })),
     ...done.map((a): Item => ({ ord: a.date + "0".repeat(16), icon: "stethoscope", t: `${a.s} · atendida${doctors.find((d) => d.id === a.doc) ? " · " + doctors.find((d) => d.id === a.doc)!.full : ""}`, d: labelShort(a.date) })),
   ].sort((a, b) => b.ord.localeCompare(a.ord));
+  const head: React.CSSProperties = { fontSize: 11, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--ink-500)" };
+  const small = { ...btnOutline, minHeight: 34, padding: "0 12px", fontSize: 13 } as const;
 
-  function add() {
-    if (!can) return;
-    addNote(p.id, text.trim(), todayISO());
-    setText("");
-    toast("Nota agregada");
-  }
+  const actions = (n: ClinicalNote) => !canEdit(n) ? null : delId === n.id ? (
+    <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}>
+      <b style={{ color: "var(--error-fg)" }}>¿Eliminar este registro? Quedará solo en el historial de cambios.</b>
+      <button type="button" onClick={() => setDelId(null)} style={small}>No</button>
+      <button type="button" onClick={() => { deleteNote(p.id, n.id); setDelId(null); toast("Registro eliminado"); }} style={{ ...small, background: "var(--error-fg)", color: "#fff", boxShadow: "none" }}>Sí, eliminar</button>
+    </span>
+  ) : (
+    <span style={{ display: "inline-flex", gap: 8 }}>
+      <button type="button" onClick={() => setEditing(n.id)} style={small}>Corregir</button>
+      <button type="button" onClick={() => setDelId(n.id)} style={{ ...small, color: "var(--error-fg)" }}>Eliminar</button>
+    </span>
+  );
 
   return (
     <>
-      <div style={{ display: "flex", gap: 8 }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} aria-label="Nueva nota clínica" autoFocus={autoFocus} placeholder="Agregar nota clínica (ej. control, indicaciones, dolor)" className={s.input} style={{ height: 44, fontSize: 14, flex: 1 }} />
-        <button type="button" disabled={!can} onClick={add} style={{ cursor: can ? "pointer" : "not-allowed", padding: "0 18px", minHeight: 44, display: "flex", alignItems: "center", borderRadius: 12, background: can ? "var(--grad-btn)" : "var(--muted)", color: can ? "#fff" : "var(--ink-300)", fontWeight: 700, fontSize: 14, border: 0, fontFamily: "inherit" }}>Agregar</button>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div>
+          <b style={{ fontSize: 17 }}>Historia clínica</b>
+          <div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{rows.length} {rows.length === 1 ? "sesión registrada" : "sesiones registradas"} · aportes {money(total)}</div>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" onClick={() => { if (!openHistory({ clinic: brand.name, patient: { name: p.name, dni: p.dni }, rows })) toast("Permite ventanas emergentes para imprimir la historia"); }} style={outlineBtn}>Imprimir</button>
+          <button type="button" onClick={() => setAdding(!adding)} style={primaryBtn}>{adding ? "Cerrar" : "+ Registrar procedimiento"}</button>
+        </div>
       </div>
-      {timeline.map((t) => (
-        <div key={t.ord + t.t} style={{ display: "flex", gap: 14 }}>
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-            <span style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--brand-50)", color: "var(--brand-text)", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name={t.icon} size={16} /></span>
-            <span style={{ flex: 1, width: 2, background: "var(--line)" }} />
+      {adding && (
+        <div style={{ padding: 14, borderRadius: 14, boxShadow: "inset 0 0 0 1.5px var(--brand-200)" }}>
+          <HistoriaForm p={p} autoFocus={autoFocus} onDone={() => setAdding(false)} />
+        </div>
+      )}
+      {rows.length > 0 && wide && (
+        <div style={{ display: "grid", gridTemplateColumns: HCOLS, gap: 12, padding: "8px 12px", borderBottom: "2px solid var(--line)", ...head }}>
+          <span>Fecha</span><span>Procedimiento</span><span>Odontólogo</span><span style={{ textAlign: "right" }}>Aportes</span>
+        </div>
+      )}
+      {rows.map(({ note: n, aporte }) => editing === n.id ? <EditEntry key={n.id} n={n} pid={p.id} onDone={() => setEditing(null)} /> : (
+        <div key={n.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px", borderBottom: "1px solid var(--line)" }}>
+          <div style={wide ? { display: "grid", gridTemplateColumns: HCOLS, gap: 12, alignItems: "start" } : { display: "flex", flexDirection: "column", gap: 6 }}>
+            <b className="tnum" style={{ fontSize: 13 }}>{labelDate(n.date)}</b>
+            <span style={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{n.t}{n.edited && <span style={{ display: "block", fontSize: 11, color: "var(--ink-500)" }}>corregido el {labelDate(n.edited.slice(0, 10))}</span>}</span>
+            <span style={{ fontSize: 13, color: n.doc ? "var(--ink-900)" : "var(--ink-500)" }}>{wide ? "" : "Odontólogo: "}{n.doc ?? "—"}</span>
+            <b className="tnum" style={{ fontSize: 14, textAlign: wide ? "right" : "left" }}>{wide ? "" : "Aportes: "}{aporte > 0 ? money(aporte) : "—"}</b>
           </div>
-          <div style={{ paddingBottom: 14 }}>
-            <b style={{ fontSize: 15 }}>{t.t}</b>
-            <div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{t.d}</div>
-          </div>
+          {actions(n)}
         </div>
       ))}
-      {timeline.length === 0 && <div style={{ color: "var(--ink-500)", fontSize: 14 }}>Aún no hay registros en la historia clínica.</div>}
+      {rows.length > 0 && (
+        <div className="tnum" style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", fontWeight: 800, background: "var(--brand-50)", borderRadius: 10 }}><span>Total de aportes</span><span>{money(total)}</span></div>
+      )}
+      {rows.length === 0 && <div style={{ color: "var(--ink-500)", fontSize: 14 }}>Aún no hay sesiones en la historia clínica. Registra el procedimiento de cada sesión con «+ Registrar procedimiento».</div>}
+
+      {movements.length > 0 && (
+        <details>
+          <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 700, minHeight: 36, display: "flex", alignItems: "center" }}>Pagos y atenciones de la agenda ({movements.length})</summary>
+          {movements.map((t) => (
+            <div key={t.ord + t.t} style={{ display: "flex", gap: 12, padding: "8px 0", borderTop: "1px solid var(--line)", alignItems: "center" }}>
+              <Icon name={t.icon} style={{ color: "var(--brand-600)" }} />
+              <div style={{ fontSize: 14 }}>{t.t}<div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{t.d}</div></div>
+            </div>
+          ))}
+        </details>
+      )}
       <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4 }}>Próximas citas</div>
       {next.map((c) => (
         <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, padding: "8px 0", borderTop: "1px solid var(--line)" }}>

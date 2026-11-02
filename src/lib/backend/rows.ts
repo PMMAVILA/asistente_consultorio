@@ -22,7 +22,7 @@ export const rowToPayment = (r: Row): Payment => ({ id: Number(r.id), no: r.no a
 export const outboxToRow = (c: string, o: OutboxItem): Row => ({ clinic_id: c, id: o.id, kind: o.kind, channel: o.channel, patient: o.patient, phone: o.phone ?? null, appt_id: o.apptId ?? null, text: o.text, at: o.at, status: o.status });
 export const rowToOutbox = (r: Row): OutboxItem => ({ id: Number(r.id), kind: r.kind as OutboxItem["kind"], channel: r.channel as OutboxItem["channel"], patient: r.patient as string, ...(r.phone ? { phone: String(r.phone) } : {}), ...(r.appt_id != null ? { apptId: Number(r.appt_id) } : {}), text: r.text as string, at: r.at as string, status: r.status as OutboxItem["status"] });
 
-export const noteToRow = (c: string, patientId: number, n: ClinicalNote): Row => ({ clinic_id: c, id: n.id, patient_id: patientId, text: n.t, date: n.date });
+export const noteToRow = (c: string, patientId: number, n: ClinicalNote): Row => ({ clinic_id: c, id: n.id, patient_id: patientId, text: n.t, date: n.date, doctor: n.doc ?? null, appt_id: n.apptId ?? null, aporte: n.aporte ?? null, author: n.author ?? null, edited_at: n.edited ?? null });
 export const fileToRow = (c: string, patientId: number, f: PatientFile): Row => ({ clinic_id: c, id: f.id, patient_id: patientId, name: f.n, size_label: f.s, date: f.date });
 
 /** Agrupa filas por paciente conservando el orden de entrada. */
@@ -31,7 +31,7 @@ export function groupByPatient<T>(rows: Row[], conv: (r: Row) => T): Record<numb
   for (const r of rows) (out[Number(r.patient_id)] ??= []).push(conv(r));
   return out;
 }
-export const rowToNote = (r: Row): ClinicalNote => ({ id: Number(r.id), t: r.text as string, date: r.date as string });
+export const rowToNote = (r: Row): ClinicalNote => ({ id: Number(r.id), t: r.text as string, date: r.date as string, ...(r.doctor ? { doc: r.doctor as string } : {}), ...(r.appt_id != null ? { apptId: Number(r.appt_id) } : {}), ...(r.aporte != null ? { aporte: Number(r.aporte) } : {}), ...(r.author ? { author: r.author as string } : {}), ...(r.edited_at ? { edited: r.edited_at as string } : {}) });
 export const rowToFile = (r: Row): PatientFile => ({ id: Number(r.id), n: r.name as string, s: (r.size_label as string) ?? "", date: r.date as string });
 
 // ───────── Diferencias ─────────
