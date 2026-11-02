@@ -7,7 +7,7 @@ import { todayISO } from "@/lib/dates";
 import { discountLines } from "@/lib/charge-discount";
 import { commitDiscount, consumeCode } from "@/lib/discounts";
 import DiscountSection, { useChargeDiscount } from "../DiscountSection";
-import { type Plan, modStore, money0, payInstallment, saveMod, uid, useMod } from "@/lib/mod";
+import { type Plan, modStore, money0, saveMod, uid, useMod } from "@/lib/mod";
 import { parsePrice, serviceSessions, useMedia, activeServices } from "@/lib/media";
 import { patientsStore } from "@/lib/patients";
 import { PAY_METHODS, type PayMethod, addPayment } from "@/lib/payments";
@@ -181,9 +181,6 @@ function PlanDetail({ rec, onDone }: { rec: Plan; onDone: () => void }) {
   const cuota = Number(cuotaStr) || rec.cuota;
   const pc = Math.round((rec.paid / rec.n) * 100);
   const patient = patients.find((p) => p.name.toLowerCase() === rec.pac.toLowerCase());
-  const dc = useChargeDiscount(cuota);
-  const disc = dc.result;
-  const discOn = disc.t !== "" && !disc.err;
   const patchPlan = (p: Partial<Plan>, msg: string) => {
     const prev = modStore.get();
     saveMod({ ...prev, planes: prev.planes.map((x) => (x.id === rec.id ? { ...x, ...p } : x)) }, msg, prev);
@@ -193,15 +190,8 @@ function PlanDetail({ rec, onDone }: { rec: Plan; onDone: () => void }) {
     <>
       <SheetSub sub={`${rec.trat} · cuota ${rec.paid} de ${rec.n} · saldo ${money0((rec.n - rec.paid) * rec.cuota)}${rec.disc ? ` · descuento ${rec.disc.label} −${money0(rec.disc.amt)} sobre ${money0(rec.base ?? 0)}` : ""}`} badge={done ? "Completo" : `${pc}%`} tone={done ? G : pc < 30 ? N : W} />
       <TextField label="Monto por cuota (S/)" value={cuotaStr} num onChange={setCuotaStr} />
-      {!done && <DiscountSection dc={dc} base={cuota} />}
+      <SheetSub sub="Los planes de cuotas antiguos ya no admiten cobros: todo cobro debe ir enlazado a un tratamiento. Conviértelo a tratamientos en la ficha del paciente («Crear un plan de sesiones por servicio»)." badge="Solo lectura" tone={N} />
       <Actions items={[
-        { t: `Registrar pago de cuota ${rec.paid + 1}${discOn ? ` · ${money0(disc.total)}` : ""}`, kind: "p", icon: "banknote", off: done, run: () => {
-          if (done) return toast("No disponible en este estado");
-          if (disc.t !== "" && (disc.err || !(disc.total > 0))) return toast(disc.err || "El descuento cubre todo el monto: el cobro debe ser mayor a S/ 0");
-          payInstallment(rec.id, cuota, discOn ? disc : undefined);
-          if (discOn) commitDiscount(disc);
-          onDone();
-        } },
         { t: "Guardar nueva cuota", icon: "save", run: () => patchPlan({ cuota }, "Cuota actualizada") },
       ]} />
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

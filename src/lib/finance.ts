@@ -1,6 +1,7 @@
-import { discountOfConcept } from "./charge-discount";
+import { discountLines, discountOfConcept } from "./charge-discount";
+import type { DiscResult } from "./discounts";
 import { discountItems, payItem, planItems, plansStore, restoreDiscount } from "./clinical";
-import { PAY_METHODS, type PayMethod, type Payment, money, paymentsStore } from "./payments";
+import { PAY_METHODS, type PayMethod, type Payment, addPayment, money, paymentsStore } from "./payments";
 import { type Range, limaDateOf } from "./reports";
 
 /** Cobros cuya fecha (Lima) cae dentro del rango, de los más recientes a los más antiguos. */
@@ -63,4 +64,15 @@ export function deletePayment(p: Payment) {
   if (!cur) return;
   if (!cur.voided) setVoided(cur, true);
   paymentsStore.update((l) => l.filter((x) => x.id !== p.id));
+}
+
+/**
+ * Cobro de un tratamiento del plan (desde Finanzas): registra el pago enlazado al tratamiento y al paciente y actualiza lo pagado del plan.
+ * Con descuento, se cobra menos, el concepto deja constancia y el precio del tratamiento baja por el descuento. El uso del código lo registra quien llama.
+ */
+export function chargeToItem(i: { patientId: number; patient: string; itemId: string; concept: string; amount: number; method: PayMethod; date: string; disc?: DiscResult }): Payment {
+  const d = discountLines([{ concept: i.concept, amount: i.amount }], i.disc)[0];
+  const pay = addPayment({ patient: i.patient, concept: d.concept, amount: d.amount, method: i.method, date: i.date, itemId: i.itemId, patientId: i.patientId });
+  plansStore.update((all) => (all[i.patientId] ? { ...all, [i.patientId]: discountItems(payItem(all[i.patientId], i.itemId, d.amount), [{ id: i.itemId, amt: d.share }]) } : all));
+  return pay;
 }

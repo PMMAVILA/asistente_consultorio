@@ -148,7 +148,7 @@ export default function Pacientes() {
       {matsFor && <MaterialsDialog a={matsFor.a} finish={matsFor.finish} sheet={!wide} onClose={() => setMatsFor(null)} />}
       {modal === "new" && <NewPatientDialog sheet={!wide} onClose={() => setModal(null)} toastText="Paciente creado · completa la historia inicial" onCreated={(np) => { setSelId(np.id); setView("detail"); setTab("anam"); }} />}
       {modal === "plan" && cur && <PlanDialog p={cur} seed={seed} sheet={!wide} onClose={() => setModal(null)} onCreated={() => setTab("plan")} />}
-      {modal === "pay" && cur && <PayDialog key={payFor ?? "libre"} p={cur} concept="" itemId={payFor} sheet={!wide} onClose={() => setModal(null)} onSaved={() => setTab(payFor ? "plan" : "pagos")} />}
+      {modal === "pay" && cur && <PayDialog key={payFor ?? "libre"} p={cur} itemId={payFor} sheet={!wide} onClose={() => setModal(null)} onSaved={() => setTab(payFor ? "plan" : "pagos")} />}
     </div>
   );
 }
@@ -225,7 +225,7 @@ function PlanDialog({ p, seed, sheet, onClose, onCreated }: { p: Patient; seed?:
 interface PayLineState { on: boolean; amount: string }
 
 /** Registrar pago desde la ficha: uno o varios tratamientos en un mismo cobro, asociados a una cita (un solo comprobante por cita). */
-function PayDialog({ p, concept, itemId, sheet, onClose, onSaved }: { p: Patient; concept: string; itemId?: string; sheet: boolean; onClose: () => void; onSaved: () => void }) {
+function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?: string; sheet: boolean; onClose: () => void; onSaved: () => void }) {
   const items = planItems(plansStore.get()[p.id]);
   const appts = agendaStore.get().appts.filter((a) => a.p === p.name && !["cancelada", "bloqueo", "no-show", "reprogramada"].includes(a.st)).sort((x, y) => y.date.localeCompare(x.date) || y.slot - x.slot).slice(0, 8);
   const [apptId, setApptId] = useState<string>(() => { const t = todaysApptOf(appts, p.name, todayISO()); return t ? String(t.id) : ""; });
@@ -233,15 +233,13 @@ function PayDialog({ p, concept, itemId, sheet, onClose, onSaved }: { p: Patient
   const [lines, setLines] = useState<Record<string, PayLineState>>(() => {
     const o: Record<string, PayLineState> = {};
     for (const x of items) o[x.id] = { on: x.id === itemId, amount: suggested(x) };
-    o.free = { on: items.length === 0 || (!itemId && concept !== ""), amount: "" };
     return o;
   });
-  const [free, setFree] = useState(concept);
   const [method, setMethod] = useState<PayMethod>("Efectivo");
   const [tried, setTried] = useState(false);
   const num = (v: string) => parseFloat(v.replace(",", "."));
   const patchLine = (k: string, x: Partial<PayLineState>) => setLines((l) => ({ ...l, [k]: { ...l[k], ...x } }));
-  const chosen = [...items.map((x) => ({ key: x.id, item: x as PlanItem | undefined })), { key: "free", item: undefined as PlanItem | undefined }].filter((c) => lines[c.key]?.on);
+  const chosen = items.map((x) => ({ key: x.id, item: x })).filter((c) => lines[c.key]?.on);
   const total = chosen.reduce((n, c) => n + (num(lines[c.key].amount) > 0 ? num(lines[c.key].amount) : 0), 0);
   const dc = useChargeDiscount(total);
   const disc = dc.result;
@@ -250,7 +248,8 @@ function PayDialog({ p, concept, itemId, sheet, onClose, onSaved }: { p: Patient
   function save() {
     if (!valid) return setTried(true);
     const appt = appts.find((a) => String(a.id) === apptId);
-    const payLines = chosen.map((c) => ({ concept: c.item ? c.item.name : free.trim() || "Pago", amount: num(lines[c.key].amount), ...(c.item ? { itemId: c.item.id } : {}) }));
+    // Todo cobro va enlazado a un tratamiento del plan del paciente.
+    const payLines = chosen.map((c) => ({ concept: c.item.name, amount: num(lines[c.key].amount), itemId: c.item.id }));
     const dl = discountLines(payLines, disc.t ? disc : undefined);
     addPayments(dl.map((d) => ({ concept: d.concept, amount: d.amount, ...(d.line.itemId ? { itemId: d.line.itemId } : {}) })), { patient: p.name, method, date: appt ? apptWhenShort(appt) : todayISO(), patientId: p.id, ...(appt ? { apptId: appt.id } : {}) });
     plansStore.update((all) => {
@@ -273,8 +272,7 @@ function PayDialog({ p, concept, itemId, sheet, onClose, onSaved }: { p: Patient
       </label>
       {lines[k].on && (
         <>
-          {k === "free" && <input aria-label="Concepto" value={free} onChange={(e) => setFree(e.target.value)} placeholder="Concepto (ej. Consulta)" style={{ ...fieldStyle, height: 42, fontSize: 14 }} />}
-          <input aria-label={`Monto de ${k === "free" ? "otro concepto" : items.find((x) => x.id === k)?.name}`} value={lines[k].amount} inputMode="decimal" className="tnum" onChange={(e) => patchLine(k, { amount: e.target.value })} placeholder="Monto (S/)" style={{ ...fieldStyle, height: 44, fontSize: 16, fontWeight: 700, border: border(num(lines[k].amount) > 0, tried) }} />
+          <input aria-label={`Monto de ${items.find((x) => x.id === k)?.name}`} value={lines[k].amount} inputMode="decimal" className="tnum" onChange={(e) => patchLine(k, { amount: e.target.value })} placeholder="Monto (S/)" style={{ ...fieldStyle, height: 44, fontSize: 16, fontWeight: 700, border: border(num(lines[k].amount) > 0, tried) }} />
         </>
       )}
     </div>
@@ -290,7 +288,7 @@ function PayDialog({ p, concept, itemId, sheet, onClose, onSaved }: { p: Patient
       <div style={{ ...labelStyle, display: "flex", flexDirection: "column", gap: 8 }}>
         Tratamientos que se pagan ahora
         {items.map((x) => check(x.id, x.name, `saldo ${money(itemBalance(x))} · ${initialDue(x) > 0 ? `pago inicial ${money(initialDue(x))} pendiente` : `sesión ${money(sessionPrice(x))}`}`))}
-        {check("free", items.length ? "Otro concepto (sin tratamiento)" : "Pago libre")}
+        {items.length === 0 && <div role="alert" style={{ padding: 12, borderRadius: 12, background: "var(--warning-bg)", color: "var(--warning-fg)", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>Este paciente aún no tiene tratamientos. Todo pago debe ir enlazado a un tratamiento: agrégalo primero en «Plan de tratamiento».</div>}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {PAY_METHODS.map((m) => <button key={m} type="button" aria-pressed={m === method} onClick={() => setMethod(m)} style={chipStyle(m === method, { padding: "11px 14px" })}>{m}</button>)}

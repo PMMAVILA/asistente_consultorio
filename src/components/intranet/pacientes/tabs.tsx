@@ -6,7 +6,7 @@ import Icon, { type IconName } from "@/components/ui/Icon";
 import { STATUS_LABEL, hm } from "@/lib/agenda";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
-import { modStore, payInstallment, useMod } from "@/lib/mod";
+import { modStore, useMod } from "@/lib/mod";
 import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, advance, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance, deleteNote, updateNote } from "@/lib/clinical";
 import { newId } from "@/lib/ids";
 import { isISODate, labelDate, labelShort, todayISO } from "@/lib/dates";
@@ -265,7 +265,6 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
 
       {mine.map((m) => {
         const v = Math.min(100, Math.round((m.paid / Math.max(1, m.n)) * 100));
-        const done = m.paid >= m.n;
         return (
           <div key={m.id} style={card}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
@@ -274,9 +273,9 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--ink-500)" }}><span>Cuotas pagadas</span><b className="tnum" style={{ color: "var(--ink-900)" }}>{m.paid} de {m.n} · {v}%</b></div>
             {bar(v, "pay")}
+            <div style={{ fontSize: 12, color: "var(--warning-fg)", fontWeight: 600 }}>Plan antiguo sin tratamientos: para cobrar, conviértelo con «Crear un plan de sesiones por servicio».</div>
             <div className="tnum" style={{ fontSize: 14, color: "var(--ink-500)" }}>{money(m.cuota)} por cuota · saldo {money((m.n - m.paid) * m.cuota)}{m.disc ? ` · descuento ${m.disc.label}` : ""}</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" disabled={done} onClick={() => payInstallment(m.id)} style={{ ...primaryBtn, opacity: done ? 0.5 : 1 }}>{done ? "Plan pagado" : `Registrar cuota ${m.paid + 1} (${money(m.cuota)})`}</button>
               <button type="button" onClick={() => onCreate((m.svcs ?? [m.trat]).map((name) => ({ name, total: Math.max(1, Math.ceil(m.n / (m.svcs?.length || 1))), price: Math.round(((m.n * m.cuota) / (m.svcs?.length || 1)) * 100) / 100 })))} style={outlineBtn}>Crear un plan de sesiones por servicio</button>
             </div>
           </div>

@@ -1,8 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { discountOfConcept } from "./charge-discount";
 import { type TreatmentPlan, planItems, plansStore, unadvance } from "./clinical";
-import { correctPayment, deletePayment, setVoided } from "./finance";
-import { type Payment, paymentsStore } from "./payments";
+import { chargeToItem, correctPayment, deletePayment, setVoided } from "./finance";
+import { type Payment, UNLINKED_PAYMENT, addPayment, addPayments, paymentsStore } from "./payments";
 
 // Los almacenes usan localStorage del navegador: se simula uno en memoria.
 beforeAll(() => {
@@ -87,5 +87,29 @@ describe("corregir y retornar pagos del plan", () => {
     deletePayment(pay(999, 10));
     expect(paymentsStore.get()).toHaveLength(1);
     expect(item().paid).toBe(180);
+  });
+});
+
+describe("todo cobro va enlazado a un tratamiento", () => {
+  const base = { patient: "Ana", concept: "Consulta", amount: 50, method: "Efectivo" as const, date: "" };
+  it("no deja registrar un cobro sin tratamiento o sin paciente", () => {
+    expect(() => addPayment(base)).toThrow(UNLINKED_PAYMENT);
+    expect(() => addPayment({ ...base, itemId: "a" })).toThrow(UNLINKED_PAYMENT);
+    expect(() => addPayment({ ...base, patientId: PID })).toThrow(UNLINKED_PAYMENT);
+    expect(() => addPayments([{ concept: "Consulta", amount: 50 }], { patient: "Ana", method: "Efectivo", date: "", patientId: PID })).toThrow(UNLINKED_PAYMENT);
+    expect(paymentsStore.get()).toEqual([]); // no quedó nada a medias
+  });
+  it("un cobro enlazado suma en Finanzas y en el plan por el mismo monto", () => {
+    const p = chargeToItem({ patientId: PID, patient: "Ana", itemId: "a", concept: "Ortodoncia", amount: 100, method: "Yape", date: "" });
+    expect(p).toMatchObject({ itemId: "a", patientId: PID, amount: 100 });
+    expect(paymentsStore.get().reduce((n, x) => n + x.amount, 0)).toBe(100);
+    expect(item().paid).toBe(280); // 180 + 100
+  });
+  it("con descuento se cobra menos, el plan baja su precio y el saldo cuadra", () => {
+    const disc = { amt: 20, label: "CONTROL20", err: "", t: "code" as const, id: "k1", total: 80 };
+    const p = chargeToItem({ patientId: PID, patient: "Ana", itemId: "a", concept: "Ortodoncia", amount: 100, method: "Efectivo", date: "", disc });
+    expect(p.amount).toBe(80);
+    expect(p.concept).toBe("Ortodoncia (desc. CONTROL20 −S/ 20)");
+    expect(item()).toMatchObject({ paid: 260, price: 360 });
   });
 });

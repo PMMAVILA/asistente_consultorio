@@ -31,7 +31,19 @@ export const paymentsStore = defineStore<Payment[]>("da-payments-v1", () => [], 
 export const money = (n: number) =>
   "S/ " + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Mensaje cuando se intenta cobrar sin tratamiento. */
+export const UNLINKED_PAYMENT = "Un cobro debe ir enlazado a un tratamiento del paciente";
+
+/**
+ * Todo cobro va enlazado a un tratamiento del plan de un paciente: así el perfil del paciente y Finanzas siempre muestran el mismo monto.
+ * Las pantallas lo garantizan (piden o crean el tratamiento); esta es la última barrera.
+ */
+export function assertLinked(itemId: string | undefined, patientId: number | undefined) {
+  if (!itemId || patientId === undefined) throw new Error(UNLINKED_PAYMENT);
+}
+
 export function addPayment(p: Omit<Payment, "id" | "no" | "at">): Payment {
+  assertLinked(p.itemId, p.patientId);
   let created!: Payment;
   paymentsStore.update((list) => {
     created = { ...p, id: newId(), no: receiptNoFor(list, p.apptId), at: new Date().toISOString() };
@@ -56,6 +68,7 @@ export const nextReceiptNumber = (list: Pick<Payment, "no">[]) => lastReceiptNum
 /** Cobro de varios tratamientos en una misma sesión: un comprobante por cita, con una línea por tratamiento (también los cobros posteriores de esa cita). */
 export function addPayments(lines: { concept: string; amount: number; itemId?: string }[], common: Omit<Payment, "id" | "no" | "at" | "concept" | "amount" | "itemId">): Payment[] {
   const out: Payment[] = [];
+  for (const l of lines) assertLinked(l.itemId, common.patientId);
   paymentsStore.update((list) => {
     // Un solo comprobante por cita: si la sesión ya tiene uno, los cobros siguientes lo comparten.
     const no = receiptNoFor(list, common.apptId);

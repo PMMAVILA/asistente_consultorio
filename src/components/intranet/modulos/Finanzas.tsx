@@ -5,7 +5,7 @@ import { limaHM } from "@/lib/attention";
 import { consumeCode } from "@/lib/discounts";
 import { useBrand } from "@/lib/brand";
 import { MONTHS_LONG, labelLong, labelShort } from "@/lib/dates";
-import { deletePayment, paymentsInRange, setVoided, sumLive, totalsByMethod } from "@/lib/finance";
+import { chargeToItem, deletePayment, paymentsInRange, setVoided, sumLive, totalsByMethod } from "@/lib/finance";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import { useToday } from "@/lib/hooks";
 import { type FinItem, modStore, money0, saveMod, uid, useMod } from "@/lib/mod";
@@ -15,11 +15,12 @@ import { openSessionReceipt } from "@/lib/receipts-open";
 import { apptCode, sessionGroup } from "@/lib/receipts";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
-import { PAY_METHODS, type PayMethod, type Payment, addPayment, paymentsStore } from "@/lib/payments";
+import { PAY_METHODS, type PayMethod, type Payment, paymentsStore } from "@/lib/payments";
+import { itemBalance, planItems, plansStore, suggestedPayment } from "@/lib/clinical";
 import { limaDateOf, periodRange } from "@/lib/reports";
 import { toast } from "@/lib/toast";
 import { DiscountFields, DiscountSummary, useDiscount } from "./common";
-import { Actions, ChipField, E, G, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
+import { Actions, ChipField, E, G, ListField, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
 
 type Sel = null | { mode: "new" } | { id: string };
 const FILTERS = ["Hoy", "Semana", "Mes", "Año", "Por cobrar"];
@@ -151,38 +152,56 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
 
 function NewCharge({ onDone }: { onDone: () => void }) {
   const { data: d } = useMod();
-  const [f, setF] = useState({ pac: "", con: "", a: "", m: "Efectivo" as PayMethod, st: "Cobrado" as "Cobrado" | "Pendiente" });
+  const [patients] = patientsStore.useStore();
+  const [plans] = plansStore.useStore();
+  const [pac, setPac] = useState<string[]>([]);
+  const [trat, setTrat] = useState<string[]>([]);
+  const [f, setF] = useState({ a: "", m: "Efectivo" as PayMethod, st: "Cobrado" as "Cobrado" | "Pendiente" });
+  const patient = patients.find((x) => String(x.id) === pac[0]);
+  const items = patient ? planItems(plans[patient.id]) : [];
+  const item = items.find((x) => x.id === trat[0]);
   const base = Number(f.a) || 0;
   const dc = useDiscount(base, d.desc);
   const r = dc.result;
+  const pickPatient = (v: string[]) => { setPac(v); setTrat([]); setF((x) => ({ ...x, a: "" })); };
+  const pickItem = (v: string[]) => { setTrat(v); const it = items.find((x) => x.id === v[0]); setF((x) => ({ ...x, a: it ? String(suggestedPayment(it) || "") : "" })); };
   function save() {
-    if (f.pac.trim().length < 3) return toast("Indica el paciente");
-    if (f.con.trim().length < 2) return toast("Indica el concepto");
+    if (!patient) return toast("Elige al paciente");
+    if (!item) return toast("Elige el tratamiento al que corresponde el cobro");
     if (!(base > 0)) return toast("Indica el monto");
+    if (base > itemBalance(item) + 0.005) return toast(`El monto supera el saldo del tratamiento (${money0(itemBalance(item))})`);
     if (r.err) return toast(r.err);
-    const cobr = f.st === "Cobrado";
-    const con = f.con.trim() + (r.t ? ` (desc. ${r.label} −${money0(r.amt)})` : "");
+    if (r.t && !(r.total > 0)) return toast("El descuento cubre todo el monto: el cobro debe ser mayor a S/ 0");
     const prev = modStore.get();
-    if (cobr) {
-      addPayment({ patient: f.pac.trim(), concept: con, amount: r.total, method: f.m, date: "" });
+    if (f.st === "Cobrado") {
+      chargeToItem({ patientId: patient.id, patient: patient.name, itemId: item.id, concept: item.name, amount: base, method: f.m, date: "", disc: r.t ? r : undefined });
       if (r.t) saveMod({ ...prev, desc: consumeCode(prev.desc, r) });
+      toast("Cobro registrado · figura en Finanzas, en el plan del paciente y en Reportes" + (r.t ? ` · descuento ${r.label}` : ""));
     } else {
-      const rec: FinItem = { id: uid(), c: `${f.pac.trim()} · ${f.con.trim()}`, pac: f.pac.trim(), con: f.con.trim(), m: "", a: r.total, st: "pendiente", at: new Date().toISOString(), ...(r.t ? { base, disc: { t: r.t, label: r.label, amt: r.amt } } : {}) };
+      const rec: FinItem = { id: uid(), c: `${patient.name} · ${item.name}`, pac: patient.name, con: item.name, m: "", a: r.total, st: "pendiente", at: new Date().toISOString(), itemId: item.id, patientId: patient.id, ...(r.t ? { base, disc: { t: r.t, label: r.label, amt: r.amt } } : {}) };
       saveMod({ ...prev, fin: [rec, ...prev.fin], desc: consumeCode(prev.desc, r) }, "Pendiente registrado" + (r.t ? ` · descuento ${r.label}` : ""), prev);
     }
-    if (cobr) toast("Cobro registrado · figura en Finanzas y en Reportes" + (r.t ? ` · descuento ${r.label}` : ""));
     onDone();
   }
   return (
     <>
-      <TextField label="Paciente" value={f.pac} onChange={(pac) => setF({ ...f, pac })} />
-      <TextField label="Concepto" value={f.con} onChange={(con) => setF({ ...f, con })} />
-      <TextField label="Monto antes de descuento (S/)" value={f.a} num onChange={(a) => setF({ ...f, a })} />
-      <DiscountFields input={dc.input} set={dc.set} desc={d.desc} />
-      <ChipField label="Método de pago" value={f.m} options={PAY_METHODS} onChange={(m) => setF({ ...f, m })} />
-      <ChipField label="Estado" value={f.st} options={["Cobrado", "Pendiente"] as const} onChange={(st) => setF({ ...f, st })} />
-      <DiscountSummary base={base} total={r.total} amt={r.amt} label={r.label} err={r.err} />
-      <Actions items={[{ t: `Registrar · ${money0(r.total)}`, kind: "p", icon: "check", run: save }]} />
+      <SheetSub sub="Todo cobro va enlazado a un tratamiento del plan del paciente, así su perfil y Finanzas siempre muestran el mismo monto." />
+      <ListField label="Paciente (busca por DNI o nombre)" value={pac} onChange={pickPatient} minChars={3} maxShown={6} hint="Escribe al menos 3 dígitos del DNI o parte del nombre"
+        items={patients.map((p) => ({ v: String(p.id), t: p.name, r: `DNI ${p.dni}` }))} />
+      {patient && items.length === 0 && <SheetSub sub={`${patient.name} aún no tiene tratamientos. Créalo primero en Planes de tratamiento («Nuevo plan») o en su ficha, y luego registra el cobro.`} badge="Sin tratamiento" tone={E} />}
+      {patient && items.length > 0 && (
+        <ListField label="Tratamiento" value={trat} onChange={pickItem} items={items.map((x) => ({ v: x.id, t: x.name, r: `saldo ${money0(itemBalance(x))}` }))} />
+      )}
+      {item && (
+        <>
+          <TextField label="Monto antes de descuento (S/)" value={f.a} num onChange={(a) => setF({ ...f, a })} />
+          <DiscountFields input={dc.input} set={dc.set} desc={d.desc} />
+          <ChipField label="Método de pago" value={f.m} options={PAY_METHODS} onChange={(m) => setF({ ...f, m })} />
+          <ChipField label="Estado" value={f.st} options={["Cobrado", "Pendiente"] as const} onChange={(st) => setF({ ...f, st })} />
+          <DiscountSummary base={base} total={r.total} amt={r.amt} label={r.label} err={r.err} />
+          <Actions items={[{ t: `Registrar · ${money0(r.total)}`, kind: "p", icon: "check", run: save }]} />
+        </>
+      )}
     </>
   );
 }
@@ -194,6 +213,7 @@ function Charge({ rec, onDone }: { rec: FinItem; onDone: () => void }) {
   const base0 = rec.base ?? rec.a;
   const dc = useDiscount(base0, d.desc);
   const r = dc.result;
+  const linked = rec.itemId !== undefined && rec.patientId !== undefined;
   const patch = (p: Partial<FinItem>, msg: string, desc?: typeof d.desc) => {
     const prev = modStore.get();
     saveMod({ ...prev, desc: desc ?? prev.desc, fin: prev.fin.map((x) => (x.id === rec.id ? { ...x, ...p } : x)) }, msg, prev);
@@ -214,11 +234,12 @@ function Charge({ rec, onDone }: { rec: FinItem; onDone: () => void }) {
       <SheetSub sub={`${money0(rec.a)}${rec.m ? ` · ${rec.m}` : ""}`} badge={label} tone={tone} />
       {(rec.st === "pendiente" || rec.st === "vencido") && (
         <>
+          {!linked && <SheetSub sub="Este pendiente no está enlazado a un tratamiento, así que no se puede cobrar. Anúlalo y créalo de nuevo eligiendo el tratamiento del paciente." badge="Sin tratamiento" tone={E} />}
           <DiscountFields input={dc.input} set={dc.set} desc={d.desc} />
           <ChipField label="Método de pago" value={m} options={PAY_METHODS} onChange={setM} />
           <DiscountSummary base={base0} total={r.total} amt={r.amt} label={r.label} err={r.err} />
           <Actions items={[
-            { t: `Registrar pago · ${money0(r.total)}`, kind: "p", icon: "banknote", run: () => (r.err ? toast(r.err) : (() => { const sp = split(rec.c); const pay = addPayment({ patient: rec.pac ?? sp.pac, concept: (rec.con ?? sp.con) + (r.t ? ` (desc. ${r.label} −${money0(r.amt)})` : ""), amount: r.total, method: m, date: "" }); patch({ st: "pagado", m, a: r.total, payId: pay.id, ...(r.t ? { base: base0, disc: { t: r.t, label: r.label, amt: r.amt } } : {}) }, "Pago registrado · figura en Finanzas y en Reportes" + (r.t ? ` · descuento ${r.label}` : ""), consumeCode(d.desc, r)); })()) },
+            ...(linked ? [{ t: `Registrar pago · ${money0(r.total)}`, kind: "p" as const, icon: "banknote" as const, run: () => (r.err ? toast(r.err) : (() => { const sp = split(rec.c); const pay = chargeToItem({ patientId: rec.patientId as number, patient: rec.pac ?? sp.pac, itemId: rec.itemId as string, concept: rec.con ?? sp.con, amount: base0, method: m, date: "", disc: r.t ? r : undefined }); patch({ st: "pagado", m, a: r.total, payId: pay.id, ...(r.t ? { base: base0, disc: { t: r.t, label: r.label, amt: r.amt } } : {}) }, "Pago registrado · figura en Finanzas, en el plan del paciente y en Reportes" + (r.t ? ` · descuento ${r.label}` : ""), consumeCode(d.desc, r)); })()) }] : []),
             { t: "Recordar por WhatsApp", icon: "message-circle", run: () => { const ok = sendWhatsApp({ kind: "cobranza", patient: rec.pac ?? split(rec.c).pac, text: `Recordatorio de pago: ${rec.c} · ${money0(rec.a)}` }); onDone(); toast(ok ? "Chat de WhatsApp abierto con el recordatorio" : "Sin celular en la ficha: quedó en Mensajes → Cola de envíos"); } },
             { t: "Anular", kind: "x", icon: "ban", run: () => patch({ st: "anulado" }, "Registro anulado") },
           ]} />

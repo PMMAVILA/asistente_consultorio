@@ -334,7 +334,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
   const dc = useChargeDiscount(total);
   const disc = dc.result;
   const discBad = !!disc.err || (disc.t !== "" && !(disc.total > 0));
-  const ok = on.length > 0 && on.every((l) => num(l) > 0) && !discBad;
+  const ok = on.length > 0 && on.every((l) => num(l) > 0) && !discBad && !!patient;
   const patch = (key: string, p: Partial<PayLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const extra = activeServices(media).filter((sv) => !lines.some((l) => l.concept === sv.name));
   // Tratamiento nuevo indicado durante la sesión (por ejemplo, tras la evaluación): entra al plan del paciente y a este cobro.
@@ -364,9 +364,20 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
   }
 
   function charge() {
-    if (!ok) return;
-    const progress = on.filter((l) => l.planItem).map((l) => { const it = pending.find((x) => x.id === l.planItem)!; return `${it.name}: ${it.done + 1} de ${it.total} sesiones`; });
-    const pays = chargeSession(a, on.map((l) => ({ concept: l.concept, amount: num(l), planItem: l.planItem })), method, patient?.id, disc.t ? disc : undefined);
+    if (!ok || !patient) return;
+    // Todo cobro va enlazado a un tratamiento: lo que se cobra fuera del plan (una consulta, otro servicio) entra al plan del paciente
+    // con su precio y sus sesiones, y desde ahí se cobra. Así el perfil del paciente y Finanzas muestran el mismo monto.
+    const lines = on.map((l) => {
+      if (l.planItem) return { concept: l.concept, amount: num(l), planItem: l.planItem };
+      const sv = svOf(l.concept), amount = num(l);
+      const price = sv && parsePrice(sv.price) > 0 ? Math.max(parsePrice(sv.price), amount) : amount;
+      const it: PlanItem = { id: uid(), name: l.concept, total: sv ? serviceSessions(sv) : 1, done: 0, price, paid: 0, at: todayISO(), ...(sv?.initial && sv.initial < price ? { initial: sv.initial } : {}) };
+      plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], [it]) }));
+      return { concept: l.concept, amount, planItem: it.id };
+    });
+    const items = planItems(plansStore.get()[patient.id]);
+    const progress = lines.map((l) => items.find((x) => x.id === l.planItem)).filter((it): it is PlanItem => !!it).map((it) => `${it.name}: ${Math.min(it.total, it.done + 1)} de ${it.total} sesiones`);
+    const pays = chargeSession(a, lines, method, patient.id, disc.t ? disc : undefined);
     setReceipt({ pays, progress });
   }
 
@@ -383,6 +394,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
               {a.p} · {a.s}
               {alerts.length > 0 && <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--error-fg)" }}>⚠ {alerts.join(" · ")}</span>}
             </div>
+            {!patient && <div role="alert" style={{ padding: "10px 12px", borderRadius: 12, background: "var(--warning-bg)", color: "var(--warning-fg)", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>Este paciente aún no está registrado. Regístralo en Pacientes para poder cobrar: todo cobro va enlazado a un tratamiento de su plan.</div>}
             <div style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>Marca los tratamientos que se hicieron en esta sesión. Cada uno se cobra por separado en un mismo comprobante y, si es parte del plan del paciente, suma un control a su avance.</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }} role="group" aria-label="Tratamientos de la sesión">
               {lines.map((l) => {
