@@ -1,4 +1,5 @@
 "use client";
+import ItemPayments from "../ItemPayments";
 import PaymentFix from "../PaymentFix";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import Icon, { type IconName } from "@/components/ui/Icon";
@@ -166,6 +167,7 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
                   {it.done > 0 && canFixPlan && <button type="button" onClick={() => undoSession(it)} style={outlineBtn} title="Corrige una sesión registrada por error">Quitar última sesión</button>}
                   <button type="button" onClick={() => remove(it)} style={{ ...outlineBtn, color: "var(--error-fg)" }}>Quitar</button>
                 </div>
+                <ItemPayments pid={p.id} itemId={it.id} />
               </div>
             );
           })}

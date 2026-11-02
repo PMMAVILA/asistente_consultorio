@@ -5,7 +5,7 @@ import { limaHM } from "@/lib/attention";
 import { consumeCode } from "@/lib/discounts";
 import { useBrand } from "@/lib/brand";
 import { MONTHS_LONG, labelLong, labelShort } from "@/lib/dates";
-import { paymentsInRange, setVoided, sumLive, totalsByMethod } from "@/lib/finance";
+import { deletePayment, paymentsInRange, setVoided, sumLive, totalsByMethod } from "@/lib/finance";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import { useToday } from "@/lib/hooks";
 import { type FinItem, modStore, money0, saveMod, uid, useMod } from "@/lib/mod";
@@ -88,6 +88,7 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
   const patient = patientOf(patients, { p: p.patient });
   const when = `${labelLong(limaDateOf(p.at)).replace(/^./, (c) => c.toUpperCase())} · ${limaHM(p.at)}`;
   const canFix = useCanFixPayments();
+  const [confirmDel, setConfirmDel] = useState(false);
   const [all] = paymentsStore.useStore();
   const lines = all.filter((x) => x.no === p.no);
   const live = lines.filter((x) => !x.voided);
@@ -128,8 +129,18 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
           live.length === 0
             ? { t: "Restablecer comprobante", icon: "rotate-ccw" as const, run: () => { voidAll(false); toast("Comprobante restablecido"); onDone(); } }
           : { t: lines.length > 1 ? "Anular comprobante" : "Anular cobro", kind: "x" as const, icon: "ban" as const, run: () => { voidAll(true); toast("Comprobante anulado · ya no cuenta en finanzas ni en reportes", () => lines.forEach((x) => setVoided(x, false))); onDone(); } },
+          { t: "Eliminar definitivamente", kind: "x" as const, icon: "trash-2" as const, run: () => setConfirmDel(true) },
         ]),
       ]} />
+      {confirmDel && canFix && (
+        <>
+          <SheetSub sub={`Se eliminarán para siempre ${lines.length === 1 ? "el cobro" : `los ${lines.length} cobros`} del comprobante ${p.no} (${money0(lines.reduce((n, x) => n + x.amount, 0))}). No se puede deshacer; solo quedará el registro en el historial.${lines.some((x) => x.itemId && !x.voided) ? " Los tratamientos del plan recuperan ese saldo." : ""}`} badge="Confirmar" tone={E} />
+          <Actions items={[
+            { t: "Sí, eliminar para siempre", kind: "x", icon: "trash-2", run: () => { lines.forEach(deletePayment); toast("Comprobante eliminado definitivamente"); onDone(); } },
+            { t: "No, conservar", icon: "x", run: () => setConfirmDel(false) },
+          ]} />
+        </>
+      )}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {patient && <Link href={`/intranet/pacientes?id=${patient.id}`} style={{ minHeight: 46, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 12, fontWeight: 700, boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--ink-900)" }}>Ver ficha del paciente</Link>}
         <Link href="/intranet/modulos/reportes" style={{ minHeight: 46, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 12, fontWeight: 700, boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--ink-900)" }}>Ver reportes de ingresos</Link>

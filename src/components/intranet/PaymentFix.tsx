@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { btnOutline, btnPrimary, chipStyle, fieldStyle } from "@/components/ui/kit";
 import { type PaymentAuditEntry, auditText, fetchPaymentAudit } from "@/lib/backend/payment-audit";
 import { isRemote } from "@/lib/backend/config";
-import { correctPayment, setVoided } from "@/lib/finance";
+import { correctPayment, deletePayment, setVoided } from "@/lib/finance";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import { PAY_METHODS, type PayMethod, type Payment, money } from "@/lib/payments";
 import { toast } from "@/lib/toast";
@@ -29,6 +29,7 @@ function History({ id, refresh }: { id: number; refresh: string }) {
 export default function PaymentFix({ p }: { p: Payment }) {
   const can = useCanFixPayments();
   const [showHist, setShowHist] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState(String(p.amount));
   const [method, setMethod] = useState<PayMethod>(p.method);
@@ -43,15 +44,32 @@ export default function PaymentFix({ p }: { p: Payment }) {
   ) : null;
   const touch = () => setStamp(String(Date.now()));
 
+  const del = (
+    <button type="button" onClick={() => setConfirmDel(true)} style={{ ...small, color: "var(--error-fg)" }}>Eliminar</button>
+  );
+  const confirmBox = (
+    <div role="alertdialog" aria-label="Confirmar eliminación" style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10, borderRadius: 12, background: "var(--error-bg)", width: "100%", boxSizing: "border-box" }}>
+      <span style={{ fontSize: 13, fontWeight: 700, color: "var(--error-fg)", lineHeight: 1.45 }}>
+        ¿Eliminar este pago de {money(p.amount)} para siempre? No se puede deshacer{p.itemId && !p.voided ? "; el tratamiento recupera ese saldo" : ""}. Solo quedará el registro en el historial.
+      </span>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" onClick={() => setConfirmDel(false)} style={small}>No, conservar</button>
+        <button type="button" onClick={() => { deletePayment(p); toast(`Pago de ${money(p.amount)} eliminado definitivamente`); }} style={{ ...small, background: "var(--error-fg)", color: "#fff", boxShadow: "none" }}>Sí, eliminar</button>
+      </div>
+    </div>
+  );
+
   if (!can) return null;
+  if (confirmDel) return confirmBox;
   if (p.voided) {
-    return <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><button type="button" onClick={() => { setVoided(p, false); touch(); toast("Pago restablecido"); }} style={small}>Restablecer</button>{hist}</span>;
+    return <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><button type="button" onClick={() => { setVoided(p, false); touch(); toast("Pago restablecido"); }} style={small}>Restablecer</button>{del}{hist}</span>;
   }
   if (!editing) {
     return (
       <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" onClick={() => { setAmount(String(p.amount)); setMethod(p.method); setErr(""); setEditing(true); }} style={small}>Corregir</button>
         <button type="button" onClick={() => { setVoided(p, true); touch(); toast(`Pago de ${money(p.amount)} anulado${p.itemId ? " · el tratamiento recuperó ese saldo" : ""}`, () => { setVoided(p, false); touch(); }); }} style={{ ...small, color: "var(--error-fg)" }}>Anular</button>
+        {del}
         {hist}
       </span>
     );

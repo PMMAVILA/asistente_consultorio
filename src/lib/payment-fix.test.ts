@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { discountOfConcept } from "./charge-discount";
 import { type TreatmentPlan, planItems, plansStore, unadvance } from "./clinical";
-import { correctPayment, setVoided } from "./finance";
+import { correctPayment, deletePayment, setVoided } from "./finance";
 import { type Payment, paymentsStore } from "./payments";
 
 // Los almacenes usan localStorage del navegador: se simula uno en memoria.
@@ -65,5 +65,27 @@ describe("corregir y retornar pagos del plan", () => {
     expect(planItems(unadvance(plan(), "a"))[0].done).toBe(1);
     const cero: TreatmentPlan = { ...plan(), items: [{ ...plan().items![0], done: 0 }] };
     expect(planItems(unadvance(cero, "a"))[0].done).toBe(0);
+  });
+  it("eliminar definitivamente quita el cobro y devuelve su saldo y su descuento al tratamiento", () => {
+    const p = pay(5, 80, { concept: "Ortodoncia (desc. CONTROL20 −S/ 20)" });
+    const otro = pay(6, 50, { no: "B001-000201" });
+    paymentsStore.set([p, otro]);
+    deletePayment(p);
+    expect(paymentsStore.get().map((x) => x.id)).toEqual([6]); // desaparece de la lista
+    expect(item()).toMatchObject({ paid: 100, price: 400 });
+  });
+  it("eliminar un cobro que ya estaba anulado no vuelve a restar al plan", () => {
+    const p = pay(7, 100);
+    paymentsStore.set([p]);
+    setVoided(p, true); // paid 180 → 80
+    deletePayment({ ...p, voided: true });
+    expect(paymentsStore.get()).toEqual([]);
+    expect(item().paid).toBe(80);
+  });
+  it("eliminar un cobro que no existe no cambia nada", () => {
+    paymentsStore.set([pay(8, 10)]);
+    deletePayment(pay(999, 10));
+    expect(paymentsStore.get()).toHaveLength(1);
+    expect(item().paid).toBe(180);
   });
 });

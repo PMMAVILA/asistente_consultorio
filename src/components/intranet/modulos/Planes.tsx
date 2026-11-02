@@ -10,8 +10,8 @@ import DiscountSection, { useChargeDiscount } from "../DiscountSection";
 import { type Plan, modStore, money0, payInstallment, saveMod, uid, useMod } from "@/lib/mod";
 import { parsePrice, serviceSessions, useMedia, activeServices } from "@/lib/media";
 import { patientsStore } from "@/lib/patients";
-import { PAY_METHODS, type PayMethod, addPayment, money, paymentsStore } from "@/lib/payments";
-import PaymentFix from "../PaymentFix";
+import { PAY_METHODS, type PayMethod, addPayment } from "@/lib/payments";
+import ItemPayments from "../ItemPayments";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import { toast } from "@/lib/toast";
 import { DiscountFields, DiscountSummary, useDiscount } from "./common";
@@ -136,8 +136,6 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
   const patch = (fn: (plan: NonNullable<ReturnType<typeof plansStore.get>[number]>) => ReturnType<typeof applyLines> | undefined) =>
     plansStore.update((all) => { const cur = all[pid]; if (!cur) return all; const next = fn(cur); const out = { ...all }; if (next) out[pid] = next; else delete out[pid]; return out; });
   const canFix = useCanFixPayments();
-  const [allPays] = paymentsStore.useStore();
-  const mine = allPays.filter((x) => x.itemId === item.id && x.patientId === pid).sort((a, b) => b.at.localeCompare(a.at));
   const dc = useChargeDiscount(amt);
   const disc = dc.result;
   const discOn = amt > 0 && disc.t !== "" && !disc.err;
@@ -163,17 +161,8 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
         { t: "Solo registrar un pago", icon: "banknote", off: !(amt > 0), run: () => charge(false) },
       ]} />
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <b style={{ fontSize: 14 }}>Pagos de este tratamiento{mine.length ? ` (${mine.length})` : ""}</b>
-        {mine.length === 0 && <span style={{ fontSize: 13, color: "var(--ink-500)" }}>Aún no hay pagos registrados.</span>}
-        {mine.length > 0 && !canFix && <span style={{ fontSize: 12, color: "var(--ink-500)" }}>Para corregir o anular un pago, pide a un administrador.</span>}
-        {mine.map((x) => (
-          <div key={x.id} style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)", opacity: x.voided ? 0.7 : 1 }}>
-            <div className="tnum" style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, textDecoration: x.voided ? "line-through" : undefined }}>
-              <span>{new Date(x.at).toLocaleDateString("es-PE", { day: "2-digit", month: "short" })} · {x.method} · {x.no}{x.voided ? " (anulado)" : ""}</span><b>{money(x.amount)}</b>
-            </div>
-            <div><PaymentFix p={x} /></div>
-          </div>
-        ))}
+        <b style={{ fontSize: 14 }}>Pagos de este tratamiento</b>
+        <ItemPayments pid={pid} itemId={item.id} defaultOpen />
         {item.done > 0 && canFix && <button type="button" onClick={() => { patch((pl) => unadvance(pl, item.id)); toast(`Última sesión quitada · ${item.done - 1} de ${item.total}`); onDone(); }} style={{ cursor: "pointer", minHeight: 44, borderRadius: 12, border: 0, background: "var(--surface)", boxShadow: "inset 0 0 0 1px var(--line)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Quitar la última sesión registrada</button>}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

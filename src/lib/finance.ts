@@ -53,3 +53,14 @@ export function correctPayment(p: Payment, next: { amount: number; method: PayMe
   }
   return { ok: true };
 }
+
+/**
+ * Elimina un cobro de forma definitiva (a diferencia de anularlo, no queda en la lista). Si seguía vigente y era de un tratamiento del plan,
+ * antes se devuelve ese saldo y el descuento, igual que al anularlo; las sesiones del plan no se tocan. La eliminación queda en el historial.
+ */
+export function deletePayment(p: Payment) {
+  const cur = paymentsStore.get().find((x) => x.id === p.id);
+  if (!cur) return;
+  if (!cur.voided) setVoided(cur, true);
+  paymentsStore.update((l) => l.filter((x) => x.id !== p.id));
+}
