@@ -3,7 +3,8 @@ import { useState } from "react";
 import { btnOutline, btnPrimary, fieldStyle, labelStyle } from "@/components/ui/kit";
 import { type Appt, STATUS_LABEL, hm } from "@/lib/agenda";
 import { agendaStore } from "@/lib/agenda-store";
-import { addNote } from "@/lib/clinical";
+import { addNote, notesStore } from "@/lib/clinical";
+import { dayPayments } from "@/lib/clinical-history";
 import { labelShort, todayISO } from "@/lib/dates";
 import { useDoctors } from "@/lib/doctors";
 import { useMod } from "@/lib/mod";
@@ -21,6 +22,7 @@ export default function HistoriaForm({ p, appt, autoFocus, onDone }: { p: Patien
   const { data: mod } = useMod();
   const [session] = sessionStore.useStore();
   const [payments] = paymentsStore.useStore();
+  const [allNotes] = notesStore.useStore();
   const [{ appts }] = agendaStore.useStore();
   const me = currentUser(session, mod);
   const recent = appts.filter((a) => samePatientName(a.p, p.name) && !["cancelada", "bloqueo", "no-show", "reprogramada"].includes(a.st)).sort((x, y) => y.date.localeCompare(x.date) || y.slot - x.slot).slice(0, 10);
@@ -32,7 +34,11 @@ export default function HistoriaForm({ p, appt, autoFocus, onDone }: { p: Patien
   const [text, setText] = useState("");
   const [manual, setManual] = useState("");
   const [tried, setTried] = useState(false);
-  const cobrado = apptId ? Math.round(payments.filter((x) => x.apptId === Number(apptId) && !x.voided).reduce((n, x) => n + x.amount, 0) * 100) / 100 : 0;
+  const mine = payments.filter((x) => samePatientName(x.patient, p.name));
+  // Cobros que ya respaldan el aporte de la sesión elegida: los de su cita o, sin cita, los de ese día.
+  const pagos = apptId ? mine.filter((x) => x.apptId === Number(apptId) && !x.voided) : dayPayments(date, allNotes[p.id] ?? [], mine);
+  const cobrado = Math.round(pagos.reduce((n, x) => n + x.amount, 0) * 100) / 100;
+  const comprobantes = [...new Set(pagos.map((x) => x.no))].join(", ");
   const aporteManual = manual.trim() === "" ? undefined : parseFloat(manual.replace(",", "."));
   const manualBad = aporteManual !== undefined && !(aporteManual >= 0);
   const ok = text.trim().length >= 3 && !!date && !manualBad;
@@ -74,14 +80,26 @@ export default function HistoriaForm({ p, appt, autoFocus, onDone }: { p: Patien
       </label>
       {tried && text.trim().length < 3 && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>Escribe el procedimiento realizado.</div>}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <div className="tnum" style={{ fontSize: 13, color: "var(--ink-500)", flex: 1, minWidth: 200, lineHeight: 1.45 }}>
-          <b style={{ color: "var(--ink-900)" }}>Aporte de la sesión: {aporteManual !== undefined && !manualBad ? money(aporteManual) : apptId ? money(cobrado) : "según los cobros del día"}</b>
-          <div>{aporteManual !== undefined ? "Anotado a mano." : apptId ? "Sale de los cobros registrados en esa cita; se actualiza solo." : "Se calcula con lo cobrado a este paciente ese día."}</div>
+        <div className="tnum" style={{ fontSize: 13, color: "var(--ink-500)", flex: 1, minWidth: 220, lineHeight: 1.45 }}>
+          <b style={{ color: "var(--ink-900)" }}>Aporte de la sesión: {aporteManual !== undefined && !manualBad ? `${money(aporteManual)} (anotado a mano)` : money(cobrado)}</b>
+          <div>
+            {aporteManual !== undefined
+              ? "Es un monto escrito a mano: no es un cobro y no aparece en Finanzas."
+              : cobrado > 0
+                ? `${pagos.length === 1 ? "1 cobro" : `${pagos.length} cobros`} ${apptId ? "de esa cita" : "de ese día, sin cita"} (${comprobantes}). Se actualiza solo si cambian los pagos.`
+                : apptId ? "Aún no hay cobros en esa cita; cuando los registres, el aporte se completa solo." : "No hay cobros de este paciente ese día."}
+          </div>
         </div>
         <label style={{ ...labelStyle, width: 190 }}>Aporte anotado a mano (S/)
           <input value={manual} inputMode="decimal" className="tnum" onChange={(e) => setManual(e.target.value)} placeholder="Solo registros antiguos" style={inp} />
         </label>
       </div>
+      {aporteManual !== undefined && !manualBad && cobrado > 0 && (
+        <div role="alert" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", borderRadius: 12, background: "var(--warning-bg)", color: "var(--warning-fg)", fontSize: 13, fontWeight: 600, lineHeight: 1.45 }}>
+          <span style={{ flex: 1, minWidth: 220 }}>Ya hay {money(cobrado)} cobrados {apptId ? "en esta cita" : "ese día"} ({comprobantes}). El monto a mano los reemplazaría en la historia y no coincidiría con Finanzas.</span>
+          <button type="button" onClick={() => setManual("")} style={{ ...btnOutline, minHeight: 36, padding: "0 12px", fontSize: 13 }}>Usar lo cobrado</button>
+        </div>
+      )}
       {manualBad && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>El aporte debe ser un monto válido.</div>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
         {onDone && <button type="button" onClick={onDone} style={btnOutline}>Más tarde</button>}

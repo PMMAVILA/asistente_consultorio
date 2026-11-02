@@ -13,7 +13,7 @@ import { isISODate, labelDate, labelShort, todayISO } from "@/lib/dates";
 import { type Patient, patchPatient, samePatientName } from "@/lib/patients";
 import { type Payment, money, paymentsStore } from "@/lib/payments";
 import { useBrand } from "@/lib/brand";
-import { historyRows, historyTotal } from "@/lib/clinical-history";
+import { type HistoryRow, historyRows, historyTotal } from "@/lib/clinical-history";
 import { openHistory } from "@/lib/clinical-history-open";
 import { useMediaQuery } from "@/lib/media-query";
 import { currentUser, sessionStore } from "@/lib/session";
@@ -62,6 +62,32 @@ function EditEntry({ n, pid, onDone }: { n: ClinicalNote; pid: number; onDone: (
   );
 }
 
+/** De dónde sale el aporte de una sesión: los cobros que lo componen, o el monto anotado a mano. */
+function AporteDetalle({ r }: { r: HistoryRow }) {
+  const n = r.note;
+  const origen = n.apptId !== undefined ? `la cita ${apptCode(n.apptId)}` : "ese día";
+  const box: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, padding: "10px 12px", borderRadius: 10, background: "var(--brand-50)", fontSize: 13, lineHeight: 1.5 };
+  if (r.src === "manual") {
+    return (
+      <div style={box}>
+        <b>Anotado a mano: {money(r.aporte)}</b>
+        <span>Es un monto escrito por una persona (por ejemplo, de una sesión del cuaderno anterior al sistema); no es un cobro, así que no aparece en Finanzas.</span>
+        {r.cobrado > 0 && <span style={{ color: "var(--warning-fg)", fontWeight: 600 }}>Ojo: en el sistema hay {money(r.cobrado)} cobrados en {origen}; no se suman en esta fila.</span>}
+      </div>
+    );
+  }
+  if (r.pagos.length === 0) {
+    return <div style={box}><b>Sin cobros en esta sesión.</b><span>Si hubo un pago, regístralo en el plan o en la agenda eligiendo esta cita, y el aporte se actualiza solo.</span></div>;
+  }
+  return (
+    <div style={box}>
+      <b>{r.pagos.length === 1 ? "1 cobro" : `${r.pagos.length} cobros`} de {origen}{n.apptId === undefined ? " (sin cita)" : ""}</b>
+      {r.pagos.map((x) => <span key={x.id} className="tnum" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{x.no} · {x.concept} · {x.method}</span><b>{money(x.amount)}</b></span>)}
+      <span className="tnum" style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 4 }}><span>Aporte de la sesión</span><b>{money(r.aporte)}</b></span>
+    </div>
+  );
+}
+
 export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean }) {
   const [notes] = notesStore.useStore();
   const [payments] = paymentsStore.useStore();
@@ -75,6 +101,7 @@ export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean 
   const [adding, setAdding] = useState(!!autoFocus);
   const [editing, setEditing] = useState<number | null>(null);
   const [delId, setDelId] = useState<number | null>(null);
+  const [det, setDet] = useState<number | null>(null);
 
   const mine = appts.filter((a) => samePatientName(a.p, p.name));
   const next = mine.filter((a) => !["atendida", "cancelada", "no-show"].includes(a.st)).sort((x, y) => x.date.localeCompare(y.date) || x.slot - y.slot);
@@ -126,17 +153,22 @@ export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean 
           <span>Fecha</span><span>Procedimiento</span><span>Odontólogo</span><span style={{ textAlign: "right" }}>Aportes</span>
         </div>
       )}
-      {rows.map(({ note: n, aporte }) => editing === n.id ? <EditEntry key={n.id} n={n} pid={p.id} onDone={() => setEditing(null)} /> : (
+      {rows.map((row) => { const n = row.note, aporte = row.aporte; return editing === n.id ? <EditEntry key={n.id} n={n} pid={p.id} onDone={() => setEditing(null)} /> : (
         <div key={n.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px", borderBottom: "1px solid var(--line)" }}>
           <div style={wide ? { display: "grid", gridTemplateColumns: HCOLS, gap: 12, alignItems: "start" } : { display: "flex", flexDirection: "column", gap: 6 }}>
             <b className="tnum" style={{ fontSize: 13 }}>{labelDate(n.date)}</b>
             <span style={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{n.t}{n.edited && <span style={{ display: "block", fontSize: 11, color: "var(--ink-500)" }}>corregido el {labelDate(n.edited.slice(0, 10))}</span>}</span>
             <span style={{ fontSize: 13, color: n.doc ? "var(--ink-900)" : "var(--ink-500)" }}>{wide ? "" : "Odontólogo: "}{n.doc ?? "—"}</span>
-            <b className="tnum" style={{ fontSize: 14, textAlign: wide ? "right" : "left" }}>{wide ? "" : "Aportes: "}{aporte > 0 ? money(aporte) : "—"}</b>
+            <span style={{ textAlign: wide ? "right" : "left" }}>
+              <b className="tnum" style={{ fontSize: 14 }}>{wide ? "" : "Aportes: "}{aporte > 0 ? money(aporte) : "—"}</b>
+              {row.src === "manual" && <span style={{ display: "block", fontSize: 11, color: "var(--warning-fg)", fontWeight: 700 }}>(anotado)</span>}
+              <button type="button" onClick={() => setDet(det === n.id ? null : n.id)} aria-expanded={det === n.id} style={{ cursor: "pointer", display: "block", marginLeft: wide ? "auto" : 0, minHeight: 28, padding: 0, background: "transparent", border: 0, color: "var(--brand-text)", fontWeight: 700, fontSize: 12, fontFamily: "inherit" }}>{det === n.id ? "Ocultar detalle" : "Ver detalle"}</button>
+            </span>
           </div>
+          {det === n.id && <AporteDetalle r={row} />}
           {actions(n)}
         </div>
-      ))}
+      ); })}
       {rows.length > 0 && (
         <div className="tnum" style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", fontWeight: 800, background: "var(--brand-50)", borderRadius: 10 }}><span>Total de aportes</span><span>{money(total)}</span></div>
       )}
