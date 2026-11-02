@@ -6,6 +6,7 @@ import { consumeCode } from "@/lib/discounts";
 import { useBrand } from "@/lib/brand";
 import { MONTHS_LONG, labelLong, labelShort } from "@/lib/dates";
 import { paymentsInRange, setVoided, sumLive, totalsByMethod } from "@/lib/finance";
+import { useCanFixPayments } from "@/lib/payment-perms";
 import { useToday } from "@/lib/hooks";
 import { type FinItem, modStore, money0, saveMod, uid, useMod } from "@/lib/mod";
 import { sendWhatsApp } from "@/lib/outbox";
@@ -86,6 +87,7 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
   const [patients] = patientsStore.useStore();
   const patient = patientOf(patients, { p: p.patient });
   const when = `${labelLong(limaDateOf(p.at)).replace(/^./, (c) => c.toUpperCase())} · ${limaHM(p.at)}`;
+  const canFix = useCanFixPayments();
   const [all] = paymentsStore.useStore();
   const lines = all.filter((x) => x.no === p.no);
   const live = lines.filter((x) => !x.voided);
@@ -122,9 +124,11 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
       <Actions items={[
         { t: group ? `Ver comprobante de la cita · ${money0(group.total)}` : "Ver comprobante", kind: "p", icon: "file-text", run: receipt },
         { t: "Enviar por WhatsApp", icon: "send", run: () => { const ok = sendWhatsApp({ kind: "comprobante", patient: p.patient, text: `Comprobante ${p.no}: ${live.map((x) => x.concept).join(", ")} · ${money0(total)}` }); onDone(); toast(ok ? "Chat de WhatsApp abierto con el comprobante" : "Sin celular en la ficha: quedó en Mensajes → Cola de envíos"); } },
-        live.length === 0
-          ? { t: "Restablecer comprobante", icon: "rotate-ccw", run: () => { voidAll(false); toast("Comprobante restablecido"); onDone(); } }
-          : { t: lines.length > 1 ? "Anular comprobante" : "Anular cobro", kind: "x", icon: "ban", run: () => { voidAll(true); toast("Comprobante anulado · ya no cuenta en finanzas ni en reportes", () => lines.forEach((x) => setVoided(x, false))); onDone(); } },
+        ...(!canFix ? [] : [
+          live.length === 0
+            ? { t: "Restablecer comprobante", icon: "rotate-ccw" as const, run: () => { voidAll(false); toast("Comprobante restablecido"); onDone(); } }
+          : { t: lines.length > 1 ? "Anular comprobante" : "Anular cobro", kind: "x" as const, icon: "ban" as const, run: () => { voidAll(true); toast("Comprobante anulado · ya no cuenta en finanzas ni en reportes", () => lines.forEach((x) => setVoided(x, false))); onDone(); } },
+        ]),
       ]} />
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {patient && <Link href={`/intranet/pacientes?id=${patient.id}`} style={{ minHeight: 46, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 12, fontWeight: 700, boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--ink-900)" }}>Ver ficha del paciente</Link>}

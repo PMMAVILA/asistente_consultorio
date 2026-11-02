@@ -1,5 +1,6 @@
 "use client";
 import PaymentFix from "../PaymentFix";
+import { useCanFixPayments } from "@/lib/payment-perms";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { STATUS_LABEL, hm } from "@/lib/agenda";
 import { agendaStore } from "@/lib/agenda-store";
@@ -104,6 +105,7 @@ export interface PlanSeed { name: string; total: number; price: number }
 
 /** Plan de tratamiento del paciente: un plan de sesiones por cada servicio o tratamiento (con su avance y sus pagos), y los planes de pago en cuotas anteriores. */
 export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: TreatmentPlan | undefined; onCreate: (seed?: PlanSeed[]) => void; onPay: (itemId?: string) => void }) {
+  const canFixPlan = useCanFixPayments();
   const [mod] = modStore.useStore();
   const mine = mod.planes.filter((x) => x.pac.toLowerCase() === p.name.toLowerCase());
   const items = planItems(plan);
@@ -161,7 +163,7 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button type="button" onClick={() => session(it)} disabled={complete} style={{ ...primaryBtn, opacity: complete ? 0.5 : 1 }}>Registrar sesión {Math.min(it.total, it.done + 1)}</button>
                   <button type="button" onClick={() => onPay(it.id)} style={outlineBtn}>Registrar pago</button>
-                  {it.done > 0 && <button type="button" onClick={() => undoSession(it)} style={outlineBtn} title="Corrige una sesión registrada por error">Quitar última sesión</button>}
+                  {it.done > 0 && canFixPlan && <button type="button" onClick={() => undoSession(it)} style={outlineBtn} title="Corrige una sesión registrada por error">Quitar última sesión</button>}
                   <button type="button" onClick={() => remove(it)} style={{ ...outlineBtn, color: "var(--error-fg)" }}>Quitar</button>
                 </div>
               </div>
@@ -233,6 +235,7 @@ export function TabArchivos({ p }: { p: Patient }) {
 
 // ───────────── Pagos ─────────────
 export function TabPagos({ p, onPay }: { p: Patient; onPay: () => void }) {
+  const canFix = useCanFixPayments();
   const [payments] = paymentsStore.useStore();
   const [{ appts }] = agendaStore.useStore();
   const brand = useBrand();
@@ -253,6 +256,7 @@ export function TabPagos({ p, onPay }: { p: Patient; onPay: () => void }) {
         <b className="tnum" style={{ fontSize: 18 }}>Total pagado {money(pays.filter((x) => !x.voided).reduce((t, x) => t + x.amount, 0))}</b>
         <button type="button" onClick={onPay} style={primaryBtn}>Registrar pago</button>
       </div>
+      {pays.length > 0 && !canFix && <div style={{ fontSize: 12, color: "var(--ink-500)" }}>Para corregir o anular un pago, pide a un administrador.</div>}
       {[...byNo.values()].map((l) => {
         const f = l[0], live = l.filter((x) => !x.voided), total = live.reduce((n, x) => n + x.amount, 0);
         return (

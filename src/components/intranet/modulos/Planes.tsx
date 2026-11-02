@@ -12,6 +12,7 @@ import { parsePrice, serviceSessions, useMedia, activeServices } from "@/lib/med
 import { patientsStore } from "@/lib/patients";
 import { PAY_METHODS, type PayMethod, addPayment, money, paymentsStore } from "@/lib/payments";
 import PaymentFix from "../PaymentFix";
+import { useCanFixPayments } from "@/lib/payment-perms";
 import { toast } from "@/lib/toast";
 import { DiscountFields, DiscountSummary, useDiscount } from "./common";
 import { Actions, ChipField, G, ListField, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
@@ -134,6 +135,7 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
   const pc = Math.round((item.done / Math.max(1, item.total)) * 100);
   const patch = (fn: (plan: NonNullable<ReturnType<typeof plansStore.get>[number]>) => ReturnType<typeof applyLines> | undefined) =>
     plansStore.update((all) => { const cur = all[pid]; if (!cur) return all; const next = fn(cur); const out = { ...all }; if (next) out[pid] = next; else delete out[pid]; return out; });
+  const canFix = useCanFixPayments();
   const [allPays] = paymentsStore.useStore();
   const mine = allPays.filter((x) => x.itemId === item.id && x.patientId === pid).sort((a, b) => b.at.localeCompare(a.at));
   const dc = useChargeDiscount(amt);
@@ -163,6 +165,7 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <b style={{ fontSize: 14 }}>Pagos de este tratamiento{mine.length ? ` (${mine.length})` : ""}</b>
         {mine.length === 0 && <span style={{ fontSize: 13, color: "var(--ink-500)" }}>Aún no hay pagos registrados.</span>}
+        {mine.length > 0 && !canFix && <span style={{ fontSize: 12, color: "var(--ink-500)" }}>Para corregir o anular un pago, pide a un administrador.</span>}
         {mine.map((x) => (
           <div key={x.id} style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)", opacity: x.voided ? 0.7 : 1 }}>
             <div className="tnum" style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, textDecoration: x.voided ? "line-through" : undefined }}>
@@ -171,7 +174,7 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
             <div><PaymentFix p={x} /></div>
           </div>
         ))}
-        {item.done > 0 && <button type="button" onClick={() => { patch((pl) => unadvance(pl, item.id)); toast(`Última sesión quitada · ${item.done - 1} de ${item.total}`); onDone(); }} style={{ cursor: "pointer", minHeight: 44, borderRadius: 12, border: 0, background: "var(--surface)", boxShadow: "inset 0 0 0 1px var(--line)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Quitar la última sesión registrada</button>}
+        {item.done > 0 && canFix && <button type="button" onClick={() => { patch((pl) => unadvance(pl, item.id)); toast(`Última sesión quitada · ${item.done - 1} de ${item.total}`); onDone(); }} style={{ cursor: "pointer", minHeight: 44, borderRadius: 12, border: 0, background: "var(--surface)", boxShadow: "inset 0 0 0 1px var(--line)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Quitar la última sesión registrada</button>}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <LinkBtn href={`/intranet/pacientes?id=${pid}`} icon="user">Ver ficha del paciente</LinkBtn>

@@ -1,7 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { btnOutline, btnPrimary, chipStyle, fieldStyle } from "@/components/ui/kit";
+import { type PaymentAuditEntry, auditText, fetchPaymentAudit } from "@/lib/backend/payment-audit";
+import { isRemote } from "@/lib/backend/config";
 import { correctPayment, setVoided } from "@/lib/finance";
+import { useCanFixPayments } from "@/lib/payment-perms";
 import { PAY_METHODS, type PayMethod, type Payment, money } from "@/lib/payments";
 import { toast } from "@/lib/toast";
 
@@ -9,21 +12,47 @@ import { toast } from "@/lib/toast";
  * Acciones para un pago registrado por error: corregir el monto o el método, o anularlo (retornar).
  * Si el pago es de un tratamiento del plan, su «pagado» (y el descuento, si lo tuvo) se ajusta solo; anular se puede deshacer.
  */
+function History({ id, refresh }: { id: number; refresh: string }) {
+  const [rows, setRows] = useState<PaymentAuditEntry[] | null>(null);
+  useEffect(() => { void fetchPaymentAudit(id).then(setRows).catch(() => setRows([])); }, [id, refresh]);
+  if (rows === null) return <span style={{ fontSize: 12, color: "var(--ink-500)" }}>Cargando historial…</span>;
+  if (rows.length === 0) return <span style={{ fontSize: 12, color: "var(--ink-500)" }}>Sin correcciones: este pago está como se registró.</span>;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--ink-500)", lineHeight: 1.45 }}>
+      {rows.map((r) => (
+        <span key={r.id}><b style={{ color: "var(--ink-900)" }}>{new Date(r.at).toLocaleString("es-PE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</b> · {r.by_name ?? "—"} · {auditText(r)}</span>
+      ))}
+    </div>
+  );
+}
+
 export default function PaymentFix({ p }: { p: Payment }) {
+  const can = useCanFixPayments();
+  const [showHist, setShowHist] = useState(false);
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState(String(p.amount));
   const [method, setMethod] = useState<PayMethod>(p.method);
   const [err, setErr] = useState("");
   const small = { ...btnOutline, minHeight: 36, padding: "0 12px", fontSize: 13 } as const;
+  const [stamp, setStamp] = useState("");
+  const hist = isRemote && can ? (
+    <>
+      <button type="button" onClick={() => setShowHist(!showHist)} aria-expanded={showHist} style={{ ...small, border: 0, boxShadow: "none", background: "transparent", color: "var(--brand-text)", padding: "0 4px" }}>{showHist ? "Ocultar historial" : "Historial"}</button>
+      {showHist && <div style={{ flexBasis: "100%" }}><History id={p.id} refresh={stamp} /></div>}
+    </>
+  ) : null;
+  const touch = () => setStamp(String(Date.now()));
 
+  if (!can) return null;
   if (p.voided) {
-    return <button type="button" onClick={() => { setVoided(p, false); toast("Pago restablecido"); }} style={small}>Restablecer</button>;
+    return <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><button type="button" onClick={() => { setVoided(p, false); touch(); toast("Pago restablecido"); }} style={small}>Restablecer</button>{hist}</span>;
   }
   if (!editing) {
     return (
-      <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+      <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" onClick={() => { setAmount(String(p.amount)); setMethod(p.method); setErr(""); setEditing(true); }} style={small}>Corregir</button>
-        <button type="button" onClick={() => { setVoided(p, true); toast(`Pago de ${money(p.amount)} anulado${p.itemId ? " · el tratamiento recuperó ese saldo" : ""}`, () => setVoided(p, false)); }} style={{ ...small, color: "var(--error-fg)" }}>Anular</button>
+        <button type="button" onClick={() => { setVoided(p, true); touch(); toast(`Pago de ${money(p.amount)} anulado${p.itemId ? " · el tratamiento recuperó ese saldo" : ""}`, () => { setVoided(p, false); touch(); }); }} style={{ ...small, color: "var(--error-fg)" }}>Anular</button>
+        {hist}
       </span>
     );
   }
@@ -32,6 +61,7 @@ export default function PaymentFix({ p }: { p: Payment }) {
     const r = correctPayment(p, { amount: n, method });
     if (!r.ok) return setErr(r.error);
     setEditing(false);
+    touch();
     toast(`Pago corregido · ${money(n)} (${method})`);
   }
   return (
