@@ -25,3 +25,9 @@ export function discountLines<T extends { concept: string; amount: number }>(lin
     concept: shares[i] > 0 && r ? `${line.concept} (desc. ${r.label} −S/ ${shares[i].toLocaleString("en-US")})` : line.concept,
   }));
 }
+
+/** Monto del descuento que dejó constancia en el concepto de un cobro («… (desc. CAMPAÑA −S/ 20)»), o 0 si no tiene. */
+export function discountOfConcept(concept: string): number {
+  const m = /\(desc\. .*? −S\/ ([\d.,]+)\)\s*$/.exec(concept);
+  return m ? Number(m[1].replace(/,/g, "")) || 0 : 0;
+}

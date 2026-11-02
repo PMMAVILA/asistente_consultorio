@@ -2,7 +2,7 @@
 import Link from "next/link";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { useState } from "react";
-import { type PlanItem, addItems, applyLines, discountItems, itemBalance, planItems, plansStore, removeItem, suggestedPayment, payItem } from "@/lib/clinical";
+import { type PlanItem, addItems, applyLines, discountItems, unadvance, itemBalance, planItems, plansStore, removeItem, suggestedPayment, payItem } from "@/lib/clinical";
 import { todayISO } from "@/lib/dates";
 import { discountLines } from "@/lib/charge-discount";
 import { commitDiscount, consumeCode } from "@/lib/discounts";
@@ -10,7 +10,8 @@ import DiscountSection, { useChargeDiscount } from "../DiscountSection";
 import { type Plan, modStore, money0, payInstallment, saveMod, uid, useMod } from "@/lib/mod";
 import { parsePrice, serviceSessions, useMedia, activeServices } from "@/lib/media";
 import { patientsStore } from "@/lib/patients";
-import { PAY_METHODS, type PayMethod, addPayment } from "@/lib/payments";
+import { PAY_METHODS, type PayMethod, addPayment, money, paymentsStore } from "@/lib/payments";
+import PaymentFix from "../PaymentFix";
 import { toast } from "@/lib/toast";
 import { DiscountFields, DiscountSummary, useDiscount } from "./common";
 import { Actions, ChipField, G, ListField, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
@@ -133,6 +134,8 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
   const pc = Math.round((item.done / Math.max(1, item.total)) * 100);
   const patch = (fn: (plan: NonNullable<ReturnType<typeof plansStore.get>[number]>) => ReturnType<typeof applyLines> | undefined) =>
     plansStore.update((all) => { const cur = all[pid]; if (!cur) return all; const next = fn(cur); const out = { ...all }; if (next) out[pid] = next; else delete out[pid]; return out; });
+  const [allPays] = paymentsStore.useStore();
+  const mine = allPays.filter((x) => x.itemId === item.id && x.patientId === pid).sort((a, b) => b.at.localeCompare(a.at));
   const dc = useChargeDiscount(amt);
   const disc = dc.result;
   const discOn = amt > 0 && disc.t !== "" && !disc.err;
@@ -157,6 +160,19 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
         { t: "Solo registrar la sesión (sin cobro)", icon: "check", off: finished, run: () => { patch((pl) => applyLines(pl, [{ planItem: item.id, amount: 0 }])); toast(`Sesión ${item.done + 1} de ${item.total} registrada`); onDone(); } },
         { t: "Solo registrar un pago", icon: "banknote", off: !(amt > 0), run: () => charge(false) },
       ]} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <b style={{ fontSize: 14 }}>Pagos de este tratamiento{mine.length ? ` (${mine.length})` : ""}</b>
+        {mine.length === 0 && <span style={{ fontSize: 13, color: "var(--ink-500)" }}>Aún no hay pagos registrados.</span>}
+        {mine.map((x) => (
+          <div key={x.id} style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)", opacity: x.voided ? 0.7 : 1 }}>
+            <div className="tnum" style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, textDecoration: x.voided ? "line-through" : undefined }}>
+              <span>{new Date(x.at).toLocaleDateString("es-PE", { day: "2-digit", month: "short" })} · {x.method} · {x.no}{x.voided ? " (anulado)" : ""}</span><b>{money(x.amount)}</b>
+            </div>
+            <div><PaymentFix p={x} /></div>
+          </div>
+        ))}
+        {item.done > 0 && <button type="button" onClick={() => { patch((pl) => unadvance(pl, item.id)); toast(`Última sesión quitada · ${item.done - 1} de ${item.total}`); onDone(); }} style={{ cursor: "pointer", minHeight: 44, borderRadius: 12, border: 0, background: "var(--surface)", boxShadow: "inset 0 0 0 1px var(--line)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Quitar la última sesión registrada</button>}
+      </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <LinkBtn href={`/intranet/pacientes?id=${pid}`} icon="user">Ver ficha del paciente</LinkBtn>
         <LinkBtn href={`/intranet/agenda?nueva=${encodeURIComponent(pac)}&serie=1`} icon="calendar-plus">Agendar sesiones</LinkBtn>

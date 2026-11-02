@@ -1,10 +1,11 @@
 "use client";
+import PaymentFix from "../PaymentFix";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { STATUS_LABEL, hm } from "@/lib/agenda";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
 import { modStore, payInstallment } from "@/lib/mod";
-import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, addNote, advance, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice } from "@/lib/clinical";
+import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, addNote, advance, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance } from "@/lib/clinical";
 import { newId } from "@/lib/ids";
 import { isISODate, labelDate, labelShort, todayISO } from "@/lib/dates";
 import { type Patient, patchPatient, samePatientName } from "@/lib/patients";
@@ -112,6 +113,12 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
     plansStore.update((all) => ({ ...all, [p.id]: advance(all[p.id], [it.id]) }));
     toast(`Sesión registrada · ${it.name} ${it.done + 1} de ${it.total}`);
   }
+  function undoSession(it: PlanItem) {
+    if (it.done <= 0) return;
+    const prev = plansStore.get()[p.id];
+    plansStore.update((all) => ({ ...all, [p.id]: unadvance(all[p.id], it.id) }));
+    toast(`Última sesión de ${it.name} quitada · ${it.done - 1} de ${it.total}`, () => plansStore.update((all) => ({ ...all, [p.id]: prev })));
+  }
   function remove(it: PlanItem) {
     const prev = plansStore.get()[p.id];
     plansStore.update((all) => { const next = removeItem(all[p.id], it.id); const out = { ...all }; if (next) out[p.id] = next; else delete out[p.id]; return out; });
@@ -154,6 +161,7 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button type="button" onClick={() => session(it)} disabled={complete} style={{ ...primaryBtn, opacity: complete ? 0.5 : 1 }}>Registrar sesión {Math.min(it.total, it.done + 1)}</button>
                   <button type="button" onClick={() => onPay(it.id)} style={outlineBtn}>Registrar pago</button>
+                  {it.done > 0 && <button type="button" onClick={() => undoSession(it)} style={outlineBtn} title="Corrige una sesión registrada por error">Quitar última sesión</button>}
                   <button type="button" onClick={() => remove(it)} style={{ ...outlineBtn, color: "var(--error-fg)" }}>Quitar</button>
                 </div>
               </div>
@@ -255,8 +263,11 @@ export function TabPagos({ p, onPay }: { p: Patient; onPay: () => void }) {
               <b className="tnum" style={live.length === 0 ? { textDecoration: "line-through", color: "var(--ink-500)" } : undefined}>{live.length === 0 ? "Anulado · " : ""}{money(live.length ? total : l.reduce((n, x) => n + x.amount, 0))}</b>
             </div>
             {l.map((x) => (
-              <div key={x.id} className="tnum" style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, color: "var(--ink-500)", paddingLeft: 36, textDecoration: x.voided ? "line-through" : undefined }}>
-                <span>{x.concept}</span><span>{money(x.amount)}</span>
+              <div key={x.id} style={{ display: "flex", flexDirection: "column", gap: 6, paddingLeft: 36 }}>
+                <div className="tnum" style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, color: "var(--ink-500)", textDecoration: x.voided ? "line-through" : undefined }}>
+                  <span>{x.concept}{x.voided ? " (anulado)" : ""}</span><span>{money(x.amount)}</span>
+                </div>
+                <div><PaymentFix p={x} /></div>
               </div>
             ))}
             {live.length > 0 && <button type="button" onClick={() => open(l)} style={{ alignSelf: "flex-start", marginLeft: 36, cursor: "pointer", background: "transparent", border: 0, color: "var(--brand-text)", fontWeight: 700, fontSize: 13, minHeight: 32, fontFamily: "inherit" }}>Ver comprobante de la cita</button>}

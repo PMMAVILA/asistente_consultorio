@@ -87,6 +87,16 @@ export function discountItems(plan: TreatmentPlan, discounts: { id: string; amt:
   }));
 }
 
+/** Devuelve al precio del tratamiento el descuento de un pago que se anula (el inverso de `discountItems`). */
+export function restoreDiscount(plan: TreatmentPlan, id: string, amt: number): TreatmentPlan {
+  return amt > 0 ? withItems(plan, planItems(plan).map((it) => (it.id === id ? { ...it, price: round2(it.price + amt) } : it))) : plan;
+}
+
+/** Quita la última sesión registrada de un tratamiento (corrige un registro hecho por error). */
+export function unadvance(plan: TreatmentPlan, id: string): TreatmentPlan {
+  return withItems(plan, planItems(plan).map((it) => (it.id === id ? { ...it, done: Math.max(0, it.done - 1) } : it)));
+}
+
 /** Registra un pago a un tratamiento sin contar una sesión. */
 export function payItem(plan: TreatmentPlan, id: string, amount: number): TreatmentPlan {
   return withItems(plan, planItems(plan).map((it) => (it.id === id ? { ...it, paid: round2((it.paid ?? 0) + amount) } : it)));
