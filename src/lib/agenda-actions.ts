@@ -79,14 +79,15 @@ export function chargeSession(a: Appt, lines: SessionLine[], method: PayMethod, 
 
 export const paidFor = (apptId: number) => paymentsStore.get().filter((p) => p.apptId === apptId && !p.voided).reduce((n, p) => n + p.amount, 0);
 
-export type MoveCheck = { ok: true } | { ok: false; error: string };
+/** `soft`: lo único que impide el movimiento es el horario de atención; el personal puede confirmarlo. */
+export type MoveCheck = { ok: true } | { ok: false; error: string; soft?: boolean };
 
 /** Mover una cita a otro doctor/tramo (arrastrar o teclado). */
 export function checkMove(list: Appt[], a: Appt, to: { doc: number; slot: number }, doctorIds: number[]): MoveCheck {
   if (to.slot < 0 || to.slot + a.dur > SLOTS || !doctorIds.includes(to.doc)) return { ok: false, error: "No se puede mover más allá" };
   const he = a.st === "bloqueo" ? "" : hoursError(a.date, to.slot, a.dur);
-  if (he) return { ok: false, error: he };
   if (clash(list, { date: a.date, doc: to.doc, slot: to.slot, dur: a.dur }, a.id)) return { ok: false, error: "Choque: ese horario ya está ocupado" };
+  if (he) return { ok: false, error: he, soft: true };
   return { ok: true };
 }
 

@@ -82,7 +82,10 @@ export default function Agenda() {
     open: setDialog,
     move: (a, to) => {
       const c = checkMove(appts, a, to, docs.map((d) => d.id));
-      if (!c.ok) return toast(c.error);
+      if (!c.ok) {
+        // Fuera del horario de atención: se puede mover igual (por ejemplo, un paciente a última hora), pero solo si el personal lo confirma.
+        if (!c.soft || !window.confirm(`${c.error}.\n\n¿Mover la cita de todos modos a las ${hm(to.slot)}–${hm(to.slot + a.dur)}?`)) return toast(c.error);
+      }
       moveAppt(a, to);
       setSel(a.id);
       toast(`Cita movida a ${hm(to.slot)} · ${docs.find((d) => d.id === to.doc)?.name ?? ""}`);
