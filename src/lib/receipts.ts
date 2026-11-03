@@ -67,7 +67,9 @@ export function sessionReceiptHtml(g: SessionGroup, o: { clinic: string; doctor?
   const a = g.appt;
   // «Carillas ×2»: el nombre va en su columna y la cantidad en la suya.
   const split = (c: string) => { const m = /^(.*?)\s×(\d+)$/.exec(c); return m ? { name: m[1], qty: m[2] } : { name: c, qty: "1" }; };
-  const rows = g.lines.map((p) => `<tr><td>${esc(o.when(p.at))}</td><td>${esc(p.no)}</td><td>${o.code?.(p) ? `<span style="color:#777">${esc(o.code(p)!)}</span> · ` : ""}${esc(split(p.concept).name)}</td><td style="text-align:center">${split(p.concept).qty}</td><td style="text-align:right">${money(o.unit?.(p) ?? p.amount)}</td><td>${esc(p.method)}</td><td style="text-align:right">${money(p.amount)}</td></tr>`).join("");
+  // Con un solo comprobante su número ya está en el encabezado: la columna solo hace falta si la cita tiene varios.
+  const showNo = g.receipts.length > 1;
+  const rows = g.lines.map((p) => `<tr><td>${esc(o.when(p.at))}</td>${showNo ? `<td>${esc(p.no)}</td>` : ""}<td>${o.code?.(p) ? `<span style="color:#777">${esc(o.code(p)!)}</span> · ` : ""}${esc(split(p.concept).name)}</td><td style="text-align:center">${split(p.concept).qty}</td><td style="text-align:right">${money(o.unit?.(p) ?? p.amount)}</td><td>${esc(p.method)}</td><td style="text-align:right">${money(p.amount)}</td></tr>`).join("");
   const voided = g.voided.length ? `<p style="color:#888;font-size:12px">Cobros anulados de esta sesión (no incluidos): ${g.voided.map((p) => `${esc(p.no)} ${money(p.amount)}`).join(", ")}</p>` : "";
   return `<!doctype html><meta charset="utf-8"><title>Comprobante ${a ? "de la cita " : ""}${esc(g.code)}</title>
 <style>@media print{.noprint{display:none!important}}table{border-collapse:collapse}th,td{padding:7px 8px;vertical-align:top}th{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:#555}tbody tr+tr td{border-top:1px solid #E3EAE6}tbody td{font-variant-numeric:tabular-nums}</style>
@@ -79,10 +81,10 @@ export function sessionReceiptHtml(g: SessionGroup, o: { clinic: string; doctor?
 ${a ? `<tr><td><b>Cita</b></td><td>${esc(o.day(a.date))} · ${hm(a.slot)}–${hm(a.slot + a.dur)}</td></tr>` : ""}
 ${o.doctor ? `<tr><td><b>Atendió</b></td><td>${esc(o.doctor)}</td></tr>` : ""}
 ${a ? `<tr><td><b>Servicio de la cita</b></td><td>${esc(a.s)}</td></tr>` : ""}</table>
-<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="text-align:left;border-bottom:2px solid #10241B"><th>Fecha y hora</th><th>Comprobante</th><th>Tratamiento aplicado</th><th style="text-align:center">Cant.</th><th style="text-align:right">Costo unitario</th><th>Método</th><th style="text-align:right">Monto cobrado</th></tr></thead><tbody>${rows}</tbody>
-<tfoot><tr style="border-top:2px solid #10241B"><td colspan="6"><b>Total pagado${a ? " en la cita" : ""}</b></td><td style="text-align:right"><b>${money(g.total)}</b></td></tr></tfoot></table>
+<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="text-align:left;border-bottom:2px solid #10241B"><th>Fecha y hora</th>${showNo ? "<th>Comprobante</th>" : ""}<th>Tratamiento aplicado</th><th style="text-align:center">Cant.</th><th style="text-align:right">Costo unitario</th><th>Método</th><th style="text-align:right">Monto cobrado</th></tr></thead><tbody>${rows}</tbody>
+<tfoot><tr style="border-top:2px solid #10241B"><td colspan="${showNo ? 6 : 5}"><b>Total pagado${a ? " en la cita" : ""}</b></td><td style="text-align:right"><b>${money(g.total)}</b></td></tr></tfoot></table>
 <p style="font-size:13px;color:#555">Pagado con: ${g.byMethod.map(([m, v]) => `${esc(m)} ${money(v)}`).join(" · ") || "—"} · ${g.receipts.length} comprobante${g.receipts.length === 1 ? "" : "s"} (${g.receipts.map(esc).join(", ")})</p>
-${voided}<p style="color:#888;font-size:12px">Documento interno de pago · no es comprobante electrónico (SUNAT). Código de cita ${esc(g.code)}.</p></body>`;
+${voided}<p style="color:#888;font-size:12px">Documento interno de pago · no es comprobante electrónico (SUNAT). ${a ? `Código de cita ${esc(g.code)}.` : ""}</p></body>`;
 }
 
 
