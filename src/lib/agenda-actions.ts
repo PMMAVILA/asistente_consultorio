@@ -111,6 +111,7 @@ export interface NewApptForm {
 export function validateNew(list: Appt[], f: NewApptForm, mode: "single" | "series", rule: SeriesRule, today: string): string {
   const slot = slotOf(f.time);
   if (f.patient.trim().length < 3) return "Indica el paciente";
+  if (!f.svc.trim()) return "Elige el servicio";
   if (!isISODate(f.date) || f.date < today) return "Elige una fecha válida (desde hoy)";
   if (slot === null) return "Hora en tramos de 15 min";
   const he = hoursError(f.date, slot, f.dur);

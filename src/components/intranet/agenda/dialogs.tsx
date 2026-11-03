@@ -42,8 +42,8 @@ export function NewApptDialog({ today, docs, initial, sheet, onClose, onCreated 
 
   const [mode, setMode] = useState(initial.mode);
   const [f, setF] = useState<NewApptForm & { picked: boolean }>({
-    patient: initial.patient, picked: !!initial.patient, isNew: false, svc: services[0].name, doc: initial.doc,
-    date: initial.date, time: initial.time, dur: serviceSlots(services[0], 0), notes: "",
+    patient: initial.patient, picked: !!initial.patient, isNew: false, svc: "", doc: initial.doc,
+    date: initial.date, time: initial.time, dur: 2, notes: "",
   });
   const [rule, setRule] = useState<SeriesRule>({
     freq: "weekly", days: [0, 1, 2, 3, 4, 5, 6].map((d) => d === weekday(initial.date)), endMode: "count", count: 5, until: "", onClash: "skip",
@@ -105,7 +105,8 @@ export function NewApptDialog({ today, docs, initial, sheet, onClose, onCreated 
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <label style={labelStyle}>Servicio
-          <select value={f.svc} onChange={(e) => { const i = services.findIndex((s) => s.name === e.target.value); patch({ svc: e.target.value, dur: serviceSlots(services[Math.max(0, i)], Math.max(0, i)) }); }} style={fieldStyle}>
+          <select aria-label="Servicio" value={f.svc} onChange={(e) => { const i = services.findIndex((s) => s.name === e.target.value); patch({ svc: e.target.value, dur: serviceSlots(services[Math.max(0, i)], Math.max(0, i)) }); }} style={fieldStyle}>
+            <option value="" disabled>Elige el servicio…</option>
             {services.map((s, i) => <option key={s.id} value={s.name}>{s.name} · {serviceSlots(s, i) * 15} min</option>)}
           </select>
         </label>

@@ -3,11 +3,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Icon from "@/components/ui/Icon";
 import { type Appt, STATUS_LABEL, apptWhenShort, hm } from "@/lib/agenda";
-import { agendaStore, removeAppts } from "@/lib/agenda-store";
+import { agendaStore, patchAppt, removeAppts } from "@/lib/agenda-store";
 import { balanceFor, confirmAppt, reactivateAppt, startAttention } from "@/lib/agenda-actions";
 import { inProgress, isClosed, limaHM, minutesBetween } from "@/lib/attention";
 import { labelShort } from "@/lib/dates";
 import { modStore } from "@/lib/mod";
+import { activeServices, useMedia } from "@/lib/media";
 import { patientOf, patientsStore } from "@/lib/patients";
 import { money, paymentsStore } from "@/lib/payments";
 import { useBrand } from "@/lib/brand";
@@ -39,6 +40,16 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
 
   const running = inProgress(a);
   const canStart = !a.t0 && !isClosed(a);
+
+  const media = useMedia();
+  const svcOptions = activeServices(media).map((s) => s.name);
+  if (!svcOptions.includes(a.s)) svcOptions.unshift(a.s);
+  function changeService(name: string) {
+    if (!name || name === a.s) return;
+    const before = a.s;
+    patchAppt(a.id, { s: name });
+    toast(`Servicio corregido: ${name}`, () => patchAppt(a.id, { s: before }));
+  }
 
   const [mats, setMats] = useState<null | "finish" | "late">(null);
   const used = matUseOf(mod.mats, a.id);
@@ -79,6 +90,13 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
         Saldo: <b>{money(balanceFor(a, paid))}</b>
         {a.notes && <><br /><span style={{ color: "var(--ink-500)" }}>{a.notes}</span></>}
       </div>
+      {!isClosed(a) && (
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, fontWeight: 600 }}>Servicio (puedes corregirlo)
+          <select aria-label="Corregir el servicio de la cita" value={a.s} onChange={(e) => changeService(e.target.value)} style={{ height: 44, borderRadius: 12, border: "1px solid var(--line)", padding: "0 12px", fontSize: 15, background: "var(--surface)", color: "inherit", fontFamily: "inherit" }}>
+            {svcOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }} role="group" aria-label="Duración de la cita">
         <span style={{ fontSize: 14, fontWeight: 600 }}>Duración</span>
         <button type="button" aria-label="Reducir 15 minutos" disabled={isClosed(a) || a.dur <= 1} onClick={() => onResize(a.dur - 1)} style={stepBtn(isClosed(a) || a.dur <= 1)}>−15</button>
@@ -90,7 +108,7 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
           {a.t1 && a.t0 ? `Atendida de ${limaHM(a.t0)} a ${limaHM(a.t1)} · ${minutesBetween(a.t0, a.t1)} min (programados ${a.dur * 15})` : a.t0 ? `En atención desde las ${limaHM(a.t0)}` : ""}
         </div>
       )}
-      {!compact && <div style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Teclado: con la cita enfocada, ↑ ↓ la mueven 15 min, ← → la cambian de doctor y Mayús + ↑ ↓ cambian su duración.</div>}
+      {!compact && <div style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Teclado: con la cita enfocada, Alt + ↑ ↓ la mueven 15 min, Alt + ← → la cambian de doctor y Alt + Mayús + ↑ ↓ cambian su duración.</div>}
       <div style={{ flex: 1 }} />
       {canStart && !a.t0 && (
         <button type="button" onClick={() => {
