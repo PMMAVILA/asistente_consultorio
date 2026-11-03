@@ -276,6 +276,7 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
       {lines[k].on && (
         <>
           <input aria-label={`Monto de ${items.find((x) => x.id === k)?.name}`} value={lines[k].amount} inputMode="decimal" className="tnum" onChange={(e) => patchLine(k, { amount: e.target.value })} placeholder="Monto (S/)" style={{ ...fieldStyle, height: 44, fontSize: 16, fontWeight: 700, border: border(num(lines[k].amount) > 0, tried) }} />
+          {(() => { const it = items.find((x) => x.id === k); return it && itemBalance(it) > 0 ? <button type="button" aria-label={`Cancelar el saldo total de ${it.name}`} onClick={() => patchLine(k, { amount: String(itemBalance(it)) })} style={{ cursor: "pointer", border: 0, background: "transparent", padding: "4px 0", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: "var(--brand-700)", textDecoration: "underline", textAlign: "left" }}>Cancelar saldo total · {money(itemBalance(it))}</button> : null; })()}
         </>
       )}
     </div>

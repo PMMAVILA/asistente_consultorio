@@ -157,6 +157,7 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
     <>
       <SheetSub sub={`Sesión ${item.done} de ${item.total} · pagado ${money0(item.paid ?? 0)} de ${money0(item.price)} · saldo ${money0(bal)}`} badge={finished ? "Completo" : `${pc}%`} tone={finished ? G : pc < 30 ? N : W} />
       <TextField label="Monto a cobrar (S/)" value={amount} num onChange={setAmount} />
+      {bal > 0 && <button type="button" onClick={() => setAmount(String(bal))} style={{ alignSelf: "flex-start", cursor: "pointer", border: 0, background: "transparent", padding: "4px 0", fontFamily: "inherit", fontSize: 14, fontWeight: 700, color: "var(--brand-700)", textDecoration: "underline" }}>Cancelar saldo total · {money0(bal)}</button>}
       {amt > 0 && <DiscountSection dc={dc} base={amt} />}
       <ChipField label="Método de pago" value={method} options={PAY_METHODS} onChange={setMethod} />
       <Actions items={[

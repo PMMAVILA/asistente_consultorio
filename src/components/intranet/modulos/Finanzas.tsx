@@ -195,6 +195,7 @@ function NewCharge({ onDone }: { onDone: () => void }) {
       {item && (
         <>
           <TextField label="Monto antes de descuento (S/)" value={f.a} num onChange={(a) => setF({ ...f, a })} />
+          {itemBalance(item) > 0 && <button type="button" onClick={() => setF({ ...f, a: String(itemBalance(item)) })} style={{ alignSelf: "flex-start", cursor: "pointer", border: 0, background: "transparent", padding: "4px 0", fontFamily: "inherit", fontSize: 14, fontWeight: 700, color: "var(--brand-700)", textDecoration: "underline" }}>Cancelar saldo total · {money0(itemBalance(item))}</button>}
           <DiscountFields input={dc.input} set={dc.set} desc={d.desc} />
           <ChipField label="Método de pago" value={f.m} options={PAY_METHODS} onChange={(m) => setF({ ...f, m })} />
           <ChipField label="Estado" value={f.st} options={["Cobrado", "Pendiente"] as const} onChange={(st) => setF({ ...f, st })} />

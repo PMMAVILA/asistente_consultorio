@@ -6,7 +6,7 @@ import { type BlockForm, CANCEL_REASONS, type NewApptForm, createBlocks, validat
 import { agendaStore } from "@/lib/agenda-store";
 import { labelShort, weekday, WEEKDAYS_SHORT } from "@/lib/dates";
 import { type Doctor, activeServices, parsePrice, serviceSessions, serviceSlots, sessionValue, useMedia } from "@/lib/media";
-import { type PlanItem, addItems, planItems, plansStore, qtyOf, suggestedPayment, qtyName } from "@/lib/clinical";
+import { type PlanItem, addItems, itemBalance, planItems, plansStore, qtyOf, suggestedPayment, qtyName } from "@/lib/clinical";
 import { todayISO } from "@/lib/dates";
 import { uid } from "@/lib/mod";
 import { PAY_METHODS, type PayMethod, type Payment, money } from "@/lib/payments";
@@ -407,6 +407,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
                     <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>
                       <b>{l.concept}</b>
                       <span style={{ display: "block", fontSize: 12, color: "var(--ink-500)" }}>{it ? `Plan: ${it.done} de ${it.total} sesiones${l.on ? ` → ${it.done + 1}` : ""}` : "Fuera del plan (solo cobro)"}</span>
+                      {it && itemBalance(it) > 0 && <button type="button" aria-label={`Cancelar el saldo total de ${l.concept}`} onClick={() => patch(l.key, { on: true, amount: String(itemBalance(it)) })} style={{ marginTop: 4, cursor: "pointer", border: 0, background: "transparent", padding: "4px 0", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: "var(--brand-700)", textDecoration: "underline" }}>Cancelar saldo total · {money(itemBalance(it))}</button>}
                     </span>
                     <input aria-label={`Monto de ${l.concept}`} value={l.amount} disabled={!l.on} onChange={(e) => patch(l.key, { amount: e.target.value })} inputMode="decimal" className="tnum" style={{ ...fieldStyle, width: 96, height: 42, fontSize: 15, fontWeight: 700, textAlign: "right", border: l.on && !(num(l) > 0) ? "2px solid var(--error-fg)" : "1px solid var(--line)" }} />
                   </div>
