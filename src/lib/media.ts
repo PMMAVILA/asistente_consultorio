@@ -13,7 +13,7 @@ export interface DoctorProfile { id: number; title?: string; spec: string; photo
 export interface Facility { id: number; cap: string; photo: string }
 export interface BeforeAfter { id: number; label: string; before: string; after: string }
 /** Catálogo único: lo editan el módulo Servicios y Medios de marca; lo usan landing, reserva y agenda. */
-export interface Service { id: number; name: string; /** código para organizar el catálogo (ej. TRT-012) */ code?: string; desc: string; price: string; /** sesiones del tratamiento: el precio es el total y cada sesión vale precio ÷ sesiones (1 si falta) */ sessions?: number; /** pago inicial (S/), parte del precio total que se cobra al empezar; las sesiones valen (precio − inicial) ÷ sesiones */ initial?: number; /** minutos */ dur?: number; /** false = oculto en reserva y agenda */ on?: boolean; /** false = solo uso interno: no se muestra en el sitio ni en la reserva web (sí en agenda, planes y cobros) */ web?: boolean }
+export interface Service { id: number; name: string; /** código para organizar el catálogo (ej. TRT-012) */ code?: string; desc: string; price: string; /** sesiones del tratamiento: el precio es el total y cada sesión vale precio ÷ sesiones (1 si falta) */ sessions?: number; /** pago inicial (S/), parte del precio total que se cobra al empezar; las sesiones valen (precio − inicial) ÷ sesiones */ initial?: number; /** minutos */ dur?: number; /** false = oculto en reserva y agenda */ on?: boolean; /** false = no se muestra en el landing (sí puede estar en la reserva si `book` es true; si no, es solo uso interno: agenda, planes y cobros) */ web?: boolean; /** true = aparece en la reserva web aunque no esté en el landing */ book?: boolean }
 export interface MediaImages { logoL?: string; logoD?: string; hero?: string; favicon?: string; /** imagen del panel derecho de la pantalla de acceso del personal */ login?: string }
 
 /** Diapositiva del hero: foto, video en bucle (enlace .mp4/.webm) o animación incluida. */
@@ -137,7 +137,15 @@ export const serviceSlots = (svc: Pick<Service, "dur"> | undefined, index = 0) =
 /** Servicios que se ofrecen (activos). */
 export const activeServices = (m: Media) => m.services.filter((x) => x.on !== false);
 /** Servicios que el paciente ve en el sitio y en la reserva web. */
+/** Servicios del landing (pocos, por espacio visual). */
 export const webServices = (m: Media) => m.services.filter((x) => x.on !== false && x.web !== false);
+/** Servicios de la reserva web: los del landing más los marcados «solo en la reserva», en orden alfabético. */
+export const bookServices = (m: Media) => m.services.filter((x) => x.on !== false && (x.web !== false || x.book === true)).sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
+/** Dónde se ve un servicio: en el landing y la reserva, solo en la reserva o solo uso interno. */
+export const SERVICE_VIS = ["En el sitio y la reserva web", "Solo en la reserva web", "Solo uso interno"] as const;
+export type ServiceVis = (typeof SERVICE_VIS)[number];
+export const visOf = (s: Pick<Service, "web" | "book">): ServiceVis => (s.web !== false ? SERVICE_VIS[0] : s.book === true ? SERVICE_VIS[1] : SERVICE_VIS[2]);
+export const visFlags = (v: ServiceVis): Pick<Service, "web" | "book"> => (v === SERVICE_VIS[0] ? {} : v === SERVICE_VIS[1] ? { web: false, book: true } : { web: false });
 
 /** Número de sesiones asignado al tratamiento (mínimo 1). */
 export const serviceSessions = (s: Pick<Service, "sessions">) => Math.max(1, Math.round(s.sessions ?? 1) || 1);
