@@ -164,7 +164,7 @@ export default function Reserva() {
                 <span style={{ width: 42, height: 42, borderRadius: 12, background: "var(--brand-50)", color: "var(--brand-text)", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name={ICONS[media.services.indexOf(o) % 5]} /></span>
                 <span style={{ flex: 1 }}>
                   <b>{o.name}</b>
-                  <span className="tnum" style={{ display: "block", fontSize: 12, color: "var(--ink-500)" }}>{o.price ? `Desde S/ ${o.price} · ` : ""}{serviceSlots(o, media.services.indexOf(o)) * 15} min</span>
+                  <span className="tnum" style={{ display: "block", fontSize: 12, color: "var(--ink-500)" }}>{serviceSlots(o, media.services.indexOf(o)) * 15} min</span>
                 </span>
               </button>
             ))}
