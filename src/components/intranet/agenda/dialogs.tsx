@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import Icon from "@/components/ui/Icon";
 import { CloseBtn, Modal, Notice, Segmented, btnOutline, btnPrimary, chipStyle, fieldStyle, labelStyle } from "@/components/ui/kit";
 import { type Appt, type SeriesRule, checkReschedule, clash, freeStarts, generateSeries, hm, hoursError, isClosedDay, slotOf } from "@/lib/agenda";
 import { type BlockForm, CANCEL_REASONS, type NewApptForm, createBlocks, validateBlock, cancelAppt, chargeSession, createAppts, priceFor, rescheduleAppt, validateNew } from "@/lib/agenda-actions";
@@ -13,7 +12,7 @@ import { uid } from "@/lib/mod";
 import { PAY_METHODS, type PayMethod, type Payment, money, paymentsStore } from "@/lib/payments";
 import { useDoctors } from "@/lib/doctors";
 import { sessionGroup } from "@/lib/receipts";
-import { openSessionReceipt } from "@/lib/receipts-open";
+import { receiptHtml } from "@/lib/receipts-open";
 import { delayMessage, rescheduleMessage } from "@/lib/attention";
 import { enqueue } from "@/lib/outbox";
 import { patientOf, patientsStore, samePatientName } from "@/lib/patients";
@@ -323,10 +322,6 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
   const [patients] = patientsStore.useStore();
   const [plans] = plansStore.useStore();
   const patient = patientOf(patients, a);
-  const printReceipt = () => {
-    const g = sessionGroup(a.id, paymentsStore.get(), [a]);
-    if (!g.lines.length || !openSessionReceipt(g, { clinic: brand.name, doctor: doctors.find((x) => x.id === a.doc)?.full })) toast("Permite ventanas emergentes para ver el comprobante");
-  };
   const plan = patient ? plans[patient.id] : undefined;
   const pending = planItems(plan).filter((it) => it.done < it.total);
   const same = (x: string, y: string) => x.toLowerCase().includes(y.toLowerCase()) || y.toLowerCase().includes(x.toLowerCase());
@@ -394,7 +389,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
   }
 
   return (
-    <Modal onClose={onClose} width={520} label={receipt ? "Cobro registrado" : "Cobrar sesión"} sheet={sheet} z={120}>
+    <Modal onClose={onClose} width={receipt ? 720 : 520} label={receipt ? "Cobro registrado" : "Cobrar sesión"} sheet={sheet} z={120}>
       <div style={{ padding: 26, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <b style={{ fontSize: 22 }}>{receipt ? "Cobro registrado" : "Cobrar sesión"}</b>
@@ -468,20 +463,12 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
           </>
         ) : (
           <>
-            <div style={{ borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", padding: 18, display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between" }}><b>{brand.name}</b><span className="tnum" style={{ color: "var(--ink-500)" }}>{receipt.pays[0].no}</span></div>
-              <span style={{ color: "var(--ink-500)" }}>Comprobante interno de pago · {receipt.pays[0].date} · {receipt.pays[0].patient}</span>
-              <div style={{ borderTop: "1px dashed var(--line)", margin: "8px 0" }} />
-              {receipt.pays.map((p) => <div key={p.id} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{p.concept}</span><b className="tnum">{money(p.amount)}</b></div>)}
-              <div style={{ borderTop: "1px dashed var(--line)", margin: "8px 0" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", color: "var(--ink-500)" }}><span>Pagado con {receipt.pays[0].method}</span><span>Total <b className="tnum" style={{ color: "var(--ink-900)" }}>{money(receipt.pays.reduce((n, p) => n + p.amount, 0))}</b></span></div>
-            </div>
+            <iframe title="Comprobante" srcDoc={receiptHtml(sessionGroup(a.id, paymentsStore.get(), [a]), { clinic: brand.name, doctor: doctors.find((x) => x.id === a.doc)?.full })} style={{ width: "100%", height: 420, border: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", background: "#fff" }} />
             {receipt.progress.length > 0 && (
               <div role="status" style={{ padding: "10px 12px", borderRadius: 12, background: "var(--success-bg)", color: "var(--success-fg)", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>
                 Avance registrado en el plan:{receipt.progress.map((t) => <span key={t} style={{ display: "block" }}>· {t}</span>)}
               </div>
             )}
-            <button type="button" onClick={printReceipt} style={{ ...btnOutline, minHeight: 50, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><Icon name="printer" size={18} />Imprimir comprobante</button>
             <button type="button" onClick={onClose} style={{ ...btnPrimary(), minHeight: 50 }}>Listo</button>
           </>
         )}

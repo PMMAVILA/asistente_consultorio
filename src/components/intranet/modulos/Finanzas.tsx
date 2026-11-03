@@ -12,7 +12,7 @@ import { type FinItem, modStore, money0, saveMod, uid, useMod } from "@/lib/mod"
 import { sendWhatsApp } from "@/lib/outbox";
 import { patientOf, patientsStore } from "@/lib/patients";
 import { openSessionReceipt } from "@/lib/receipts-open";
-import { apptCode, sessionGroup } from "@/lib/receipts";
+import { apptCode, receiptGroup, sessionGroup } from "@/lib/receipts";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
 import { PAY_METHODS, type PayMethod, type Payment, paymentsStore } from "@/lib/payments";
@@ -97,14 +97,11 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
   const methods = [...new Set(live.map((x) => x.method))].join(" + ");
   const [{ appts }] = agendaStore.useStore();
   const doctors = useDoctors();
-  const group = p.apptId ? sessionGroup(p.apptId, all, appts) : null;
-  const doc = group?.appt ? doctors.find((d) => d.id === group.appt!.doc)?.full : undefined;
+  // El mismo comprobante que en la ficha del paciente: por cita, o por número si el cobro no tiene cita.
+  const group = p.apptId ? sessionGroup(p.apptId, all, appts) : receiptGroup(p.no, all);
+  const doc = group.appt ? doctors.find((d) => d.id === group.appt!.doc)?.full : undefined;
   function receipt() {
-    if (group && group.lines.length) { if (!openSessionReceipt(group, { clinic: brand.name, doctor: doc })) toast("Permite ventanas emergentes para ver el comprobante"); return; }
-    const w = window.open("", "_blank");
-    if (!w) return toast("Permite ventanas emergentes para ver el comprobante");
-    w.document.write(`<title>Comprobante ${esc(p.no)}</title><style>@media print{.noprint{display:none!important}}</style><body style="font-family:sans-serif;padding:24px"><button class="noprint" onclick="window.print()" style="float:right;cursor:pointer;padding:10px 16px;border-radius:10px;border:0;background:#0A9A6B;color:#fff;font-weight:700">Imprimir comprobante</button><h2>${esc(brand.name)}</h2><p>Comprobante ${esc(p.no)} · ${esc(when)}${p.apptId ? ` · ${apptCode(p.apptId)}` : ""}</p><p>${esc(p.patient)}</p>${live.map((x) => `<p>${esc(x.concept)} · <b>${money0(x.amount)}</b> · ${esc(x.method)}</p>`).join("")}<p>Total <b>${money0(total)}</b>${methods ? ` · Pagado con ${esc(methods)}` : ""}</p><p style="color:#777;font-size:12px">Documento interno de pago · no es comprobante electrónico (SUNAT)</p></body>`);
-    w.document.close();
+    if (!openSessionReceipt(group, { clinic: brand.name, doctor: doc })) toast("Permite ventanas emergentes para ver el comprobante");
   }
   const voidAll = (v: boolean) => (v ? live : lines.filter((x) => x.voided)).forEach((x) => setVoided(x, v));
   return (
