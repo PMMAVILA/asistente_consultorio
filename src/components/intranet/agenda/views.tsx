@@ -53,6 +53,8 @@ export function AgendaDesktop({ ctx }: { ctx: AgendaCtx }) {
 
   function onKey(e: React.KeyboardEvent, a: Appt) {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); return ctx.setSel(a.id); }
+    // Las flechas solas sirven para desplazarse por la página: una cita solo se mueve o cambia de duración con Alt (decisión humana explícita).
+    if (!e.altKey) return;
     if (e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); return ctx.resize(a, a.dur + (e.key === "ArrowDown" ? 1 : -1)); }
     const di = docs.findIndex((d) => d.id === a.doc);
     const to = { doc: a.doc, slot: a.slot };
@@ -87,13 +89,13 @@ export function AgendaDesktop({ ctx }: { ctx: AgendaCtx }) {
       {!ctx.win && <div role="status" style={{ padding: "12px 14px", borderRadius: 12, background: "var(--warning-bg)", color: "var(--warning-fg)", fontWeight: 600, fontSize: 14 }}>{ctx.closedMsg}. No se pueden crear citas este día.</div>}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         {ORDER.map((k) => <span key={k} style={{ whiteSpace: "nowrap", padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: `var(--st-${k}-bg)`, color: `var(--st-${k}-fg)` }}>{STATUS_LABEL[k]}</span>)}
-        <span style={{ marginLeft: "auto", fontSize: 13, color: "var(--ink-500)" }}>Clic en un hueco para agendar · arrastra una cita o usa las flechas del teclado</span>
+        <span style={{ marginLeft: "auto", fontSize: 13, color: "var(--ink-500)" }}>Clic en un hueco para agendar · arrastra una cita o usa Alt + flechas del teclado</span>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 340px", gap: 16, alignItems: "start" }}>
         <div style={{ background: "var(--surface)", borderRadius: 16, boxShadow: "var(--shadow-md)", display: "grid", gridTemplateColumns: `56px repeat(${docs.length}, minmax(0,1fr))`, overflow: "hidden" }}>
           <div style={{ paddingTop: HEAD_H }}>
-            {Array.from({ length: (ctx.view.to - ctx.view.from) / 4 }, (_, i) => hm(ctx.view.from + i * 4)).map((h) => <div key={h} className="tnum" style={{ height: SLOT_H * 4, fontSize: 12, color: "var(--ink-500)", textAlign: "right", paddingRight: 8, boxSizing: "border-box", marginTop: -6 }}>{h}</div>)}
+            {Array.from({ length: (ctx.view.to - ctx.view.from) / 4 }, (_, i) => hm(ctx.view.from + i * 4)).map((h) => <div key={h} className="tnum" style={{ height: SLOT_H * 4, fontSize: 12, color: "var(--ink-500)", textAlign: "right", paddingRight: 8, boxSizing: "border-box", transform: "translateY(-6px)" }}>{h}</div>)}
           </div>
           {docs.map((d) => (
             <div key={d.id} style={{ borderLeft: "1px solid var(--line)", position: "relative", height: HEAD_H + SLOT_H * (ctx.view.to - ctx.view.from) }}>
