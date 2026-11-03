@@ -107,10 +107,10 @@ export const MAX_QTY = 32;
 /** Cantidad válida (entera entre 1 y 32); lo que no sea un número válido cuenta como 1. */
 export const qtyOf = (v: string | number | undefined) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(MAX_QTY, n) : 1; };
 
-/** Nombres de N unidades iguales de un tratamiento: «Carilla (1 de 2)», «Carilla (2 de 2)»; con una sola, el nombre tal cual. */
-export function unitNames(name: string, qty: number): string[] {
+/** Nombre del tratamiento con su cantidad: «Carillas ×2»; con una sola, el nombre tal cual (así sale también en el comprobante). */
+export function qtyName(name: string, qty: number): string {
   const n = qtyOf(qty), base = name.trim();
-  return n === 1 ? [base] : Array.from({ length: n }, (_, i) => `${base} (${i + 1} de ${n})`);
+  return n === 1 ? base : `${base} ×${n}`;
 }
 
 /** Un descuento aplicado al cobrar reduce el precio del tratamiento (sin bajar de lo ya pagado), para que el saldo siga cuadrando. */

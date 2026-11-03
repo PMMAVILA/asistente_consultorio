@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { discountOfConcept } from "./charge-discount";
-import { type TreatmentPlan, MAX_QTY, planItems, plansStore, qtyOf, unadvance, unitNames } from "./clinical";
+import { type TreatmentPlan, MAX_QTY, planItems, plansStore, qtyOf, unadvance, qtyName } from "./clinical";
 import { chargeToItem, correctPayment, deletePayment, setVoided } from "./finance";
 import { type Payment, UNLINKED_PAYMENT, addPayment, addPayments, paymentsStore } from "./payments";
 
@@ -116,16 +116,14 @@ describe("todo cobro va enlazado a un tratamiento", () => {
 
 describe("cantidad de tratamientos iguales", () => {
   it("numera las unidades y deja el nombre tal cual si es una sola", () => {
-    expect(unitNames("Carilla de resina", 1)).toEqual(["Carilla de resina"]);
-    expect(unitNames("  Carilla de resina ", 2)).toEqual(["Carilla de resina (1 de 2)", "Carilla de resina (2 de 2)"]);
-    expect(unitNames("Corona", 4)).toHaveLength(4);
-    expect(unitNames("Corona", 4)[3]).toBe("Corona (4 de 4)");
-  });
+    expect(qtyName("Carilla de resina", 1)).toBe("Carilla de resina");
+    expect(qtyName("  Carilla de resina ", 2)).toBe("Carilla de resina ×2");
+          });
   it("una cantidad inválida cuenta como 1 y hay un máximo", () => {
     for (const v of ["", "0", "-3", "abc", undefined, NaN]) expect(qtyOf(v as string)).toBe(1);
     expect(qtyOf("2")).toBe(2);
     expect(qtyOf("3.9")).toBe(3);
     expect(qtyOf("99")).toBe(MAX_QTY);
-    expect(unitNames("X", 999)).toHaveLength(MAX_QTY);
+    expect(qtyName("X", 999)).toBe("X ×" + MAX_QTY);
   });
 });

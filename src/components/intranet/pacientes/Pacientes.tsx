@@ -7,7 +7,7 @@ import { CloseBtn, Modal, btnOutline, btnPrimary, chipStyle, fieldStyle, labelSt
 import { agendaStore } from "@/lib/agenda-store";
 import MaterialsDialog from "../agenda/MaterialsDialog";
 import { inProgress } from "@/lib/attention";
-import { type PlanItem, addItems, qtyOf, unitNames, initialDue, anamnesisStore, emptyAnam, itemBalance, discountItems, payItem, planItems, plansStore, sessionPrice, suggestedPayment } from "@/lib/clinical";
+import { type PlanItem, addItems, qtyOf, qtyName, initialDue, anamnesisStore, emptyAnam, itemBalance, discountItems, payItem, planItems, plansStore, sessionPrice, suggestedPayment } from "@/lib/clinical";
 import { useMediaQuery } from "@/lib/media-query";
 import { activeServices, initials, parsePrice, serviceSessions, useMedia } from "@/lib/media";
 import { matUseOf } from "@/lib/materials";
@@ -186,12 +186,12 @@ function PlanDialog({ p, seed, sheet, onClose, onCreated }: { p: Patient; seed?:
   const setTotal = (key: number, total: string) => patch(key, { total });
   function save() {
     if (!rows.every(valid)) return setTried(true);
-    // Con cantidad mayor a 1 se crean tantos tratamientos iguales como se indique, numerados y con su propio precio, sesiones y pagos.
-    const items = rows.flatMap((r) => unitNames(r.name, qtyOf(r.qty)).map((name): PlanItem => ({ id: uid(), name, total: parseInt(r.total, 10), done: 0, price: parseFloat(r.price), paid: 0, at: todayISO(), ...(parseFloat(r.initial ?? "") > 0 ? { initial: parseFloat(r.initial!) } : {}) })));
+    // Con cantidad mayor a 1 es un solo tratamiento («Carillas ×2») con precio, sesiones y pago inicial multiplicados.
+    const items = rows.map((r): PlanItem => { const k = qtyOf(r.qty); return { id: uid(), name: qtyName(r.name, k), total: parseInt(r.total, 10) * k, done: 0, price: Math.round(parseFloat(r.price) * k * 100) / 100, paid: 0, at: todayISO(), ...(parseFloat(r.initial ?? "") > 0 ? { initial: Math.round(parseFloat(r.initial!) * k * 100) / 100 } : {}) }; });
     plansStore.update((all) => ({ ...all, [p.id]: addItems(all[p.id], items) }));
     onCreated();
     onClose();
-    toast(items.length > 1 ? `${items.length} tratamientos agregados${rows.some((r) => qtyOf(r.qty) > 1) ? " (numerados, cada uno con su plan de sesiones)" : " (un plan de sesiones por cada uno)"}` : existing ? "Tratamiento agregado al plan" : "Plan creado");
+    toast(items.length > 1 ? `${items.length} tratamientos agregados (un plan de sesiones por cada uno)` : existing ? "Tratamiento agregado al plan" : "Plan creado");
   }
   const input = (ok: boolean): React.CSSProperties => ({ ...fieldStyle, height: 46, fontSize: 15, border: border(ok, tried) });
   return (
@@ -212,7 +212,7 @@ function PlanDialog({ p, seed, sheet, onClose, onCreated }: { p: Patient; seed?:
             <label style={labelStyle}>Pago inicial (S/)<input value={r.initial ?? ""} inputMode="decimal" placeholder="Opcional" onChange={(e) => patch(r.key, { initial: e.target.value })} style={input(!(parseFloat(r.initial ?? "") >= parseFloat(r.price)))} /></label>
             <label style={labelStyle}>{qtyOf(r.qty) > 1 ? "Precio de cada uno (S/)" : "Precio total (S/)"}{parseFloat(r.price) > 0 && parseInt(r.total, 10) > 0 ? <span className="tnum" style={{ fontWeight: 400, color: "var(--ink-500)" }}> · {money(Math.round((parseFloat(r.price) / parseInt(r.total, 10)) * 100) / 100)} por sesión</span> : null}<input value={r.price} inputMode="decimal" onChange={(e) => patch(r.key, { price: e.target.value, auto: false })} style={input(parseFloat(r.price) > 0)} /></label>
           </div>
-          {qtyOf(r.qty) > 1 && parseFloat(r.price) > 0 && <div className="tnum" role="status" style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>Se crearán <b style={{ color: "var(--ink-900)" }}>{qtyOf(r.qty)} tratamientos</b>: {unitNames(r.name.trim() || "Tratamiento", qtyOf(r.qty)).slice(0, 2).join(", ")}{qtyOf(r.qty) > 2 ? "…" : ""} · {qtyOf(r.qty)} × {money(parseFloat(r.price))} = <b style={{ color: "var(--ink-900)" }}>{money(Math.round(qtyOf(r.qty) * parseFloat(r.price) * 100) / 100)}</b></div>}
+          {qtyOf(r.qty) > 1 && parseFloat(r.price) > 0 && <div className="tnum" role="status" style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>Se creará <b style={{ color: "var(--ink-900)" }}>{qtyName(r.name.trim() || "Tratamiento", qtyOf(r.qty))}</b> · {qtyOf(r.qty)} × {money(parseFloat(r.price))} = <b style={{ color: "var(--ink-900)" }}>{money(Math.round(qtyOf(r.qty) * parseFloat(r.price) * 100) / 100)}</b></div>}
           {rows.length > 1 && <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} style={{ alignSelf: "flex-start", cursor: "pointer", background: "transparent", border: 0, color: "var(--error-fg)", fontWeight: 700, fontSize: 13, minHeight: 32, fontFamily: "inherit" }}>Quitar este tratamiento</button>}
         </div>
       ))}

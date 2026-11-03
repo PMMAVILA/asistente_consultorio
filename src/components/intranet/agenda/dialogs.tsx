@@ -6,7 +6,7 @@ import { type BlockForm, CANCEL_REASONS, type NewApptForm, createBlocks, validat
 import { agendaStore } from "@/lib/agenda-store";
 import { labelShort, weekday, WEEKDAYS_SHORT } from "@/lib/dates";
 import { type Doctor, activeServices, parsePrice, serviceSessions, serviceSlots, sessionValue, useMedia } from "@/lib/media";
-import { type PlanItem, addItems, planItems, plansStore, qtyOf, suggestedPayment, unitNames } from "@/lib/clinical";
+import { type PlanItem, addItems, planItems, plansStore, qtyOf, suggestedPayment, qtyName } from "@/lib/clinical";
 import { todayISO } from "@/lib/dates";
 import { uid } from "@/lib/mod";
 import { PAY_METHODS, type PayMethod, type Payment, money } from "@/lib/payments";
@@ -355,11 +355,10 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
     if (nt.name.trim().length < 3 || !(price > 0)) return toast("Indica el tratamiento, sus sesiones y su precio total");
     const ini = parseFloat(nt.initial);
     if (ini >= price) return toast("El pago inicial debe ser menor al precio total");
-    // Con cantidad mayor a 1 se crean tantos tratamientos iguales como se indique (numerados); el de esta sesión entra al cobro y los demás quedan en el plan.
+    // Con cantidad mayor a 1 es un solo tratamiento («Carillas ×2») con precio, sesiones y pago inicial multiplicados.
     const qty = qtyOf(nt.q);
-    const made = unitNames(nt.name, qty).map((name): PlanItem => ({ id: uid(), name, total: n, done: 0, price, paid: 0, at: todayISO(), ...(ini > 0 ? { initial: ini } : {}) }));
-    const it = made[0];
-    plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], made) }));
+    const it: PlanItem = { id: uid(), name: qtyName(nt.name, qty), total: n * qty, done: 0, price: Math.round(price * qty * 100) / 100, paid: 0, at: todayISO(), ...(ini > 0 ? { initial: Math.round(ini * qty * 100) / 100 } : {}) };
+    plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], [it]) }));
     setLines((ls) => [...ls, { key: "p:" + it.id, concept: it.name, amount: String(suggestedPayment(it)), on: true, planItem: it.id }]);
     setAdding(false);
     setNt({ name: "", n: "1", q: "1", price: "", initial: "", auto: false, custom: false });
