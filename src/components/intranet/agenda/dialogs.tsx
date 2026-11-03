@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Icon from "@/components/ui/Icon";
 import { CloseBtn, Modal, Notice, Segmented, btnOutline, btnPrimary, chipStyle, fieldStyle, labelStyle } from "@/components/ui/kit";
 import { type Appt, type SeriesRule, checkReschedule, clash, freeStarts, generateSeries, hm, hoursError, isClosedDay, slotOf } from "@/lib/agenda";
 import { type BlockForm, CANCEL_REASONS, type NewApptForm, createBlocks, validateBlock, cancelAppt, chargeSession, createAppts, priceFor, rescheduleAppt, validateNew } from "@/lib/agenda-actions";
@@ -9,7 +10,10 @@ import { type Doctor, activeServices, parsePrice, serviceSessions, serviceSlots,
 import { type PlanItem, addItems, itemBalance, planItems, plansStore, qtyOf, suggestedPayment, qtyName } from "@/lib/clinical";
 import { todayISO } from "@/lib/dates";
 import { uid } from "@/lib/mod";
-import { PAY_METHODS, type PayMethod, type Payment, money } from "@/lib/payments";
+import { PAY_METHODS, type PayMethod, type Payment, money, paymentsStore } from "@/lib/payments";
+import { useDoctors } from "@/lib/doctors";
+import { sessionGroup } from "@/lib/receipts";
+import { openSessionReceipt } from "@/lib/receipts-open";
 import { delayMessage, rescheduleMessage } from "@/lib/attention";
 import { enqueue } from "@/lib/outbox";
 import { patientOf, patientsStore, samePatientName } from "@/lib/patients";
@@ -315,9 +319,14 @@ interface PayLine { key: string; concept: string; amount: string; on: boolean; p
 export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: string[]; sheet: boolean; onClose: () => void }) {
   const brand = useBrand();
   const media = useMedia();
+  const doctors = useDoctors();
   const [patients] = patientsStore.useStore();
   const [plans] = plansStore.useStore();
   const patient = patientOf(patients, a);
+  const printReceipt = () => {
+    const g = sessionGroup(a.id, paymentsStore.get(), [a]);
+    if (!g.lines.length || !openSessionReceipt(g, { clinic: brand.name, doctor: doctors.find((x) => x.id === a.doc)?.full })) toast("Permite ventanas emergentes para ver el comprobante");
+  };
   const plan = patient ? plans[patient.id] : undefined;
   const pending = planItems(plan).filter((it) => it.done < it.total);
   const same = (x: string, y: string) => x.toLowerCase().includes(y.toLowerCase()) || y.toLowerCase().includes(x.toLowerCase());
@@ -472,6 +481,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
                 Avance registrado en el plan:{receipt.progress.map((t) => <span key={t} style={{ display: "block" }}>· {t}</span>)}
               </div>
             )}
+            <button type="button" onClick={printReceipt} style={{ ...btnOutline, minHeight: 50, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><Icon name="printer" size={18} />Imprimir comprobante</button>
             <button type="button" onClick={onClose} style={{ ...btnPrimary(), minHeight: 50 }}>Listo</button>
           </>
         )}

@@ -68,7 +68,9 @@ export function sessionReceiptHtml(g: SessionGroup, o: { clinic: string; doctor?
   const rows = g.lines.map((p) => `<tr><td>${esc(o.when(p.at))}</td><td>${esc(p.no)}</td><td>${o.code?.(p) ? `<span style="color:#777">${esc(o.code(p)!)}</span> · ` : ""}${esc(p.concept)}</td><td style="text-align:right">${money(o.unit?.(p) ?? p.amount)}</td><td>${esc(p.method)}</td><td style="text-align:right">${money(p.amount)}</td></tr>`).join("");
   const voided = g.voided.length ? `<p style="color:#888;font-size:12px">Cobros anulados de esta sesión (no incluidos): ${g.voided.map((p) => `${esc(p.no)} ${money(p.amount)}`).join(", ")}</p>` : "";
   return `<!doctype html><meta charset="utf-8"><title>Comprobante de la cita ${esc(g.code)}</title>
+<style>@media print{.noprint{display:none!important}}</style>
 <body style="font-family:system-ui,sans-serif;padding:28px;max-width:720px;margin:auto;color:#10241B">
+<button class="noprint" onclick="window.print()" style="float:right;cursor:pointer;padding:10px 16px;border-radius:10px;border:0;background:#0A9A6B;color:#fff;font-weight:700;font-size:14px">Imprimir comprobante</button>
 <h2 style="margin:0">${esc(o.clinic)}</h2>
 <p style="margin:4px 0 16px;color:#555">Comprobante de la cita · <b>${esc(g.code)}</b></p>
 <table style="width:100%;font-size:14px;margin-bottom:12px"><tr><td><b>Paciente</b></td><td>${esc(a?.p ?? g.lines[0]?.patient ?? "")}</td></tr>
