@@ -6,7 +6,7 @@ import { type BlockForm, CANCEL_REASONS, type NewApptForm, createBlocks, validat
 import { agendaStore } from "@/lib/agenda-store";
 import { labelShort, weekday, WEEKDAYS_SHORT } from "@/lib/dates";
 import { type Doctor, activeServices, parsePrice, serviceSessions, serviceSlots, sessionValue, useMedia } from "@/lib/media";
-import { type PlanItem, addItems, planItems, plansStore, suggestedPayment } from "@/lib/clinical";
+import { type PlanItem, addItems, planItems, plansStore, qtyOf, suggestedPayment, unitNames } from "@/lib/clinical";
 import { todayISO } from "@/lib/dates";
 import { uid } from "@/lib/mod";
 import { PAY_METHODS, type PayMethod, type Payment, money } from "@/lib/payments";
@@ -339,7 +339,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
   const extra = activeServices(media).filter((sv) => !lines.some((l) => l.concept === sv.name));
   // Tratamiento nuevo indicado durante la sesión (por ejemplo, tras la evaluación): entra al plan del paciente y a este cobro.
   const [adding, setAdding] = useState(false);
-  const [nt, setNt] = useState({ name: "", n: "1", price: "", initial: "", auto: false, custom: false });
+  const [nt, setNt] = useState({ name: "", n: "1", q: "1", price: "", initial: "", auto: false, custom: false });
   const svOf = (name: string) => activeServices(media).find((x) => x.name === name);
   
   function pickNew(name: string) {
@@ -355,12 +355,15 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
     if (nt.name.trim().length < 3 || !(price > 0)) return toast("Indica el tratamiento, sus sesiones y su precio total");
     const ini = parseFloat(nt.initial);
     if (ini >= price) return toast("El pago inicial debe ser menor al precio total");
-    const it: PlanItem = { id: uid(), name: nt.name.trim(), total: n, done: 0, price, paid: 0, at: todayISO(), ...(ini > 0 ? { initial: ini } : {}) };
-    plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], [it]) }));
+    // Con cantidad mayor a 1 se crean tantos tratamientos iguales como se indique (numerados); el de esta sesión entra al cobro y los demás quedan en el plan.
+    const qty = qtyOf(nt.q);
+    const made = unitNames(nt.name, qty).map((name): PlanItem => ({ id: uid(), name, total: n, done: 0, price, paid: 0, at: todayISO(), ...(ini > 0 ? { initial: ini } : {}) }));
+    const it = made[0];
+    plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], made) }));
     setLines((ls) => [...ls, { key: "p:" + it.id, concept: it.name, amount: String(suggestedPayment(it)), on: true, planItem: it.id }]);
     setAdding(false);
-    setNt({ name: "", n: "1", price: "", initial: "", auto: false, custom: false });
-    toast(`${it.name} agregado al plan del paciente`);
+    setNt({ name: "", n: "1", q: "1", price: "", initial: "", auto: false, custom: false });
+    toast(qty > 1 ? `${qty} tratamientos agregados al plan del paciente: ${it.name} entra a este cobro` : `${it.name} agregado al plan del paciente`);
   }
 
   function charge() {
@@ -424,6 +427,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
                     <input aria-label="Precio total del tratamiento" value={nt.price} inputMode="decimal" onChange={(e) => setNt({ ...nt, price: e.target.value, auto: false })} placeholder="Precio total (S/)" style={{ ...fieldStyle, height: 44, fontSize: 14 }} />
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
+                    <input aria-label="Cantidad de tratamientos iguales" value={nt.q} inputMode="numeric" onChange={(e) => setNt({ ...nt, q: e.target.value.replace(/\D/g, "").slice(0, 2) })} onBlur={() => setNt((x) => ({ ...x, q: String(qtyOf(x.q)) }))} placeholder="Cantidad (por ejemplo, 2 carillas)" style={{ ...fieldStyle, height: 44, fontSize: 14 }} />
                     <input aria-label="Pago inicial del tratamiento" value={nt.initial} inputMode="decimal" onChange={(e) => setNt({ ...nt, initial: e.target.value })} placeholder="Pago inicial (S/, opcional)" style={{ ...fieldStyle, height: 44, fontSize: 14 }} />
                   </div>
                   <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
