@@ -145,7 +145,7 @@ export const plansStore = defineStore<Record<number, TreatmentPlan>>("da-plans-v
 }), { remote: { name: "plans", empty: () => ({}) } });
 
 // ───────────── Archivos (metadatos; el binario irá a Supabase Storage) ─────────────
-export interface PatientFile { id: number; n: string; s: string; date: string }
+export interface PatientFile { id: number; n: string; s: string; date: string; /** ruta en el almacenamiento privado (modo remoto); sin ella, el archivo solo tiene registro (nombre y tamaño) */ path?: string }
 export const filesStore = defineStore<Record<number, PatientFile[]>>("da-files-v1", () => ({
   1: [{ id: 1, n: "panoramica.jpg", s: "2.4 MB", date: "2026-09-02" }],
 }), { remote: { name: "files", empty: () => ({}) } });

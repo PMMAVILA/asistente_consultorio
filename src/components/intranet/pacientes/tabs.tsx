@@ -19,6 +19,9 @@ import { useMediaQuery } from "@/lib/media-query";
 import { currentUser, sessionStore } from "@/lib/session";
 import { btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
 import HistoriaForm from "./HistoriaForm";
+import FileViewer, { downloadPatientFile } from "./FileViewer";
+import { isRemote } from "@/lib/backend/config";
+import { kindOf, removeFileBlob, saveFileBlob, sizeLabel } from "@/lib/patient-files";
 import { apptCode, receiptGroup, sessionGroup } from "@/lib/receipts";
 import { openSessionReceipt } from "@/lib/receipts-open";
 import { toast } from "@/lib/toast";
@@ -321,30 +324,53 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
 export function TabArchivos({ p }: { p: Patient }) {
   const [files] = filesStore.useStore();
   const list: PatientFile[] = files[p.id] ?? [];
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
+  const [viewing, setViewing] = useState<PatientFile | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (!f) return;
-    const kb = f.size / 1024;
-    const item: PatientFile = { id: newId(), n: f.name, s: kb > 1024 ? (kb / 1024).toFixed(1) + " MB" : Math.round(kb) + " KB", date: todayISO() };
-    filesStore.update((all) => ({ ...all, [p.id]: [...(all[p.id] ?? []), item] }));
-    toast("Archivo agregado");
+    if (!picked.length) return;
+    setBusy(true);
+    let ok = 0;
+    for (const f of picked) {
+      const id = newId();
+      const r = await saveFileBlob(p.id, id, f);
+      if (!r.ok) { toast(`${f.name}: ${r.error}`); continue; }
+      const item: PatientFile = { id, n: f.name, s: sizeLabel(f.size), date: todayISO(), ...(r.path ? { path: r.path } : {}) };
+      filesStore.update((all) => ({ ...all, [p.id]: [...(all[p.id] ?? []), item] }));
+      ok++;
+    }
+    setBusy(false);
+    if (ok) toast(ok === 1 ? "Archivo agregado" : `${ok} archivos agregados`);
   }
+  function remove(f: PatientFile) {
+    if (!window.confirm(`¿Quitar «${f.n}» del paciente? El archivo se elimina y no se puede recuperar.`)) return;
+    filesStore.update((all) => ({ ...all, [p.id]: (all[p.id] ?? []).filter((x) => x.id !== f.id) }));
+    void removeFileBlob(f);
+    toast("Archivo quitado");
+  }
+  const iconBtn: React.CSSProperties = { cursor: "pointer", minHeight: 40, padding: "0 12px", display: "flex", alignItems: "center", gap: 6, borderRadius: 10, border: 0, background: "var(--surface)", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--ink-900)", fontWeight: 700, fontSize: 13, fontFamily: "inherit" };
   return (
     <>
-      <label style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 64, borderRadius: 14, border: "1.5px dashed var(--brand-300)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
-        <input type="file" onChange={onFile} aria-label="Subir archivo" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
-        <Icon name="upload" />Subir radiografía, foto o documento
+      <label style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 64, borderRadius: 14, border: "1.5px dashed var(--brand-300)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.6 : 1 }}>
+        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" onChange={(e) => void onFile(e)} disabled={busy} aria-label="Subir archivo" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
+        <Icon name="upload" />{busy ? "Subiendo…" : "Subir radiografía, foto o documento (JPG, PNG, WebP o PDF · hasta 15 MB)"}
       </label>
       {list.map((f) => (
-        <div key={f.id} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)" }}>
-          <Icon name="file-image" style={{ color: "var(--brand-600)" }} />
-          <div style={{ flex: 1, fontSize: 14, minWidth: 0 }}><b>{f.n}</b><div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{f.s} · {labelDate(f.date)}</div></div>
-          <button type="button" aria-label={`Quitar ${f.n}`} onClick={() => filesStore.update((all) => ({ ...all, [p.id]: (all[p.id] ?? []).filter((x) => x.id !== f.id) }))} style={{ cursor: "pointer", width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--error-fg)", background: "transparent", border: 0 }}><Icon name="trash-2" /></button>
+        <div key={f.id} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 14px", borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)" }}>
+          <Icon name={kindOf(f.n) === "pdf" ? "file-text" : "file-image"} style={{ color: "var(--brand-600)" }} />
+          <button type="button" onClick={() => setViewing(f)} aria-label={`Ver ${f.n}`} style={{ flex: 1, minWidth: 160, textAlign: "left", fontSize: 14, border: 0, background: "transparent", padding: 0, cursor: "pointer", color: "inherit", fontFamily: "inherit" }}>
+            <b style={{ textDecoration: "underline", textDecorationColor: "var(--brand-300)" }}>{f.n}</b>
+            <div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{f.s} · {labelDate(f.date)}</div>
+          </button>
+          <button type="button" onClick={() => setViewing(f)} style={iconBtn}><Icon name="eye" size={16} />Ver</button>
+          <button type="button" onClick={() => void downloadPatientFile(f)} aria-label={`Descargar ${f.n}`} style={iconBtn}><Icon name="download" size={16} />Descargar</button>
+          <button type="button" aria-label={`Quitar ${f.n}`} onClick={() => remove(f)} style={{ cursor: "pointer", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--error-fg)", background: "transparent", border: 0 }}><Icon name="trash-2" size={18} /></button>
         </div>
       ))}
       {list.length === 0 && <div style={{ color: "var(--ink-500)", fontSize: 14 }}>Sin archivos todavía.</div>}
-      <div style={{ fontSize: 12, color: "var(--ink-500)" }}>Modo demo: se registra el nombre y el tamaño. El archivo se guardará en almacenamiento privado al conectar Supabase.</div>
+      <div style={{ fontSize: 12, color: "var(--ink-500)" }}>{isRemote ? "Los archivos se guardan en almacenamiento privado: solo el personal de la clínica puede abrirlos." : "Modo demo: los archivos se guardan solo en este navegador."}</div>
+      {viewing && <FileViewer f={viewing} onClose={() => setViewing(null)} />}
     </>
   );
 }
