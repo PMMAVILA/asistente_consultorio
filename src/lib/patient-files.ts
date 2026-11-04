@@ -45,6 +45,8 @@ export async function saveFileBlob(patientId: number, id: number, file: File): P
   const bad = checkPatientFile(file);
   if (bad) return { ok: false, error: bad };
   const c = getCtx();
+  // En modo remoto nunca se guarda "en el navegador": sin sesión, el archivo no se subiría y quedaría solo el nombre.
+  if (isRemote && !c) return { ok: false, error: "No hay sesión activa. Recarga la página, inicia sesión y vuelve a subir el archivo" };
   if (isRemote && c) {
     const safe = file.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-80);
     const path = `${c.clinicId}/${patientId}/${id}-${safe}`;
@@ -58,6 +60,9 @@ export async function saveFileBlob(patientId: number, id: number, file: File): P
     return { ok: false, error: "Este navegador no permite guardar archivos en modo demo" };
   }
 }
+
+/** ¿El archivo tiene contenido guardado? (los registros antiguos solo tienen nombre y tamaño; en demo, el contenido está en este navegador). */
+export const hasContent = (f: PatientFile) => (isRemote ? !!f.path : true);
 
 /** Contenido del archivo, o null si no se guardó (por ejemplo, registros antiguos que solo tienen el nombre). */
 export async function loadFileBlob(f: PatientFile): Promise<Blob | null> {

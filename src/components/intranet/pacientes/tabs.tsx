@@ -21,7 +21,7 @@ import { btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
 import HistoriaForm from "./HistoriaForm";
 import FileViewer, { downloadPatientFile } from "./FileViewer";
 import { isRemote } from "@/lib/backend/config";
-import { kindOf, removeFileBlob, saveFileBlob, sizeLabel } from "@/lib/patient-files";
+import { hasContent, kindOf, removeFileBlob, saveFileBlob, sizeLabel } from "@/lib/patient-files";
 import { apptCode, receiptGroup, sessionGroup } from "@/lib/receipts";
 import { openSessionReceipt } from "@/lib/receipts-open";
 import { toast } from "@/lib/toast";
@@ -362,6 +362,7 @@ export function TabArchivos({ p }: { p: Patient }) {
           <button type="button" onClick={() => setViewing(f)} aria-label={`Ver ${f.n}`} style={{ flex: 1, minWidth: 160, textAlign: "left", fontSize: 14, border: 0, background: "transparent", padding: 0, cursor: "pointer", color: "inherit", fontFamily: "inherit" }}>
             <b style={{ textDecoration: "underline", textDecorationColor: "var(--brand-300)" }}>{f.n}</b>
             <div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{f.s} · {labelDate(f.date)}</div>
+            {!hasContent(f) && <div style={{ fontSize: 12, fontWeight: 700, color: "var(--warning-fg)" }}>Sin contenido guardado: quítalo y súbelo de nuevo</div>}
           </button>
           <button type="button" onClick={() => setViewing(f)} style={iconBtn}><Icon name="eye" size={16} />Ver</button>
           <button type="button" onClick={() => void downloadPatientFile(f)} aria-label={`Descargar ${f.n}`} style={iconBtn}><Icon name="download" size={16} />Descargar</button>
