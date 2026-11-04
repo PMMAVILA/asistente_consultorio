@@ -98,7 +98,7 @@ function NewPlan({ onDone }: { onDone: () => void }) {
     if (chosen.some((s) => !(priceOf(s.name) > 0))) return toast("Cada tratamiento necesita un precio mayor a 0");
     if (r.err) return toast(r.err);
     const k = base > 0 ? r.total / base : 1;
-    const items: PlanItem[] = chosen.map((s): PlanItem => { const q = qOf(s.name); return { id: uid(), name: qtyName(s.name, q), total: nOf(s.name) * q, done: 0, price: Math.round(priceOf(s.name) * q * k * 100) / 100, paid: 0, at: todayISO(), ...(s.initial && s.initial < priceOf(s.name) ? { initial: Math.round(s.initial * q * k * 100) / 100 } : {}) }; });
+    const items: PlanItem[] = chosen.map((s): PlanItem => { const q = qOf(s.name); return { id: uid(), name: qtyName(s.name, q), total: nOf(s.name), done: 0, price: Math.round(priceOf(s.name) * q * k * 100) / 100, paid: 0, at: todayISO(), ...(s.initial && s.initial < priceOf(s.name) ? { initial: Math.round(s.initial * q * k * 100) / 100 } : {}) }; });
     plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], items) }));
     if (r.t) { const prev = modStore.get(); saveMod({ ...prev, desc: consumeCode(prev.desc, r) }); }
     toast(`${items.length === 1 ? "Plan creado" : `${items.length} planes creados`} para ${patient.name}${r.t ? ` · descuento ${r.label}` : ""}`);
@@ -116,10 +116,10 @@ function NewPlan({ onDone }: { onDone: () => void }) {
         <div key={s.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)" }}>
           <b style={{ fontSize: 14 }}>{s.name}</b>
           <TextField label="Cantidad (por ejemplo, 2 carillas)" value={cfg[s.name]?.q ?? "1"} num onChange={(q) => setCfgOf(s.name, { q: q.slice(0, 2) })} />
-          <TextField label={qOf(s.name) > 1 ? "Número de sesiones (de cada uno)" : "Número de sesiones"} value={cfg[s.name]?.n ?? String(serviceSessions(s))} num onChange={(n) => setCfgOf(s.name, { n })} />
+          <TextField label={"Número de sesiones"} value={cfg[s.name]?.n ?? String(serviceSessions(s))} num onChange={(n) => setCfgOf(s.name, { n })} />
           <TextField label={qOf(s.name) > 1 ? "Precio de cada uno (S/) · puedes modificarlo" : "Precio total del tratamiento (S/) · puedes modificarlo"} value={cfg[s.name]?.p ?? String(priceOf(s.name))} num onChange={(p) => setCfgOf(s.name, { p })} />
-          <SheetSub sub={`${money0(Math.round((priceOf(s.name) / nOf(s.name)) * 100) / 100)} por sesión`} />
-          {qOf(s.name) > 1 && <SheetSub sub={`${qtyName(s.name, qOf(s.name))} · ${qOf(s.name)} × ${money0(priceOf(s.name))} = ${money0(priceOf(s.name) * qOf(s.name))} · ${nOf(s.name) * qOf(s.name)} sesiones en total`} />}
+          <SheetSub sub={`${money0(Math.round((priceOf(s.name) * qOf(s.name) / nOf(s.name)) * 100) / 100)} por sesión`} />
+          {qOf(s.name) > 1 && <SheetSub sub={`${qtyName(s.name, qOf(s.name))} · ${qOf(s.name)} × ${money0(priceOf(s.name))} = ${money0(priceOf(s.name) * qOf(s.name))}`} />}
         </div>
       ))}
       <DiscountFields input={dc.input} set={dc.set} desc={d.desc} />

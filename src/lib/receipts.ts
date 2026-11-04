@@ -91,7 +91,9 @@ ${voided}<p style="color:#888;font-size:12px">Documento interno de pago · no es
 /** Costo unitario de un cobro: valor de una sesión del tratamiento (precio ÷ sesiones) en el plan del paciente o en el catálogo; si no se conoce, lo cobrado. */
 export function unitCostOf(p: Payment, plans: Record<number, TreatmentPlan>, services: Service[]): number {
   const item = p.itemId !== undefined && p.patientId !== undefined ? planItems(plans[p.patientId]).find((x) => x.id === p.itemId) : undefined;
-  if (item) return item.initial && p.amount === item.initial ? item.initial : sessionPrice(item);
+  // «Carillas ×2»: el costo unitario es el de una unidad (el precio del ítem ya suma todas).
+  const qty = item ? Number(/\s×(\d+)$/.exec(item.name)?.[1] ?? 1) || 1 : 1;
+  if (item) return Math.round(((item.initial && p.amount === item.initial ? item.initial : sessionPrice(item)) / qty) * 100) / 100;
   const sv = services.find((x) => x.name === p.concept);
   const v = sv ? sessionValue(sv) : NaN;
   return v > 0 ? v : p.amount;

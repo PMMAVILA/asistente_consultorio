@@ -186,8 +186,8 @@ function PlanDialog({ p, seed, sheet, onClose, onCreated }: { p: Patient; seed?:
   const setTotal = (key: number, total: string) => patch(key, { total });
   function save() {
     if (!rows.every(valid)) return setTried(true);
-    // Con cantidad mayor a 1 es un solo tratamiento («Carillas ×2») con precio, sesiones y pago inicial multiplicados.
-    const items = rows.map((r): PlanItem => { const k = qtyOf(r.qty); return { id: uid(), name: qtyName(r.name, k), total: parseInt(r.total, 10) * k, done: 0, price: Math.round(parseFloat(r.price) * k * 100) / 100, paid: 0, at: todayISO(), ...(parseFloat(r.initial ?? "") > 0 ? { initial: Math.round(parseFloat(r.initial!) * k * 100) / 100 } : {}) }; });
+    // Con cantidad mayor a 1 es un solo tratamiento («Carillas ×2») con el precio y el pago inicial multiplicados; las sesiones no cambian (las define el odontólogo).
+    const items = rows.map((r): PlanItem => { const k = qtyOf(r.qty); return { id: uid(), name: qtyName(r.name, k), total: parseInt(r.total, 10), done: 0, price: Math.round(parseFloat(r.price) * k * 100) / 100, paid: 0, at: todayISO(), ...(parseFloat(r.initial ?? "") > 0 ? { initial: Math.round(parseFloat(r.initial!) * k * 100) / 100 } : {}) }; });
     plansStore.update((all) => ({ ...all, [p.id]: addItems(all[p.id], items) }));
     onCreated();
     onClose();
@@ -208,9 +208,9 @@ function PlanDialog({ p, seed, sheet, onClose, onCreated }: { p: Patient; seed?:
           </label>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <label style={labelStyle}>Cantidad<input aria-label="Cantidad de tratamientos iguales" value={r.qty ?? "1"} inputMode="numeric" onChange={(e) => patch(r.key, { qty: e.target.value.replace(/\D/g, "").slice(0, 2) })} onBlur={() => patch(r.key, { qty: String(qtyOf(r.qty)) })} style={input(true)} /></label>
-            <label style={labelStyle}>N.° de sesiones{qtyOf(r.qty) > 1 ? " (de cada uno)" : ""}<input value={r.total} inputMode="numeric" onChange={(e) => setTotal(r.key, e.target.value)} style={input(parseInt(r.total, 10) > 0)} /></label>
+            <label style={labelStyle}>N.° de sesiones<input value={r.total} inputMode="numeric" onChange={(e) => setTotal(r.key, e.target.value)} style={input(parseInt(r.total, 10) > 0)} /></label>
             <label style={labelStyle}>Pago inicial (S/)<input value={r.initial ?? ""} inputMode="decimal" placeholder="Opcional" onChange={(e) => patch(r.key, { initial: e.target.value })} style={input(!(parseFloat(r.initial ?? "") >= parseFloat(r.price)))} /></label>
-            <label style={labelStyle}>{qtyOf(r.qty) > 1 ? "Precio de cada uno (S/)" : "Precio total (S/)"}{parseFloat(r.price) > 0 && parseInt(r.total, 10) > 0 ? <span className="tnum" style={{ fontWeight: 400, color: "var(--ink-500)" }}> · {money(Math.round((parseFloat(r.price) / parseInt(r.total, 10)) * 100) / 100)} por sesión</span> : null}<input value={r.price} inputMode="decimal" onChange={(e) => patch(r.key, { price: e.target.value, auto: false })} style={input(parseFloat(r.price) > 0)} /></label>
+            <label style={labelStyle}>{qtyOf(r.qty) > 1 ? "Precio de cada uno (S/)" : "Precio total (S/)"}{parseFloat(r.price) > 0 && parseInt(r.total, 10) > 0 ? <span className="tnum" style={{ fontWeight: 400, color: "var(--ink-500)" }}> · {money(Math.round((parseFloat(r.price) * qtyOf(r.qty) / parseInt(r.total, 10)) * 100) / 100)} por sesión</span> : null}<input value={r.price} inputMode="decimal" onChange={(e) => patch(r.key, { price: e.target.value, auto: false })} style={input(parseFloat(r.price) > 0)} /></label>
           </div>
           {qtyOf(r.qty) > 1 && parseFloat(r.price) > 0 && <div className="tnum" role="status" style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>Se creará <b style={{ color: "var(--ink-900)" }}>{qtyName(r.name.trim() || "Tratamiento", qtyOf(r.qty))}</b> · {qtyOf(r.qty)} × {money(parseFloat(r.price))} = <b style={{ color: "var(--ink-900)" }}>{money(Math.round(qtyOf(r.qty) * parseFloat(r.price) * 100) / 100)}</b></div>}
           {rows.length > 1 && <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} style={{ alignSelf: "flex-start", cursor: "pointer", background: "transparent", border: 0, color: "var(--error-fg)", fontWeight: 700, fontSize: 13, minHeight: 32, fontFamily: "inherit" }}>Quitar este tratamiento</button>}

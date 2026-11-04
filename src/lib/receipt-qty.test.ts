@@ -15,3 +15,12 @@ describe("comprobante: columna Cant.", () => {
     expect(html("Limpieza")).toContain("Limpieza</td><td style=\"text-align:center\">1</td>");
   });
 });
+
+import { unitCostOf } from "./receipts";
+describe("costo unitario con cantidad", () => {
+  it("divide el precio del ítem entre la cantidad y no depende de las sesiones", () => {
+    const plans = { 1: { name: "", total: 1, done: 0, price: 500, paidBase: 0, items: [{ id: "a", name: "Carilla de resina ×2", total: 1, done: 0, price: 500, paid: 0 }] } };
+    const pay = { ...P("Carilla de resina ×2"), itemId: "a", patientId: 1, amount: 500 } as Payment;
+    expect(unitCostOf(pay, plans, [])).toBe(250);
+  });
+});
