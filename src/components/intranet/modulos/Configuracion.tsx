@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import { createStaffCode, inviteStaff } from "@/lib/backend/auth";
-import { type BackupRun, downloadBackup, downloadExcel, fetchRuns, lastBackup, runsStatus } from "@/lib/backend/backup";
+import { type BackupRun, countsText, downloadBackup, downloadExcel, fetchRuns, lastBackup, runsStatus } from "@/lib/backend/backup";
 import { type PushState, disablePush, enablePush, usePushState } from "@/lib/backend/push";
 import { type BrandConfig, brandStore, useBrand } from "@/lib/brand";
 import { hm } from "@/lib/agenda";
@@ -307,7 +307,7 @@ function AutoBackupSheet({ runs }: { runs: BackupRun[] }) {
       {runs.map((r) => (
         <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
           <b style={{ fontSize: 13, color: r.ok ? "var(--success-fg)" : "var(--error-fg)" }}>{r.ok ? "Correcta" : "Falló"} · {when(r.ran_at)}</b>
-          <span style={{ fontSize: 12, color: "var(--ink-500)", overflowWrap: "anywhere" }}>{r.ok ? `${r.file ?? ""}${r.counts ? ` · ${r.counts.patients ?? 0} pacientes, ${r.counts.appointments ?? 0} citas, ${r.counts.payments ?? 0} cobros` : ""}` : r.error}</span>
+          <span style={{ fontSize: 12, color: "var(--ink-500)", overflowWrap: "anywhere" }}>{r.ok ? `${r.file ?? ""}${r.counts ? ` · ${countsText(r.counts)}` : ""}` : r.error}</span>
         </div>
       ))}
       <div style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Los archivos van cifrados con la clave de respaldo. Para abrir uno: <code>node scripts/descifrar-respaldo.mjs archivo.cifrado.json salida.json</code>. Guarda esa clave fuera del sistema: sin ella la copia no se puede abrir.</div>
@@ -330,7 +330,7 @@ function BackupSheet({ kind }: { kind: "full" | "xlsx" }) {
       if (kind === "xlsx") setMsg(`Descargado: ${await downloadExcel()}`);
       else {
         const r = await downloadBackup(pass);
-        setMsg(`Descargado: ${r.file} · ${r.counts.patients ?? 0} pacientes, ${r.counts.appointments ?? 0} citas, ${r.counts.payments ?? 0} cobros`);
+        setMsg(`Descargado: ${r.file} · ${countsText(r.counts)}`);
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo generar el respaldo");

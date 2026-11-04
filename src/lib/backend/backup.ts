@@ -1,5 +1,6 @@
 "use client";
 import { encryptBackup } from "../backup-crypto";
+import { backupSheets } from "../backup-sheets";
 import { getClient } from "./client";
 
 type Row = Record<string, unknown>;
@@ -8,6 +9,8 @@ type Row = Record<string, unknown>;
 const TABLES: [string, string[]][] = [
   ["patients", ["id"]], ["appointments", ["date", "slot"]], ["payments", ["id"]], ["patient_records", ["patient_id", "kind"]],
   ["clinical_notes", ["id"]], ["patient_files", ["id"]], ["outbox", ["id"]], ["staff", ["created_at"]], ["clinic_docs", ["key"]],
+  // trazabilidad (quién corrigió o anuló qué) y contador de comprobantes
+  ["payment_audit", ["id"]], ["clinical_note_audit", ["id"]], ["receipt_counters", ["clinic_id"]],
 ];
 const PAGE = 1000;
 
@@ -70,20 +73,28 @@ const sheet = (rows: Row[], cols: [string, string][]) => {
   return [head, ...body];
 };
 
-/** Libro de Excel legible (pacientes, citas, cobros y personal). No se cifra: avisar a quien lo descarga. */
+/** Libro de Excel legible (pacientes, historia clínica, historia inicial, odontograma, planes, citas, cobros, archivos, auditorías y personal). No se cifra: avisar a quien lo descarga. */
 export async function downloadExcel(onProgress?: (done: number, total: number) => void): Promise<string> {
   const d = await collectBackup(onProgress);
   const { default: writeXlsxFile } = await import("write-excel-file/browser");
   const w = (n: number) => ({ width: n });
-  const sheets = [
-    { sheet: "Pacientes", data: sheet(d.tables.patients, [["name", "Nombre"], ["dni", "DNI"], ["phone", "Celular"], ["email", "Correo"], ["alerts", "Alertas"], ["created_at", "Alta"]]), columns: [w(34), w(12), w(14), w(28), w(24), w(22)] },
-    { sheet: "Citas", data: sheet(d.tables.appointments, [["date", "Fecha"], ["slot", "Tramo"], ["patient_name", "Paciente"], ["service", "Servicio"], ["status", "Estado"], ["phone", "Celular"], ["notes", "Notas"]]), columns: [w(12), w(8), w(30), w(26), w(14), w(14), w(30)] },
-    { sheet: "Cobros", data: sheet(d.tables.payments, [["no", "Comprobante"], ["at", "Fecha"], ["patient", "Paciente"], ["concept", "Concepto"], ["amount", "Monto (S/)"], ["method", "Método"]]), columns: [w(16), w(22), w(30), w(34), w(12), w(14)] },
-    { sheet: "Personal", data: sheet(d.tables.staff, [["nom", "Nombre"], ["dni", "DNI"], ["mail", "Correo"], ["tel", "Celular"], ["rol", "Perfil"], ["active", "Activo"]]), columns: [w(32), w(12), w(30), w(14), w(16), w(8)] },
-  ];
+  const sheets = backupSheets(d.tables).map((x) => ({ sheet: x.sheet, data: sheet(x.rows, x.cols.map(([k, h]) => [k, h] as [string, string])), columns: x.cols.map(([, , wd]) => w(wd)) }));
   const file = `datos-dentalmavila-${stamp()}.xlsx`;
   download(await writeXlsxFile(sheets).toBlob(), file);
   return file;
+}
+
+/** Resumen legible de lo que contiene una copia: lo importante (historia clínica, fichas, archivos) a la vista. */
+export function countsText(c: Record<string, number> | null | undefined): string {
+  if (!c) return "";
+  const n = (k: string) => c[k] ?? 0;
+  const parts = [
+    `${n("patients")} pacientes`, `${n("clinical_notes")} notas de historia clínica`, `${n("patient_records")} fichas clínicas (historia inicial, odontograma y plan)`,
+    `${n("appointments")} citas`, `${n("payments")} cobros`, `${n("patient_files")} archivos registrados`,
+  ];
+  if (c.archivos != null || c.archivos_copiados != null) parts.push(`${n("archivos") + n("archivos_copiados")} archivos copiados esta vez`);
+  if (c.archivos_fallidos) parts.push(`${c.archivos_fallidos} archivos no se pudieron copiar`);
+  return parts.join(", ");
 }
 
 export const lastBackup = (): string | null => { try { return localStorage.getItem("da-last-backup"); } catch { return null; } };
