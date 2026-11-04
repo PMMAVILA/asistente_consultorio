@@ -66,13 +66,13 @@ export const lastReceiptNumber = (list: Pick<Payment, "no">[]) => list.reduce((m
 export const nextReceiptNumber = (list: Pick<Payment, "no">[]) => lastReceiptNumber(list) + 1;
 
 /** Cobro de varios tratamientos en una misma sesión: un comprobante por cita, con una línea por tratamiento (también los cobros posteriores de esa cita). */
-export function addPayments(lines: { concept: string; amount: number; itemId?: string }[], common: Omit<Payment, "id" | "no" | "at" | "concept" | "amount" | "itemId">): Payment[] {
+export function addPayments(lines: { concept: string; amount: number; itemId?: string }[], common: Omit<Payment, "id" | "no" | "at" | "concept" | "amount" | "itemId"> & { at?: string }): Payment[] {
   const out: Payment[] = [];
   for (const l of lines) assertLinked(l.itemId, common.patientId);
   paymentsStore.update((list) => {
     // Un solo comprobante por cita: si la sesión ya tiene uno, los cobros siguientes lo comparten.
     const no = receiptNoFor(list, common.apptId);
-    const at = new Date().toISOString();
+    const at = common.at ?? new Date().toISOString();
     for (const l of lines) out.push({ ...common, id: newId(), no, concept: l.concept, amount: l.amount, at, ...(l.itemId ? { itemId: l.itemId } : {}) });
     return [...list, ...out];
   });

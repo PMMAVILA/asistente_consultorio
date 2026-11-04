@@ -14,6 +14,7 @@ import { matUseOf } from "@/lib/materials";
 import { modStore, uid } from "@/lib/mod";
 import { type Patient, patientOf, patientsStore } from "@/lib/patients";
 import { PAY_METHODS, type PayMethod, addPayments, money } from "@/lib/payments";
+import { atOnDay } from "@/lib/finance";
 import { type Appt, apptWhenShort } from "@/lib/agenda";
 import { apptCode, todaysApptOf } from "@/lib/receipts";
 import { toast } from "@/lib/toast";
@@ -239,6 +240,7 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
     return o;
   });
   const [method, setMethod] = useState<PayMethod>("Efectivo");
+  const [day, setDay] = useState(todayISO());
   const [tried, setTried] = useState(false);
   const num = (v: string) => parseFloat(v.replace(",", "."));
   const patchLine = (k: string, x: Partial<PayLineState>) => setLines((l) => ({ ...l, [k]: { ...l[k], ...x } }));
@@ -247,14 +249,15 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
   const dc = useChargeDiscount(total);
   const disc = dc.result;
   const discBad = !!disc.err || (disc.t !== "" && !(disc.total > 0));
-  const valid = chosen.length > 0 && chosen.every((c) => num(lines[c.key].amount) > 0) && !discBad;
+  const dayOk = /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= todayISO() && day >= "2020-01-01";
+  const valid = chosen.length > 0 && chosen.every((c) => num(lines[c.key].amount) > 0) && !discBad && dayOk;
   function save() {
     if (!valid) return setTried(true);
     const appt = appts.find((a) => String(a.id) === apptId);
     // Todo cobro va enlazado a un tratamiento del plan del paciente.
     const payLines = chosen.map((c) => ({ concept: c.item.name, amount: num(lines[c.key].amount), itemId: c.item.id }));
     const dl = discountLines(payLines, disc.t ? disc : undefined);
-    addPayments(dl.map((d) => ({ concept: d.concept, amount: d.amount, ...(d.line.itemId ? { itemId: d.line.itemId } : {}) })), { patient: p.name, method, date: appt ? apptWhenShort(appt) : todayISO(), patientId: p.id, ...(appt ? { apptId: appt.id } : {}) });
+    addPayments(dl.map((d) => ({ concept: d.concept, amount: d.amount, ...(d.line.itemId ? { itemId: d.line.itemId } : {}) })), { patient: p.name, method, date: appt ? apptWhenShort(appt) : todayISO(), patientId: p.id, ...(appt ? { apptId: appt.id } : {}), ...(day !== todayISO() ? { at: atOnDay(new Date().toISOString(), day) } : {}) });
     plansStore.update((all) => {
       let plan = all[p.id];
       if (!plan) return all;
@@ -297,6 +300,9 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {PAY_METHODS.map((m) => <button key={m} type="button" aria-pressed={m === method} onClick={() => setMethod(m)} style={chipStyle(m === method, { padding: "11px 14px" })}>{m}</button>)}
       </div>
+      <label style={labelStyle}>Fecha del cobro (si es un pago retroactivo, elige el día en que se recibió)
+        <input type="date" aria-label="Fecha del cobro" value={day} max={todayISO()} onChange={(e) => setDay(e.target.value || todayISO())} style={{ ...fieldStyle, height: 46, fontSize: 15, border: border(dayOk, tried) }} />
+      </label>
       <DiscountSection dc={dc} base={total} />
       {tried && discBad && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{disc.err || "El descuento cubre todo el monto: el cobro debe ser mayor a S/ 0."}</div>}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15 }}><span>Total a cobrar{disc.t !== "" && !disc.err ? " · con descuento" : ""}</span><b className="tnum" style={{ fontSize: 20 }}>{money(disc.t !== "" && !disc.err ? disc.total : total)}</b></div>
