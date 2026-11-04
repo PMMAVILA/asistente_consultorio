@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { discountOfConcept } from "./charge-discount";
 import { type TreatmentPlan, MAX_QTY, planItems, plansStore, qtyOf, unadvance, qtyName } from "./clinical";
-import { chargeToItem, correctPayment, deletePayment, setVoided } from "./finance";
+import { atOnDay, changePaymentDate, chargeToItem, correctPayment, deletePayment, setVoided } from "./finance";
 import { type Payment, UNLINKED_PAYMENT, addPayment, addPayments, paymentsStore } from "./payments";
 
 // Los almacenes usan localStorage del navegador: se simula uno en memoria.
@@ -125,5 +125,35 @@ describe("cantidad de tratamientos iguales", () => {
     expect(qtyOf("3.9")).toBe(3);
     expect(qtyOf("99")).toBe(MAX_QTY);
     expect(qtyName("X", 999)).toBe("X ×" + MAX_QTY);
+  });
+});
+
+describe("cambiar la fecha de un cobro (pagos retroactivos)", () => {
+  it("cambia solo el día y conserva la hora de Lima", () => {
+    // 10:00 UTC = 05:00 en Lima
+    expect(atOnDay("2026-11-02T10:00:00Z", "2026-10-20")).toBe("2026-10-20T10:00:00.000Z");
+    // 03:30 UTC del día 3 = 22:30 del día 2 en Lima: el nuevo día se interpreta en hora de Lima
+    expect(atOnDay("2026-11-03T03:30:00Z", "2026-10-20")).toBe("2026-10-21T03:30:00.000Z");
+  });
+  it("no toca monto, saldo ni método", () => {
+    paymentsStore.set([pay(1, 100)]);
+    expect(changePaymentDate(paymentsStore.get(), "2026-10-20", "2026-11-04")).toEqual({ ok: true });
+    const p = paymentsStore.get()[0];
+    expect(p.at).toBe("2026-10-20T10:00:00.000Z");
+    expect(p.amount).toBe(100);
+    expect(p.method).toBe("Efectivo");
+    expect(item().paid).toBe(180);
+  });
+  it("rechaza fechas futuras o inválidas", () => {
+    paymentsStore.set([pay(1, 100)]);
+    expect(changePaymentDate(paymentsStore.get(), "2026-11-05", "2026-11-04")).toMatchObject({ ok: false });
+    expect(changePaymentDate(paymentsStore.get(), "", "2026-11-04")).toMatchObject({ ok: false });
+    expect(changePaymentDate(paymentsStore.get(), "2026-13-45", "2026-11-04")).toMatchObject({ ok: false });
+    expect(paymentsStore.get()[0].at).toBe("2026-11-02T10:00:00Z");
+  });
+  it("un pago nuevo puede registrarse con fecha anterior", () => {
+    const made = chargeToItem({ patientId: PID, patient: "Ana", itemId: "a", concept: "Ortodoncia", amount: 50, method: "Yape", date: "", at: "2026-10-15T15:00:00.000Z" });
+    expect(made.at).toBe("2026-10-15T15:00:00.000Z");
+    expect(item().paid).toBe(230);
   });
 });

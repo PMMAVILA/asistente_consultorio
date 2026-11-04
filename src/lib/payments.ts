@@ -42,11 +42,11 @@ export function assertLinked(itemId: string | undefined, patientId: number | und
   if (!itemId || patientId === undefined) throw new Error(UNLINKED_PAYMENT);
 }
 
-export function addPayment(p: Omit<Payment, "id" | "no" | "at">): Payment {
+export function addPayment(p: Omit<Payment, "id" | "no" | "at"> & { at?: string }): Payment {
   assertLinked(p.itemId, p.patientId);
   let created!: Payment;
   paymentsStore.update((list) => {
-    created = { ...p, id: newId(), no: receiptNoFor(list, p.apptId), at: new Date().toISOString() };
+    created = { ...p, id: newId(), no: receiptNoFor(list, p.apptId), at: p.at ?? new Date().toISOString() };
     return [...list, created];
   });
   return created;

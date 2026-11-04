@@ -3,6 +3,8 @@ import type { DiscResult } from "./discounts";
 import { discountItems, payItem, planItems, plansStore, restoreDiscount } from "./clinical";
 import { PAY_METHODS, type PayMethod, type Payment, addPayment, money, paymentsStore } from "./payments";
 import { type Range, limaDateOf } from "./reports";
+import { limaHM } from "./attention";
+import { todayISO } from "./dates";
 
 /** Cobros cuya fecha (Lima) cae dentro del rango, de los más recientes a los más antiguos. */
 export function paymentsInRange(list: Payment[], range: Range | null): Payment[] {
@@ -55,6 +57,22 @@ export function correctPayment(p: Payment, next: { amount: number; method: PayMe
   return { ok: true };
 }
 
+/** Instante con el día indicado (AAAA-MM-DD, hora de Lima) conservando la hora del día del instante original. Lima no usa horario de verano (UTC−5). */
+export const atOnDay = (at: string, day: string) => new Date(`${day}T${limaHM(at)}:00-05:00`).toISOString();
+
+/**
+ * Cambia la fecha de uno o varios cobros (ingreso retroactivo). Lo puede hacer todo el personal: no toca montos ni saldos.
+ * No admite fechas futuras ni inválidas. El día del cobro es el que cuenta en Finanzas, reportes, comprobantes e historia clínica.
+ */
+export function changePaymentDate(ps: Payment[], day: string, today = todayISO()): { ok: true } | { ok: false; error: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) return { ok: false, error: "Elige una fecha válida" };
+  if (day > today) return { ok: false, error: "La fecha del cobro no puede ser futura" };
+  if (day < "2020-01-01") return { ok: false, error: "Esa fecha es demasiado antigua" };
+  const ids = new Set(ps.map((p) => p.id));
+  paymentsStore.update((l) => l.map((x) => (ids.has(x.id) ? { ...x, at: atOnDay(x.at, day) } : x)));
+  return { ok: true };
+}
+
 /**
  * Elimina un cobro de forma definitiva (a diferencia de anularlo, no queda en la lista). Si seguía vigente y era de un tratamiento del plan,
  * antes se devuelve ese saldo y el descuento, igual que al anularlo; las sesiones del plan no se tocan. La eliminación queda en el historial.
@@ -70,9 +88,9 @@ export function deletePayment(p: Payment) {
  * Cobro de un tratamiento del plan (desde Finanzas): registra el pago enlazado al tratamiento y al paciente y actualiza lo pagado del plan.
  * Con descuento, se cobra menos, el concepto deja constancia y el precio del tratamiento baja por el descuento. El uso del código lo registra quien llama.
  */
-export function chargeToItem(i: { patientId: number; patient: string; itemId: string; concept: string; amount: number; method: PayMethod; date: string; disc?: DiscResult }): Payment {
+export function chargeToItem(i: { patientId: number; patient: string; itemId: string; concept: string; amount: number; method: PayMethod; date: string; /** instante del cobro (por defecto, ahora): para pagos retroactivos */ at?: string; disc?: DiscResult }): Payment {
   const d = discountLines([{ concept: i.concept, amount: i.amount }], i.disc)[0];
-  const pay = addPayment({ patient: i.patient, concept: d.concept, amount: d.amount, method: i.method, date: i.date, itemId: i.itemId, patientId: i.patientId });
+  const pay = addPayment({ patient: i.patient, concept: d.concept, amount: d.amount, method: i.method, date: i.date, ...(i.at ? { at: i.at } : {}), itemId: i.itemId, patientId: i.patientId });
   plansStore.update((all) => (all[i.patientId] ? { ...all, [i.patientId]: discountItems(payItem(all[i.patientId], i.itemId, d.amount), [{ id: i.itemId, amt: d.share }]) } : all));
   return pay;
 }

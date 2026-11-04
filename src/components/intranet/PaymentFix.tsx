@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { btnOutline, btnPrimary, chipStyle, fieldStyle } from "@/components/ui/kit";
 import { type PaymentAuditEntry, auditText, fetchPaymentAudit } from "@/lib/backend/payment-audit";
 import { isRemote } from "@/lib/backend/config";
-import { correctPayment, deletePayment, setVoided } from "@/lib/finance";
+import { changePaymentDate, correctPayment, deletePayment, setVoided } from "@/lib/finance";
+import { limaDateOf } from "@/lib/reports";
+import { todayISO } from "@/lib/dates";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import { PAY_METHODS, type PayMethod, type Payment, money } from "@/lib/payments";
 import { toast } from "@/lib/toast";
@@ -22,6 +24,37 @@ function History({ id, refresh }: { id: number; refresh: string }) {
       {rows.map((r) => (
         <span key={r.id}><b style={{ color: "var(--ink-900)" }}>{new Date(r.at).toLocaleString("es-PE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</b> · {r.by_name ?? "—"} · {auditText(r)}</span>
       ))}
+    </div>
+  );
+}
+
+/** Cambiar la fecha de uno o varios cobros (pagos retroactivos). Disponible para todo el personal; no toca montos ni saldos. */
+export function PaymentDate({ ps, onDone }: { ps: Payment[]; onDone?: () => void }) {
+  const live = ps.filter((x) => !x.voided);
+  const [open, setOpen] = useState(false);
+  const [day, setDay] = useState("");
+  const [err, setErr] = useState("");
+  if (live.length === 0) return null;
+  const cur = limaDateOf(live[0].at);
+  const small = { ...btnOutline, minHeight: 36, padding: "0 12px", fontSize: 13 } as const;
+  if (!open) return <button type="button" onClick={() => { setDay(cur); setErr(""); setOpen(true); }} style={small}>Cambiar fecha</button>;
+  function save() {
+    const r = changePaymentDate(live, day);
+    if (!r.ok) return setErr(r.error);
+    setOpen(false);
+    toast(day === cur ? "La fecha no cambió" : `Fecha del cobro cambiada al ${day.split("-").reverse().join("/")}`);
+    onDone?.();
+  }
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10, borderRadius: 12, boxShadow: "inset 0 0 0 1.5px var(--brand-200)", width: "100%", boxSizing: "border-box" }}>
+      <label style={{ fontSize: 12, fontWeight: 700, display: "flex", flexDirection: "column", gap: 4 }}>Fecha del cobro (puede ser anterior a hoy)
+        <input type="date" value={day} max={todayISO()} onChange={(e) => { setDay(e.target.value); setErr(""); }} aria-label="Fecha del cobro" style={{ ...fieldStyle, height: 42, fontSize: 15 }} />
+      </label>
+      {err && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{err}</div>}
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+        <button type="button" onClick={() => setOpen(false)} style={small}>Cancelar</button>
+        <button type="button" onClick={save} style={{ ...btnPrimary(), minHeight: 36, padding: "0 14px", fontSize: 13 }}>Guardar fecha</button>
+      </div>
     </div>
   );
 }
@@ -59,7 +92,7 @@ export default function PaymentFix({ p }: { p: Payment }) {
     </div>
   );
 
-  if (!can) return null;
+  if (!can) return <PaymentDate ps={[p]} onDone={touch} />;
   if (confirmDel) return confirmBox;
   if (p.voided) {
     return <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><button type="button" onClick={() => { setVoided(p, false); touch(); toast("Pago restablecido"); }} style={small}>Restablecer</button>{del}{hist}</span>;
@@ -68,6 +101,7 @@ export default function PaymentFix({ p }: { p: Payment }) {
     return (
       <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" onClick={() => { setAmount(String(p.amount)); setMethod(p.method); setErr(""); setEditing(true); }} style={small}>Corregir</button>
+        <PaymentDate ps={[p]} onDone={touch} />
         <button type="button" onClick={() => { setVoided(p, true); touch(); toast(`Pago de ${money(p.amount)} anulado${p.itemId ? " · el tratamiento recuperó ese saldo" : ""}`, () => { setVoided(p, false); touch(); }); }} style={{ ...small, color: "var(--error-fg)" }}>Anular</button>
         {del}
         {hist}

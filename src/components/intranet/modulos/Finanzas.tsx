@@ -4,8 +4,9 @@ import { useState } from "react";
 import { limaHM } from "@/lib/attention";
 import { consumeCode } from "@/lib/discounts";
 import { useBrand } from "@/lib/brand";
-import { MONTHS_LONG, labelLong, labelShort } from "@/lib/dates";
-import { chargeToItem, deletePayment, paymentsInRange, setVoided, sumLive, totalsByMethod } from "@/lib/finance";
+import { MONTHS_LONG, labelLong, labelShort, todayISO } from "@/lib/dates";
+import { atOnDay, chargeToItem, deletePayment, paymentsInRange, setVoided, sumLive, totalsByMethod } from "@/lib/finance";
+import { PaymentDate } from "@/components/intranet/PaymentFix";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import { useToday } from "@/lib/hooks";
 import { type FinItem, modStore, money0, saveMod, uid, useMod } from "@/lib/mod";
@@ -139,6 +140,7 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
           ]} />
         </>
       )}
+      <PaymentDate ps={lines} onDone={onDone} />
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {patient && <Link href={`/intranet/pacientes?id=${patient.id}`} style={{ minHeight: 46, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 12, fontWeight: 700, boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--ink-900)" }}>Ver ficha del paciente</Link>}
         <Link href="/intranet/modulos/reportes" style={{ minHeight: 46, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 12, fontWeight: 700, boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--ink-900)" }}>Ver reportes de ingresos</Link>
@@ -153,7 +155,7 @@ function NewCharge({ onDone }: { onDone: () => void }) {
   const [plans] = plansStore.useStore();
   const [pac, setPac] = useState<string[]>([]);
   const [trat, setTrat] = useState<string[]>([]);
-  const [f, setF] = useState({ a: "", m: "Efectivo" as PayMethod, st: "Cobrado" as "Cobrado" | "Pendiente" });
+  const [f, setF] = useState({ a: "", m: "Efectivo" as PayMethod, st: "Cobrado" as "Cobrado" | "Pendiente", day: todayISO() });
   const patient = patients.find((x) => String(x.id) === pac[0]);
   const items = patient ? planItems(plans[patient.id]) : [];
   const item = items.find((x) => x.id === trat[0]);
@@ -166,12 +168,13 @@ function NewCharge({ onDone }: { onDone: () => void }) {
     if (!patient) return toast("Elige al paciente");
     if (!item) return toast("Elige el tratamiento al que corresponde el cobro");
     if (!(base > 0)) return toast("Indica el monto");
+    if (f.day > todayISO() || !/^\d{4}-\d{2}-\d{2}$/.test(f.day)) return toast("La fecha del cobro no puede ser futura");
     if (base > itemBalance(item) + 0.005) return toast(`El monto supera el saldo del tratamiento (${money0(itemBalance(item))})`);
     if (r.err) return toast(r.err);
     if (r.t && !(r.total > 0)) return toast("El descuento cubre todo el monto: el cobro debe ser mayor a S/ 0");
     const prev = modStore.get();
     if (f.st === "Cobrado") {
-      chargeToItem({ patientId: patient.id, patient: patient.name, itemId: item.id, concept: item.name, amount: base, method: f.m, date: "", disc: r.t ? r : undefined });
+      chargeToItem({ patientId: patient.id, patient: patient.name, itemId: item.id, concept: item.name, amount: base, method: f.m, date: "", ...(f.day !== todayISO() ? { at: atOnDay(new Date().toISOString(), f.day) } : {}), disc: r.t ? r : undefined });
       if (r.t) saveMod({ ...prev, desc: consumeCode(prev.desc, r) });
       toast("Cobro registrado · figura en Finanzas, en el plan del paciente y en Reportes" + (r.t ? ` · descuento ${r.label}` : ""));
     } else {
@@ -195,6 +198,11 @@ function NewCharge({ onDone }: { onDone: () => void }) {
           {itemBalance(item) > 0 && <button type="button" onClick={() => setF({ ...f, a: String(itemBalance(item)) })} style={{ alignSelf: "flex-start", cursor: "pointer", border: 0, background: "transparent", padding: "4px 0", fontFamily: "inherit", fontSize: 14, fontWeight: 700, color: "var(--brand-700)", textDecoration: "underline" }}>Cancelar saldo total · {money0(itemBalance(item))}</button>}
           <DiscountFields input={dc.input} set={dc.set} desc={d.desc} />
           <ChipField label="Método de pago" value={f.m} options={PAY_METHODS} onChange={(m) => setF({ ...f, m })} />
+          {f.st === "Cobrado" && (
+            <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600 }}>Fecha del cobro (si es un pago retroactivo, elige el día en que se recibió)
+              <input type="date" value={f.day} max={todayISO()} onChange={(e) => setF({ ...f, day: e.target.value || todayISO() })} aria-label="Fecha del cobro" style={{ height: 48, borderRadius: 12, border: "1px solid var(--line)", padding: "0 14px", fontSize: 16, background: "var(--surface)", color: "inherit", fontFamily: "inherit" }} />
+            </label>
+          )}
           <ChipField label="Estado" value={f.st} options={["Cobrado", "Pendiente"] as const} onChange={(st) => setF({ ...f, st })} />
           <DiscountSummary base={base} total={r.total} amt={r.amt} label={r.label} err={r.err} />
           <Actions items={[{ t: `Registrar · ${money0(r.total)}`, kind: "p", icon: "check", run: save }]} />
