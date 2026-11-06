@@ -1,0 +1,39 @@
+# Pendientes de DentAssist
+
+Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembre de 2026.
+
+## Nuevos (pedidos por el dueño)
+
+- [ ] **Modo sin internet (corte de conexión).** La clínica debe poder seguir trabajando si se cae el internet.
+  - Alcance mínimo a acordar antes de construir: ver la agenda del día y las fichas de los pacientes ya abiertos, registrar notas de historia clínica, registrar cobros y entregar comprobantes.
+  - Ideas de diseño: aplicación instalable (PWA) con la interfaz guardada en el dispositivo; copia local (IndexedDB) de agenda, pacientes, planes y cobros; cola de cambios que se sincroniza al volver la conexión; correlativos de comprobantes reservados por adelantado (ya existe `reserve_receipt_numbers_v2`); aviso visible "sin conexión" y "cambios por enviar".
+  - Riesgos a resolver: dos personas editando lo mismo sin conexión (reglas de conflicto), datos de salud guardados en el dispositivo (cifrado local y cierre de sesión), citas web que entran mientras tanto.
+- [ ] **Respaldo manual con archivos** (botón «Descargar respaldo con archivos»): un `.zip` con el JSON de datos y una carpeta `archivos/` con los documentos de pacientes (opcionalmente cifrados). No meter los archivos dentro del JSON (pesa +33 %, congela el navegador y rompe la restauración).
+- [ ] **Restaurar archivos** desde un respaldo (subirlos de vuelta al almacenamiento privado). Hoy «Restaurar» solo recupera datos.
+- [ ] **Medios del sitio en la copia nocturna** (`clinic-media`, ~50 MB: fotos y videos de la portada, logos, doctores). Hoy la copia guarda la configuración pero no esos archivos.
+
+## Alta prioridad
+
+- [ ] Probar de punta a punta un **documento real de paciente**: subir → comprobar que aparece en `archivos/` de Backblaze al día siguiente → descargarlo a la laptop → abrirlo con `scripts/descifrar-archivo.mjs`. (La copia de archivos está desplegada pero nunca se probó con un archivo real.)
+- [ ] **Laptop servidor (Debian):** configurar rclone con llave de Backblaze de **solo lectura**, programar la descarga diaria (04:00) y comprobar `ultimo-resultado.txt`. Ver `docs/servidor-laptop.md`.
+- [ ] Confirmar que el **disco externo** de la laptop aguanta horas sin errores (`usbcore.autosuspend=-1` ya aplicado). Si vuelve a caerse, pasar la instalación al SSD interno.
+- [ ] Guardar la **clave de cifrado de las copias** (`BACKUP_PASSPHRASE`) en un gestor de contraseñas y en papel.
+- [ ] Reservar la IP de la laptop (192.168.18.22) en el router.
+
+## Servidor y proyectos
+
+- [ ] CasaOS (o Runtipi si falla en Debian 13): instalar y probar. CasaOS declara Debian 12 como probado.
+- [ ] Panel propio con el estilo de DentAssist (estado de copias, disco, memoria), si se quiere algo más amigable que Cockpit.
+- [ ] Tailscale para entrar desde fuera sin abrir puertos del router.
+- [ ] Prueba mensual de restauración (guía en `docs/servidor-laptop.md`).
+
+## Plataforma
+
+- [ ] Borrar al **paciente de prueba** («PRUEBA Paciente (borrar)») cuando termine la ronda de observaciones del cliente.
+- [ ] Rama de producción: pasar el despliegue a `main` (hoy despliega desde la rama de trabajo).
+- [ ] Regla de ciclo de vida de 30 días en Backblaze (decisión del dueño).
+- [ ] Activar inicio de sesión con Google (Google Cloud + Supabase).
+- [ ] Activar notificaciones push (llaves VAPID, secretos, función `send-push`).
+- [ ] WhatsApp automático (YCloud; pago) y campañas con pacientes reales + consentimiento de promociones.
+- [ ] Plan Pro de Supabase cuando haya ingresos (hoy el uso es bajo: ver «Estado del almacenamiento»).
+- [ ] Decisiones de comprobante electrónico (SUNAT) y de catálogo, multi-sede/roles, y recompresión de videos de portada.
