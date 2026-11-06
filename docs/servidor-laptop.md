@@ -76,7 +76,7 @@ Equipo de referencia: Intel i5-8300H (4 núcleos), GTX 1050, 8 GB de RAM, disco 
 - Consumo en reposo: unos 10–20 W.
 
 **Instalación (una sola vez)**
-1. Respaldar todo lo importante de la laptop: instalar Linux **borra Windows**. Probar primero con el USB en modo «Probar Ubuntu» para comprobar que el WiFi y el teclado funcionan.
+1. Respaldar todo lo importante de la laptop: instalar Linux **borra Windows**. Ubuntu Server no trae modo de prueba (solo instala); si se quiere probar el equipo antes, usar el USB de Ubuntu Desktop en «Probar Ubuntu». Con el cable Ethernet no hay problema de WiFi.
 2. Descargar Ubuntu Server 24.04 LTS, crear el USB (Rufus o balenaEtcher) y arrancar desde él (F12/F2/Esc al encender).
 3. En el instalador: red por **cable Ethernet** (más estable que WiFi), usar el disco completo, **activar OpenSSH server**, sin paquetes extra.
 4. Al terminar: `sudo apt update && sudo apt full-upgrade -y`, `sudo timedatectl set-timezone America/Lima`.
