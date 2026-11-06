@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import { createStaffCode, inviteStaff } from "@/lib/backend/auth";
+import { type StorageStatus, AVG_PHOTO, fetchStorageStatus, fmtBytes, meters, overall } from "@/lib/backend/storage-status";
 import { type RestoreMode, type RestoreResult, TABLE_LABEL, isEncryptedBackup, parseBackupText, runRestore, saveSafetyCopy } from "@/lib/backend/restore";
 import { type BackupData, type BackupRun, countsText, downloadBackup, downloadExcel, fetchRuns, lastBackup, runsStatus } from "@/lib/backend/backup";
 import { type PushState, disablePush, enablePush, usePushState } from "@/lib/backend/push";
@@ -16,7 +17,7 @@ import { type DiscountCamp, type DiscountCode, type Role, type Sede, type StaffU
 import { enqueue } from "@/lib/outbox";
 import { type PermRow, permsStore } from "@/lib/perms";
 import { toast } from "@/lib/toast";
-import { Actions, AreaField, ChipField, E, Field, G, ModuleLayout, N, type Row, SheetSub, TextField } from "./kit";
+import { Actions, AreaField, ChipField, E, Field, G, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
 import { LinkBtn } from "./Planes";
 
 const BASE_TABS = ["Marca y contacto", "Usuarios", "Sedes", "Notificaciones", "Descuentos", "Roles y permisos", "Horario"];
@@ -44,6 +45,8 @@ export function Configuracion() {
   const [push, refreshPush] = usePushState();
   const [runs, setRuns] = useState<BackupRun[] | null>(null);
   useEffect(() => { if (isRemote && tab === 7) void fetchRuns().then(setRuns).catch(() => setRuns([])); }, [tab]);
+  const [stor, setStor] = useState<StorageStatus | null>(null);
+  useEffect(() => { if (isRemote && tab === 7) void fetchStorageStatus().then(setStor).catch(() => setStor(null)); }, [tab]);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Sel>(null);
   const switchTab = (i: number) => { setTab(i); setSel(null); setQ(""); };
@@ -58,6 +61,7 @@ export function Configuracion() {
       return [
         { id: "bk:full", t: "Respaldo completo", sub: `${when} · para restaurar todo`, badge: "JSON", tone: G },
         { id: "bk:xlsx", t: "Libro de Excel", sub: "Historia clínica, planes, odontograma, citas, cobros y más para consultar", badge: "Excel", tone: N },
+        (() => { const ov = stor ? overall(stor) : null; const worst = stor ? Math.max(...meters(stor).map((m) => m.pct)) : 0; return { id: "bk:storage", t: "Estado del almacenamiento", sub: ov ? ov.text : "Cuánto espacio usan los documentos de pacientes, los medios del sitio y la base de datos", badge: stor ? `${Math.round(worst)} %` : "Espacio", tone: ov?.level === "bad" ? E : ov?.level === "warn" ? W : ov ? G : N }; })(),
         { id: "bk:restore", t: "Restaurar desde un respaldo", sub: "Recupera lo que falte a partir de un archivo de respaldo (nunca borra datos)", badge: "Restaurar", tone: N },
         (() => { const st = runsStatus(runs ?? []); return { id: "bk:auto", t: "Copia automática diaria", sub: runs === null ? "Comprobando…" : st.sub, badge: st.badge, tone: st.tone === "ok" ? G : st.tone === "bad" ? E : N }; })(),
       ];
@@ -99,7 +103,8 @@ export function Configuracion() {
   const id = sel && "id" in sel ? sel.id : "";
   let panel: React.ReactNode = null, title = "";
   if (sel) {
-    if (tab === 7 && id === "bk:restore") { title = "Restaurar desde un respaldo"; panel = <RestoreSheet />; }
+    if (tab === 7 && id === "bk:storage") { title = "Estado del almacenamiento"; panel = <StorageSheet />; }
+    else if (tab === 7 && id === "bk:restore") { title = "Restaurar desde un respaldo"; panel = <RestoreSheet />; }
     else if (tab === 7 && id === "bk:auto") { title = "Copia automática diaria"; panel = <AutoBackupSheet runs={runs ?? []} />; }
     else if (tab === 7) { title = id === "bk:xlsx" ? "Libro de Excel" : "Respaldo completo"; panel = <BackupSheet key={id} kind={id === "bk:xlsx" ? "xlsx" : "full"} />; }
     else if (tab === 1) { title = "mode" in sel ? "Invitar usuario" : (d.users.find((u) => u.id === id)?.nom ?? ""); panel = <UserForm key={id || "new"} rec={d.users.find((u) => u.id === id)} onDone={() => setSel(null)} />; }
@@ -355,6 +360,44 @@ function BackupSheet({ kind }: { kind: "full" | "xlsx" }) {
       {err && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{err}</div>}
       {msg && <div role="status" style={{ fontSize: 13, color: "var(--success-fg)", fontWeight: 600 }}>{msg}</div>}
       <Actions items={[{ t: busy ? "Preparando…" : kind === "full" ? "Descargar respaldo" : "Descargar Excel", kind: "p", icon: "download", run: () => { if (!busy) void run(); } }]} />
+    </>
+  );
+}
+
+function StorageSheet() {
+  const [s, setS] = useState<StorageStatus | null>(null);
+  const [err, setErr] = useState("");
+  const [tick, setTick] = useState(0);
+  const load = () => { setErr(""); setTick((t) => t + 1); };
+  useEffect(() => {
+    let alive = true;
+    fetchStorageStatus().then((d) => alive && setS(d)).catch((e) => alive && setErr(e instanceof Error ? e.message : "No se pudo consultar"));
+    return () => { alive = false; };
+  }, [tick]);
+  if (err) return <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{err}</div>;
+  if (!s) return <div role="status" style={{ fontSize: 13, color: "var(--ink-500)" }}>Consultando…</div>;
+  const ov = overall(s);
+  const tone = { ok: ["var(--success-bg)", "var(--success-fg)", "var(--success-fg)"], warn: ["var(--warning-bg)", "var(--warning-fg)", "var(--warning-fg)"], bad: ["var(--error-bg)", "var(--error-fg)", "var(--error-fg)"] } as const;
+  return (
+    <>
+      <div role="status" style={{ padding: "12px 14px", borderRadius: 12, background: tone[ov.level][0], color: tone[ov.level][1], fontWeight: 700, fontSize: 14, lineHeight: 1.5 }}>{ov.text}</div>
+      {meters(s).map((m) => (
+        <div key={m.key} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14 }}><b>{m.label}</b><span className="tnum">{fmtBytes(m.used)} de {fmtBytes(m.limit)} · {Math.round(m.pct)} %</span></div>
+          <div role="progressbar" aria-label={m.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.pct)} style={{ height: 12, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
+            <div style={{ width: `${Math.max(m.pct, m.used > 0 ? 1 : 0)}%`, height: "100%", background: tone[m.level][2] }} />
+          </div>
+          {m.key === "files" && <span style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Quedan {fmtBytes(m.left)}: unas <b>{Math.floor(m.left / AVG_PHOTO).toLocaleString("es-PE")}</b> fotos o radiografías comprimidas.</span>}
+        </div>
+      ))}
+      <div className="tnum" style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14, padding: 12, borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)" }}>
+        <b>Detalle de archivos</b>
+        <span>Documentos de pacientes: <b>{fmtBytes(s.files_bytes)}</b> ({s.files_count} {s.files_count === 1 ? "archivo" : "archivos"})</span>
+        <span>Medios del sitio (fotos y videos de la web): <b>{fmtBytes(s.media_bytes)}</b></span>
+        {s.top.length > 0 && (<><span style={{ marginTop: 6, fontWeight: 700 }}>Los más pesados</span>{s.top.map((t, i) => <span key={i} style={{ fontSize: 13, color: "var(--ink-500)", overflowWrap: "anywhere" }}>{fmtBytes(t.size)} · {t.name}</span>)}</>)}
+      </div>
+      <div style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Los límites son los del plan gratuito (1 GB de archivos y 500 MB de base de datos). Las fotos se comprimen solas al subirlas. Con 70 % se muestra un aviso amarillo y con 90 %, rojo.</div>
+      <Actions items={[{ t: "Actualizar", icon: "rotate-ccw", run: load }]} />
     </>
   );
 }
