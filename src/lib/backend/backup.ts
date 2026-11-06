@@ -93,8 +93,9 @@ export function countsText(c: Record<string, number> | null | undefined): string
     `${n("patients")} pacientes`, `${n("clinical_notes")} notas de historia clínica`, `${n("patient_records")} fichas clínicas (historia inicial, odontograma y plan)`,
     `${n("appointments")} citas`, `${n("payments")} cobros`, `${n("patient_files")} archivos registrados`,
   ];
-  if (c.archivos != null || c.archivos_copiados != null) parts.push(`${n("archivos") + n("archivos_copiados")} archivos copiados esta vez`);
-  if (c.archivos_fallidos) parts.push(`${c.archivos_fallidos} archivos no se pudieron copiar`);
+  if (c.archivos != null) parts.push(`${c.archivos} archivos respaldados en Backblaze${c.archivos_nuevos ? ` (${c.archivos_nuevos} nuevos)` : ""}`);
+  if (c.archivos_pendientes) parts.push(`${c.archivos_pendientes} archivos pendientes (se copian en la próxima ejecución)`);
+  if (c.archivos_fallidos) parts.push(`${c.archivos_fallidos} archivos no se pudieron copiar (se reintentan mañana)`);
   return parts.join(", ");
 }
 

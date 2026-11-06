@@ -21,7 +21,7 @@ import { btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
 import HistoriaForm from "./HistoriaForm";
 import FileViewer, { downloadPatientFile } from "./FileViewer";
 import { isRemote } from "@/lib/backend/config";
-import { hasContent, kindOf, removeFileBlob, saveFileBlob, sizeLabel } from "@/lib/patient-files";
+import { compressImage, hasContent, kindOf, removeFileBlob, saveFileBlob, sizeLabel } from "@/lib/patient-files";
 import { apptCode, receiptGroup, sessionGroup } from "@/lib/receipts";
 import { openSessionReceipt } from "@/lib/receipts-open";
 import { toast } from "@/lib/toast";
@@ -326,22 +326,27 @@ export function TabArchivos({ p }: { p: Patient }) {
   const list: PatientFile[] = files[p.id] ?? [];
   const [viewing, setViewing] = useState<PatientFile | null>(null);
   const [busy, setBusy] = useState(false);
+  const [shrink, setShrink] = useState(() => { try { return localStorage.getItem("da-shrink-files") !== "0"; } catch { return true; } });
+  const toggleShrink = (v: boolean) => { setShrink(v); try { localStorage.setItem("da-shrink-files", v ? "1" : "0"); } catch { /* sin almacenamiento */ } };
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(e.target.files ?? []);
     e.target.value = "";
     if (!picked.length) return;
     setBusy(true);
-    let ok = 0;
-    for (const f of picked) {
+    let ok = 0, saved = 0;
+    for (const orig of picked) {
+      const c = shrink ? await compressImage(orig) : { file: orig, before: orig.size, after: orig.size, changed: false };
+      const f = c.file;
       const id = newId();
       const r = await saveFileBlob(p.id, id, f);
-      if (!r.ok) { toast(`${f.name}: ${r.error}`); continue; }
+      if (!r.ok) { toast(`${orig.name}: ${r.error}`); continue; }
+      saved += c.before - c.after;
       const item: PatientFile = { id, n: f.name, s: sizeLabel(f.size), date: todayISO(), ...(r.path ? { path: r.path } : {}) };
       filesStore.update((all) => ({ ...all, [p.id]: [...(all[p.id] ?? []), item] }));
       ok++;
     }
     setBusy(false);
-    if (ok) toast(ok === 1 ? "Archivo agregado" : `${ok} archivos agregados`);
+    if (ok) toast(`${ok === 1 ? "Archivo agregado" : `${ok} archivos agregados`}${saved > 0 ? ` · se ahorraron ${sizeLabel(saved)} al comprimir` : ""}`);
   }
   function remove(f: PatientFile) {
     if (!window.confirm(`¿Quitar «${f.n}» del paciente? El archivo se elimina y no se puede recuperar.`)) return;
@@ -355,6 +360,10 @@ export function TabArchivos({ p }: { p: Patient }) {
       <label style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 64, borderRadius: 14, border: "1.5px dashed var(--brand-300)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.6 : 1 }}>
         <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" onChange={(e) => void onFile(e)} disabled={busy} aria-label="Subir archivo" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
         <Icon name="upload" />{busy ? "Subiendo…" : "Subir radiografía, foto o documento (JPG, PNG, WebP o PDF · hasta 15 MB)"}
+      </label>
+      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, lineHeight: 1.4 }}>
+        <input type="checkbox" checked={shrink} onChange={(e) => toggleShrink(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
+        <span>Comprimir las fotos antes de guardarlas (recomendado): pesan mucho menos y se ven igual en pantalla. Las más grandes se reducen a 2560 px. Los PDF no se modifican. Desmárcalo si necesitas la imagen original.</span>
       </label>
       {list.map((f) => (
         <div key={f.id} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 14px", borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)" }}>

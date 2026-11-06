@@ -48,10 +48,10 @@ describe("hojas del Excel de respaldo", () => {
 import { countsText } from "./backend/backup";
 describe("resumen de una copia", () => {
   it("muestra la historia clínica y los archivos, no solo pacientes, citas y cobros", () => {
-    const t = countsText({ patients: 4, clinical_notes: 3, patient_records: 6, appointments: 133, payments: 9, patient_files: 3, archivos: 2 });
+    const t = countsText({ patients: 4, clinical_notes: 3, patient_records: 6, appointments: 133, payments: 9, patient_files: 3, archivos: 2, archivos_nuevos: 1 });
     expect(t).toContain("3 notas de historia clínica");
     expect(t).toContain("6 fichas clínicas");
     expect(t).toContain("3 archivos registrados");
-    expect(t).toContain("2 archivos copiados");
+    expect(t).toContain("2 archivos respaldados en Backblaze (1 nuevos)");
   });
 });

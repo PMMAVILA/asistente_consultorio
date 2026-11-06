@@ -31,3 +31,18 @@ export async function decryptBackup(json: string, pass: string): Promise<string>
     throw new Error("Contraseña incorrecta o archivo dañado");
   }
 }
+
+/** Descifra un archivo «DAF1» (copia de un documento del paciente): devuelve sus metadatos y su contenido. */
+export async function decryptFile(bytes: Uint8Array, pass: string): Promise<{ meta: Record<string, unknown>; bytes: Uint8Array }> {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 52 || new TextDecoder().decode(bytes.subarray(0, 4)) !== "DAF1") throw new Error("Formato de archivo no reconocido");
+  const key = await deriveKey(pass, bytes.subarray(8, 24), dv.getUint32(4));
+  let plain: Uint8Array;
+  try {
+    plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(24, 36) as BufferSource }, key, bytes.subarray(36) as BufferSource));
+  } catch {
+    throw new Error("Contraseña incorrecta o archivo dañado");
+  }
+  const mLen = new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint32(0);
+  return { meta: JSON.parse(new TextDecoder().decode(plain.subarray(4, 4 + mLen))), bytes: plain.subarray(4 + mLen) };
+}

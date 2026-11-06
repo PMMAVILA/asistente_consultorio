@@ -46,3 +46,16 @@ export async function putObject(o: { endpoint: string; region: string; bucket: s
   const res = await fetch(`${o.endpoint}${encodePath(path)}`, { method: "PUT", headers: { Authorization: authorization, "x-amz-date": amzDate, "x-amz-content-sha256": payloadHash, "content-type": o.contentType ?? "application/octet-stream" }, body: o.body as BodyInit });
   if (!res.ok) throw new Error(`El almacenamiento respondió ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
+
+/** ¿Existe ya el objeto en el almacenamiento? (HEAD firmado). Lanza un error con el código HTTP si no es 200 ni 404. */
+export async function objectExists(o: { endpoint: string; region: string; bucket: string; key: string; accessKey: string; secretKey: string }): Promise<boolean> {
+  const host = new URL(o.endpoint).host;
+  const path = `/${o.bucket}/${o.key}`;
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const payloadHash = await sha256Hex("");
+  const { authorization } = await signRequest({ method: "HEAD", host, path, payloadHash, region: o.region, service: "s3", accessKey: o.accessKey, secretKey: o.secretKey, amzDate });
+  const res = await fetch(`${o.endpoint}${encodePath(path)}`, { method: "HEAD", headers: { Authorization: authorization, "x-amz-date": amzDate, "x-amz-content-sha256": payloadHash } });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`El almacenamiento respondió ${res.status}`);
+  return true;
+}

@@ -6,8 +6,8 @@
 // Secretos de la función (Supabase → Edge Functions → Secrets): B2_KEY_ID, B2_APP_KEY, B2_BUCKET, B2_ENDPOINT
 // (por ejemplo https://s3.us-west-004.backblazeb2.com) y BACKUP_PASSPHRASE (la clave de cifrado: guárdala aparte, sin ella no se abre la copia).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { encryptBackup } from "./crypto.ts";
-import { putObject } from "./sigv4.ts";
+import { encryptBackup, fileEncryptor } from "./crypto.ts";
+import { objectExists, putObject } from "./sigv4.ts";
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 const TABLES: [string, string[]][] = [
@@ -16,6 +16,7 @@ const TABLES: [string, string[]][] = [
   ["payment_audit", ["id"]], ["clinical_note_audit", ["id"]], ["receipt_counters", ["clinic_id"]],
 ];
 const PAGE = 1000;
+const MAX_NUEVOS = 30;
 
 Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -58,28 +59,27 @@ Deno.serve(async (req) => {
       const body = new TextEncoder().encode(await encryptBackup(JSON.stringify({ app: "DentAssist", version: 1, createdAt: new Date().toISOString(), clinic, tables }), pass));
       const file = `${clinic.slug}/respaldo-${new Date().toISOString().slice(0, 10)}.cifrado.json`;
       await putObject({ endpoint, region, bucket, key: file, body, accessKey: keyId, secretKey: appKey, contentType: "application/json" });
-      // Archivos del paciente (radiografías, fotos, PDF): viven en el almacenamiento privado, no en las tablas. Se copian cifrados
-      // a B2 los que aún no se respaldaron (los creados desde la última copia que ya los incluía; la primera vez, todos).
-      const prev = await db.from("backup_runs").select("ran_at, counts").eq("clinic_id", clinic.id).eq("ok", true).order("ran_at", { ascending: false }).limit(30);
-      const since = (prev.data ?? []).find((r) => r.counts && "archivos" in (r.counts as Record<string, unknown>))?.ran_at as string | undefined;
-      let copied = 0, failed = 0;
-      for (const f of (tables.patient_files ?? []) as { id: number; patient_id: number; name: string; storage_path: string | null; created_at: string }[]) {
-        if (!f.storage_path || (since && f.created_at <= since)) continue;
+      // Archivos del paciente (radiografías, fotos, PDF): viven en el almacenamiento privado, no en las tablas. Cada día se copian a B2,
+      // cifrados y en binario (formato DAF1, sin inflarlos), los que todavía no están allí. Se revisa cada uno (HEAD), así que si una
+      // copia falla o se borra, la siguiente ejecución la repone. Hasta MAX_NUEVOS por ejecución para no pasar el tiempo límite.
+      let copied = 0, failed = 0, pending = 0, present = 0, encryptFile: Awaited<ReturnType<typeof fileEncryptor>> | null = null;
+      for (const f of (tables.patient_files ?? []) as { id: number; patient_id: number; name: string; storage_path: string | null }[]) {
+        if (!f.storage_path) continue;
         try {
+          const key = `${clinic.slug}/archivos/${f.id}.cifrado.bin`;
+          if (await objectExists({ endpoint, region, bucket, key, accessKey: keyId, secretKey: appKey })) { present++; continue; }
+          if (copied >= MAX_NUEVOS) { pending++; continue; }
           const dl = await db.storage.from("patient-files").download(f.storage_path);
           if (dl.error || !dl.data) throw new Error(dl.error?.message ?? "sin contenido");
-          const bytes = new Uint8Array(await dl.data.arrayBuffer());
-          let bin = "";
-          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          const enc = new TextEncoder().encode(await encryptBackup(JSON.stringify({ app: "DentAssist", kind: "archivo", id: f.id, patient_id: f.patient_id, name: f.name, path: f.storage_path, b64: btoa(bin) }), pass));
-          await putObject({ endpoint, region, bucket, key: `${clinic.slug}/archivos/${f.id}.cifrado.json`, body: enc, accessKey: keyId, secretKey: appKey, contentType: "application/json" });
+          encryptFile ??= await fileEncryptor(pass);
+          const body = await encryptFile({ app: "DentAssist", kind: "archivo", id: f.id, patient_id: f.patient_id, name: f.name, path: f.storage_path }, new Uint8Array(await dl.data.arrayBuffer()));
+          await putObject({ endpoint, region, bucket, key, body, accessKey: keyId, secretKey: appKey, contentType: "application/octet-stream" });
           copied++;
         } catch { failed++; }
       }
-      const counts = { ...Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])), // con fallos no se marca «archivos»: la próxima copia reintenta desde la última que sí los incluyó por completo
-        ...(failed ? { archivos_copiados: copied, archivos_fallidos: failed } : { archivos: copied }) };
+      const counts = { ...Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])), archivos: copied + present, archivos_nuevos: copied, ...(pending ? { archivos_pendientes: pending } : {}), ...(failed ? { archivos_fallidos: failed } : {}) };
       await log({ clinic_id: clinic.id, ok: true, file, bytes: body.length, counts });
-      results.push({ clinic: clinic.slug, file, bytes: body.length, archivos: copied });
+      results.push({ clinic: clinic.slug, file, bytes: body.length, archivos: copied + present, nuevos: copied, pendientes: pending, fallidos: failed });
     } catch (e) {
       await log({ clinic_id: clinic.id, ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 500) });
       results.push({ clinic: clinic.slug, error: true });

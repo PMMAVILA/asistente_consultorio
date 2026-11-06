@@ -31,3 +31,29 @@ export async function decryptBackup(json: string, pass: string): Promise<string>
     throw new Error("Contraseña incorrecta o archivo dañado");
   }
 }
+
+/**
+ * Cifra archivos binarios (radiografías, fotos, PDF) para la copia en B2 SIN pasarlos a texto: formato «DAF1».
+ * Contenido: "DAF1" | iteraciones (u32) | sal (16) | iv (12) | AES-GCM( largo de metadatos (u32) | metadatos JSON | bytes del archivo ).
+ * Se deriva la clave una sola vez por ejecución (cada archivo lleva su propio iv aleatorio).
+ */
+export async function fileEncryptor(pass: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey(pass, salt, ITER);
+  return async (meta: Record<string, unknown>, bytes: Uint8Array): Promise<Uint8Array> => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const m = enc.encode(JSON.stringify(meta));
+    const plain = new Uint8Array(4 + m.length + bytes.length);
+    new DataView(plain.buffer).setUint32(0, m.length);
+    plain.set(m, 4);
+    plain.set(bytes, 4 + m.length);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, plain));
+    const out = new Uint8Array(36 + ct.length);
+    out.set(enc.encode("DAF1"), 0);
+    new DataView(out.buffer).setUint32(4, ITER);
+    out.set(salt, 8);
+    out.set(iv, 24);
+    out.set(ct, 36);
+    return out;
+  };
+}

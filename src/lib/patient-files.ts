@@ -22,6 +22,49 @@ export function checkPatientFile(f: { name: string; size: number }): string | nu
   return null;
 }
 
+// ───────── Compresión de imágenes ─────────
+/** Lado mayor máximo tras comprimir: suficiente para leer una radiografía o una foto clínica en pantalla completa. */
+export const MAX_SIDE = 2560;
+const MIN_COMPRESS_BYTES = 300 * 1024;
+export interface Compressed { file: File; before: number; after: number; changed: boolean }
+
+/** Qué formato usar al comprimir: JPEG sigue siendo JPEG; PNG y WebP pasan a WebP (más liviano, mismo aspecto). Los PDF no se tocan. */
+export function compressTarget(name: string): { mime: string; ext: string } | null {
+  const e = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase();
+  if (e === "jpg" || e === "jpeg") return { mime: "image/jpeg", ext: e };
+  if (e === "png" || e === "webp") return { mime: "image/webp", ext: "webp" };
+  return null;
+}
+/** Medidas finales: se reduce solo si el lado mayor pasa de MAX_SIDE; nunca se agranda. */
+export const scaledSize = (w: number, h: number, max = MAX_SIDE) => { const k = Math.min(1, max / Math.max(w, h)); return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }; };
+
+/**
+ * Reduce el peso de una foto o radiografía antes de guardarla (calidad alta, 0.85, y como máximo 2560 px de lado mayor).
+ * Si no se logra ahorrar al menos un 15 %, o algo falla, se conserva el archivo original. Los PDF y archivos chicos no se tocan.
+ */
+export async function compressImage(file: File): Promise<Compressed> {
+  const keep: Compressed = { file, before: file.size, after: file.size, changed: false };
+  const tgt = compressTarget(file.name);
+  if (!tgt || file.size < MIN_COMPRESS_BYTES || typeof createImageBitmap !== "function") return keep;
+  try {
+    const bmp = await createImageBitmap(file);
+    const { w, h } = scaledSize(bmp.width, bmp.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return keep;
+    if (tgt.mime === "image/jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); }
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, tgt.mime, 0.85));
+    if (!blob || blob.type !== tgt.mime || blob.size > file.size * 0.85) return keep;
+    const name = file.name.replace(/\.[a-z0-9]+$/i, "") + "." + tgt.ext;
+    return { file: new File([blob], name, { type: tgt.mime }), before: file.size, after: blob.size, changed: true };
+  } catch {
+    return keep;
+  }
+}
+
 // ───────── Demo: IndexedDB ─────────
 const idb = () => new Promise<IDBDatabase>((res, rej) => {
   const o = indexedDB.open("da-files", 1);
