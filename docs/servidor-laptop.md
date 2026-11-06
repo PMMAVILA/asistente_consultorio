@@ -1,7 +1,7 @@
 # Laptop como tercera copia de seguridad (y servidor para otros proyectos)
 
 Este documento sirve para dos cosas: que una persona siga los pasos, y que **Claude Code instalado en la laptop** sepa qué hacer sin
-necesitar la conversación anterior. Está escrito para Windows.
+necesitar la conversación anterior. Los pasos principales son para Windows; **si la laptop va a usar Linux (Ubuntu Server), ver la sección «Variante Linux»** al final.
 
 ## Objetivo
 Tener una copia de las copias de seguridad de DentAssist **en un equipo propio**, además de Supabase y Backblaze (regla 3-2-1).
@@ -64,3 +64,36 @@ La clínica sigue funcionando solo con Supabase y Vercel: la laptop **no** es pa
 - Los scripts de `scripts/windows/` no se probaron en Windows al escribirlos. Si algún comando falla, leer el error y corregirlo en el script (y avisar qué cambió).
 - Antes de ejecutar comandos que cambian el sistema (instalar, registrar tareas, activar BitLocker), explicar qué hacen y esperar el permiso.
 - No leer ni mostrar `rclone.conf`, y no pedir llaves por el chat: la persona las escribe en la ventana del comando.
+
+## Variante Linux (Ubuntu Server 24.04 LTS)
+Equipo de referencia: Intel i5-8300H (4 núcleos), GTX 1050, 8 GB de RAM, disco de 1 TB.
+
+**Qué esperar del equipo**
+- Sobra para un servidor casero con varios proyectos livianos: Ubuntu Server en reposo usa ~0.5 GB de RAM; cada app Node/Next ronda 150–300 MB. Con 8 GB caben unos 5–8 proyectos pequeños y una base de datos chica. Crear 4 GB de swap.
+- **Disco duro (HDD):** es lento para el sistema y las bases de datos (arranque y consultas). Si tiene espacio para uno, un **SSD SATA de 240–480 GB** para el sistema es la mejora más útil y barata. El HDD queda bien para las copias.
+- **Las copias no deben estar en el mismo disco que el sistema:** usar el disco externo de 1 TB para `/srv/respaldos-dentassist`. Si se rompe el disco de la laptop, las copias siguen vivas.
+- **GTX 1050:** no hace falta para nada de esto. No instalar controladores NVIDIA al principio (menos consumo y calor). Más adelante sirve para tareas puntuales, con poca memoria de video.
+- Consumo en reposo: unos 10–20 W.
+
+**Instalación (una sola vez)**
+1. Respaldar todo lo importante de la laptop: instalar Linux **borra Windows**. Probar primero con el USB en modo «Probar Ubuntu» para comprobar que el WiFi y el teclado funcionan.
+2. Descargar Ubuntu Server 24.04 LTS, crear el USB (Rufus o balenaEtcher) y arrancar desde él (F12/F2/Esc al encender).
+3. En el instalador: red por **cable Ethernet** (más estable que WiFi), usar el disco completo, **activar OpenSSH server**, sin paquetes extra.
+4. Al terminar: `sudo apt update && sudo apt full-upgrade -y`, `sudo timedatectl set-timezone America/Lima`.
+5. Tapa cerrada sin suspender: en `/etc/systemd/logind.conf` poner `HandleLidSwitch=ignore` y `HandleLidSwitchExternalPower=ignore`, y `sudo systemctl restart systemd-logind`.
+6. BIOS: «encender al volver la luz» (AC power recovery) y arranque desde el disco.
+7. Seguridad básica: `sudo apt install -y ufw unattended-upgrades`, `sudo ufw allow OpenSSH && sudo ufw enable`, SSH solo con llave (desactivar contraseña en `/etc/ssh/sshd_config`), y acceso desde fuera solo con **Tailscale** (`curl -fsSL https://tailscale.com/install.sh | sh`). No abrir puertos del router. Para publicar proyectos: Cloudflare Tunnel.
+8. Cifrado de disco: cifrar solo el disco de copias (LUKS) o dejarlo sin cifrar —las copias ya van cifradas—. No cifrar el disco del sistema: tras un corte de luz el servidor no volvería a arrancar sin que alguien escriba la clave.
+9. Disco externo de copias: formatear en ext4 y montarlo en `/srv/respaldos-dentassist` (con una línea en `/etc/fstab` usando el UUID y la opción `nofail`).
+10. Herramientas: `curl https://rclone.org/install.sh | sudo bash`; Docker: `sudo apt install -y docker.io docker-compose-v2` (y `sudo usermod -aG docker $USER`); Node: con `nvm` o el repositorio oficial.
+
+**Copias de DentAssist en Linux**
+1. Crear la llave de Backblaze de solo lectura (ver «Pasos», punto 2) y configurar rclone con ese usuario: `rclone config` → remoto `b2`, tipo `b2`.
+2. Probar: `rclone ls b2:NOMBRE-DEL-BUCKET`.
+3. Primera descarga a mano: `scripts/linux/traer-copias.sh NOMBRE-DEL-BUCKET /srv/respaldos-dentassist` (debe terminar con `Estado: OK`).
+4. Programarla cada día a las 04:00 (con recuperación si el equipo estaba apagado): `sudo scripts/linux/instalar-timer.sh NOMBRE-DEL-BUCKET /srv/respaldos-dentassist`.
+5. Ver el resultado: `cat /srv/respaldos-dentassist/ultimo-resultado.txt` y `systemctl list-timers dentassist-copias.timer`.
+6. Las reglas de seguridad, la revisión semanal y la prueba mensual de restauración de esta guía valen igual en Linux
+   (usar `node scripts/descifrar-respaldo.mjs` y `node scripts/descifrar-archivo.mjs`).
+
+Claude Code también se puede instalar en el servidor Linux y usarse por SSH desde otro equipo, con las mismas precauciones (modo normal, sin llaves en el chat).
