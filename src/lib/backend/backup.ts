@@ -88,6 +88,7 @@ export async function downloadExcel(onProgress?: (done: number, total: number) =
 export function countsText(c: Record<string, number> | null | undefined): string {
   if (!c) return "";
   const n = (k: string) => c[k] ?? 0;
+  if (c.restaurados != null) return `${c.restaurados} recuperados, ${n("corregidos")} corregidos, ${n("omitidos")} omitidos`;
   const parts = [
     `${n("patients")} pacientes`, `${n("clinical_notes")} notas de historia clínica`, `${n("patient_records")} fichas clínicas (historia inicial, odontograma y plan)`,
     `${n("appointments")} citas`, `${n("payments")} cobros`, `${n("patient_files")} archivos registrados`,

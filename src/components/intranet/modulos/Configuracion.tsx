@@ -3,7 +3,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import { createStaffCode, inviteStaff } from "@/lib/backend/auth";
-import { type BackupRun, countsText, downloadBackup, downloadExcel, fetchRuns, lastBackup, runsStatus } from "@/lib/backend/backup";
+import { type RestoreMode, type RestoreResult, TABLE_LABEL, isEncryptedBackup, parseBackupText, runRestore, saveSafetyCopy } from "@/lib/backend/restore";
+import { type BackupData, type BackupRun, countsText, downloadBackup, downloadExcel, fetchRuns, lastBackup, runsStatus } from "@/lib/backend/backup";
 import { type PushState, disablePush, enablePush, usePushState } from "@/lib/backend/push";
 import { type BrandConfig, brandStore, useBrand } from "@/lib/brand";
 import { hm } from "@/lib/agenda";
@@ -56,7 +57,8 @@ export function Configuracion() {
       const when = last ? `Último en este equipo: ${new Date(last).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" })}` : "Aún no descargas un respaldo en este equipo";
       return [
         { id: "bk:full", t: "Respaldo completo", sub: `${when} · para restaurar todo`, badge: "JSON", tone: G },
-        { id: "bk:xlsx", t: "Libro de Excel", sub: "Pacientes, citas, cobros y personal para consultar", badge: "Excel", tone: N },
+        { id: "bk:xlsx", t: "Libro de Excel", sub: "Historia clínica, planes, odontograma, citas, cobros y más para consultar", badge: "Excel", tone: N },
+        { id: "bk:restore", t: "Restaurar desde un respaldo", sub: "Recupera lo que falte a partir de un archivo de respaldo (nunca borra datos)", badge: "Restaurar", tone: N },
         (() => { const st = runsStatus(runs ?? []); return { id: "bk:auto", t: "Copia automática diaria", sub: runs === null ? "Comprobando…" : st.sub, badge: st.badge, tone: st.tone === "ok" ? G : st.tone === "bad" ? E : N }; })(),
       ];
     }
@@ -97,7 +99,8 @@ export function Configuracion() {
   const id = sel && "id" in sel ? sel.id : "";
   let panel: React.ReactNode = null, title = "";
   if (sel) {
-    if (tab === 7 && id === "bk:auto") { title = "Copia automática diaria"; panel = <AutoBackupSheet runs={runs ?? []} />; }
+    if (tab === 7 && id === "bk:restore") { title = "Restaurar desde un respaldo"; panel = <RestoreSheet />; }
+    else if (tab === 7 && id === "bk:auto") { title = "Copia automática diaria"; panel = <AutoBackupSheet runs={runs ?? []} />; }
     else if (tab === 7) { title = id === "bk:xlsx" ? "Libro de Excel" : "Respaldo completo"; panel = <BackupSheet key={id} kind={id === "bk:xlsx" ? "xlsx" : "full"} />; }
     else if (tab === 1) { title = "mode" in sel ? "Invitar usuario" : (d.users.find((u) => u.id === id)?.nom ?? ""); panel = <UserForm key={id || "new"} rec={d.users.find((u) => u.id === id)} onDone={() => setSel(null)} />; }
     else if (tab === 2) { title = "mode" in sel ? "Nueva sede" : (d.sedes.find((z) => z.id === id)?.n ?? ""); panel = <SedeForm key={id || "new"} rec={d.sedes.find((z) => z.id === id)} onDone={() => setSel(null)} />; }
@@ -339,7 +342,7 @@ function BackupSheet({ kind }: { kind: "full" | "xlsx" }) {
   }
   return (
     <>
-      <SheetSub sub={kind === "full" ? "Una copia de todos los datos de la clínica (pacientes, citas, historia clínica, cobros, planes, inventario, personal y configuración) en un solo archivo." : "Un libro de Excel legible con pacientes, citas, cobros y personal. Sirve para consultar, no para restaurar."} />
+      <SheetSub sub={kind === "full" ? "Una copia de todos los datos de la clínica (pacientes, citas, historia clínica, cobros, planes, inventario, personal y configuración) en un solo archivo." : "Un libro de Excel legible con pacientes, historia clínica, historia inicial, odontograma, planes de tratamiento, citas, cobros, archivos, auditorías y personal. Sirve para consultar, no para restaurar."} />
       {kind === "full" ? (
         <>
           <TextField label="Contraseña del archivo (recomendado)" type="password" value={pass} onChange={setPass} />
@@ -352,6 +355,101 @@ function BackupSheet({ kind }: { kind: "full" | "xlsx" }) {
       {err && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{err}</div>}
       {msg && <div role="status" style={{ fontSize: 13, color: "var(--success-fg)", fontWeight: 600 }}>{msg}</div>}
       <Actions items={[{ t: busy ? "Preparando…" : kind === "full" ? "Descargar respaldo" : "Descargar Excel", kind: "p", icon: "download", run: () => { if (!busy) void run(); } }]} />
+    </>
+  );
+}
+
+function RestoreSheet() {
+  const [text, setText] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [pass, setPass] = useState("");
+  const [data, setData] = useState<BackupData | null>(null);
+  const [mode, setMode] = useState<RestoreMode>("missing");
+  const [withConfig, setWithConfig] = useState(false);
+  const [sim, setSim] = useState<RestoreResult | null>(null);
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState<RestoreResult | null>(null);
+  const encrypted = text ? isEncryptedBackup(text) : false;
+  const reset = () => { setData(null); setSim(null); setDone(null); setConfirm(""); setErr(""); };
+
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    reset();
+    if (f.size > 40 * 1024 * 1024) return setErr("El archivo es demasiado grande (máximo 40 MB)");
+    setFileName(f.name);
+    setText(await f.text());
+  }
+  async function review() {
+    setErr(""); setSim(null); setDone(null); setBusy(true);
+    try {
+      const d = await parseBackupText(text, pass);
+      setData(d);
+      setSim(await runRestore(d, mode, withConfig, true));
+    } catch (e) { setData(null); setErr(e instanceof Error ? e.message : "No se pudo revisar el archivo"); }
+    setBusy(false);
+  }
+  // Cambiar el modo o la configuración vuelve a calcular qué se haría.
+  async function recompute(m: RestoreMode, cfg: boolean) {
+    if (!data) return;
+    setBusy(true); setErr("");
+    try { setSim(await runRestore(data, m, cfg, true)); } catch (e) { setErr(e instanceof Error ? e.message : "No se pudo calcular"); }
+    setBusy(false);
+  }
+  async function apply() {
+    if (!data || confirm.trim().toUpperCase() !== "RESTAURAR") return;
+    setBusy(true); setErr("");
+    try {
+      await saveSafetyCopy(pass);
+      setDone(await runRestore(data, mode, withConfig, false));
+      setSim(null);
+    } catch (e) { setErr(e instanceof Error ? e.message : "No se pudo restaurar"); }
+    setBusy(false);
+  }
+  const shown = done ?? sim;
+  const total = shown ? Object.values(shown.tables).reduce((n, t) => n + t.inserted + t.updated, 0) : 0;
+  return (
+    <>
+      <SheetSub sub="Elige un archivo de respaldo (el que descargaste aquí o uno de la copia automática, ya descifrado o con su contraseña). Se revisa primero y NO se borra nada: solo se recupera lo que falta." />
+      <label style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 56, borderRadius: 14, border: "1.5px dashed var(--brand-300)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, cursor: "pointer", padding: 10, textAlign: "center" }}>
+        <input type="file" accept=".json,application/json" onChange={(e) => void onFile(e)} aria-label="Archivo de respaldo" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
+        {fileName || "Elegir archivo de respaldo (.json)"}
+      </label>
+      {encrypted && <TextField label="Contraseña del respaldo" type="password" value={pass} onChange={(v) => { setPass(v); reset(); }} />}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ fontSize: 13, fontWeight: 700 }}>Qué restaurar</div>
+        {([["missing", "Recuperar lo que falta", "Agrega lo que existe en la copia y hoy no está (por ejemplo, algo que se borró). Lo que ya está no se toca."], ["overwrite", "Recuperar y corregir con la copia", "Además de lo anterior, vuelve a poner la versión de la copia en lo que cambió desde entonces. Lo creado después de la copia se conserva."]] as const).map(([v, t, d2]) => (
+          <button key={v} type="button" aria-pressed={mode === v} onClick={() => { setMode(v); void recompute(v, withConfig); }} style={{ cursor: "pointer", textAlign: "left", border: 0, borderRadius: 12, padding: "10px 12px", fontFamily: "inherit", background: mode === v ? "var(--brand-50)" : "var(--surface)", boxShadow: `inset 0 0 0 ${mode === v ? 2 : 1}px ${mode === v ? "var(--brand-500)" : "var(--line)"}`, color: "var(--ink-900)" }}>
+            <b style={{ fontSize: 14 }}>{t}</b><span style={{ display: "block", fontSize: 12, color: "var(--ink-500)", lineHeight: 1.45 }}>{d2}</span>
+          </button>
+        ))}
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, lineHeight: 1.4 }}>
+          <input type="checkbox" checked={withConfig} onChange={(e) => { setWithConfig(e.target.checked); void recompute(mode, e.target.checked); }} style={{ width: 18, height: 18, marginTop: 1 }} />
+          <span>Incluir la configuración (marca, medios, permisos y módulos como planes, inventario y descuentos). {mode === "overwrite" ? "Reemplaza la configuración actual por la de la copia." : "Solo se agrega lo que falte."}</span>
+        </label>
+      </div>
+      {err && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{err}</div>}
+      <Actions items={[{ t: busy ? "Revisando…" : "Revisar el respaldo", kind: data ? undefined : "p", icon: "search", run: () => { if (!busy && text) void review(); } }]} />
+      {data && shown && (
+        <div role="status" style={{ display: "flex", flexDirection: "column", gap: 6, padding: 12, borderRadius: 12, background: "var(--brand-50)", fontSize: 13, lineHeight: 1.5 }}>
+          <b>{done ? "Restauración terminada" : "Esto es lo que se haría"} · copia del {new Date(data.createdAt).toLocaleString("es-PE", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</b>
+          {Object.entries(shown.tables).map(([k, t]) => (
+            <span key={k} className="tnum">{TABLE_LABEL[k] ?? k}: <b>{t.inserted}</b> {done ? "recuperados" : "por recuperar"}{mode === "overwrite" ? <>, <b>{t.updated}</b> {done ? "corregidos" : "por corregir"}</> : null}{t.skipped ? <span style={{ color: "var(--warning-fg)" }}> · {t.skipped} omitidos{t.errors[0] ? ` (${t.errors[0]})` : ""}</span> : null}</span>
+          ))}
+          <span style={{ color: "var(--ink-500)" }}>{total === 0 ? "No hay nada que recuperar: los datos actuales ya tienen todo lo de la copia." : `${total} registros ${done ? "restaurados" : "se restaurarían"}.`} Los archivos subidos (radiografías, fotos, PDF) no van dentro de este respaldo.</span>
+        </div>
+      )}
+      {data && sim && !done && total > 0 && (
+        <>
+          <TextField label="Para confirmar, escribe RESTAURAR" value={confirm} onChange={setConfirm} />
+          <div style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Antes de restaurar se descarga en tu equipo una copia del estado actual, por si necesitas volver atrás. Todo se aplica de una sola vez: si algo falla, no queda nada a medias.</div>
+          <Actions items={[{ t: busy ? "Restaurando…" : "Restaurar ahora", kind: "p", icon: "rotate-ccw", off: busy || confirm.trim().toUpperCase() !== "RESTAURAR", run: () => void apply() }]} />
+        </>
+      )}
+      {done && <Actions items={[{ t: "Recargar la página con los datos restaurados", kind: "p", icon: "rotate-ccw", run: () => window.location.reload() }]} />}
     </>
   );
 }
