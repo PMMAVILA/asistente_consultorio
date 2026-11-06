@@ -97,3 +97,10 @@ Equipo de referencia: Intel i5-8300H (4 núcleos), GTX 1050, 8 GB de RAM, disco 
    (usar `node scripts/descifrar-respaldo.mjs` y `node scripts/descifrar-archivo.mjs`).
 
 Claude Code también se puede instalar en el servidor Linux y usarse por SSH desde otro equipo, con las mismas precauciones (modo normal, sin llaves en el chat).
+
+### Si se usa Debian 13 en vez de Ubuntu Server
+Todo lo anterior vale igual (los scripts son bash + systemd y funcionan en Debian). Diferencias:
+- **Descarga:** imagen «netinst» de `debian.org` (≈700 MB; necesita el cable de red durante la instalación). En Rufus, si pregunta, usar «modo imagen ISO»; si no arranca, repetir con «modo DD».
+- **Instalador:** elegir «Install» (texto). Dejar **vacía** la contraseña de root para que el usuario normal quede con `sudo`. En la selección de software **desmarcar** el entorno de escritorio y GNOME, y **marcar** «SSH server» y «standard system utilities».
+- **Si `sudo` no existe** (se puso contraseña de root): `su -` y luego `apt install sudo && usermod -aG sudo TU_USUARIO`.
+- **Docker:** `sudo apt install -y docker.io docker-compose` (o el repositorio oficial de Docker para Debian). `ufw`, `unattended-upgrades`, `rclone`, Tailscale y Cloudflare Tunnel se instalan igual.
