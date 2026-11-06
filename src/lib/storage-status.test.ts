@@ -24,4 +24,12 @@ describe("estado del almacenamiento", () => {
     expect(warn.text).toContain("Almacenamiento de archivos");
     expect(overall(S(0, 0, 480 * 1024 ** 2)).level).toBe("bad");
   });
+  it("incluye las conexiones como tercer medidor cuando la base las informa", () => {
+    expect(meters(S(0, 0, 0))).toHaveLength(2);
+    const ms = meters({ ...S(0, 0, 0), conns: 54, max_conns: 60 });
+    expect(ms).toHaveLength(3);
+    expect(ms[2]).toMatchObject({ key: "conns", used: 54, limit: 60, level: "bad" });
+    expect(overall({ ...S(0, 0, 0), conns: 54, max_conns: 60 }).text).toContain("Conexiones a la base de datos");
+    expect(overall({ ...S(0, 0, 0), conns: 15, max_conns: 60 }).level).toBe("ok");
+  });
 });

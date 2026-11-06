@@ -383,10 +383,11 @@ function StorageSheet() {
       <div role="status" style={{ padding: "12px 14px", borderRadius: 12, background: tone[ov.level][0], color: tone[ov.level][1], fontWeight: 700, fontSize: 14, lineHeight: 1.5 }}>{ov.text}</div>
       {meters(s).map((m) => (
         <div key={m.key} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14 }}><b>{m.label}</b><span className="tnum">{fmtBytes(m.used)} de {fmtBytes(m.limit)} · {Math.round(m.pct)} %</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14 }}><b>{m.label}</b><span className="tnum">{m.key === "conns" ? `${m.used} de ${m.limit}` : `${fmtBytes(m.used)} de ${fmtBytes(m.limit)}`} · {Math.round(m.pct)} %</span></div>
           <div role="progressbar" aria-label={m.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.pct)} style={{ height: 12, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
             <div style={{ width: `${Math.max(m.pct, m.used > 0 ? 1 : 0)}%`, height: "100%", background: tone[m.level][2] }} />
           </div>
+          {m.key === "conns" && <span style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Hay {s.active ?? 0} {s.active === 1 ? "consulta activa" : "consultas activas"} ahora{s.cache_hit != null ? ` · la base responde desde memoria el ${s.cache_hit} % de las veces (cerca de 100 % es lo sano)` : ""}. La mayoría de las conexiones son de los servicios de Supabase y están inactivas.</span>}
           {m.key === "files" && <span style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Quedan {fmtBytes(m.left)}: unas <b>{Math.floor(m.left / AVG_PHOTO).toLocaleString("es-PE")}</b> fotos o radiografías comprimidas.</span>}
         </div>
       ))}
@@ -396,7 +397,7 @@ function StorageSheet() {
         <span>Medios del sitio (fotos y videos de la web): <b>{fmtBytes(s.media_bytes)}</b></span>
         {s.top.length > 0 && (<><span style={{ marginTop: 6, fontWeight: 700 }}>Los más pesados</span>{s.top.map((t, i) => <span key={i} style={{ fontSize: 13, color: "var(--ink-500)", overflowWrap: "anywhere" }}>{fmtBytes(t.size)} · {t.name}</span>)}</>)}
       </div>
-      <div style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Los límites son los del plan gratuito (1 GB de archivos y 500 MB de base de datos). Las fotos se comprimen solas al subirlas. Con 70 % se muestra un aviso amarillo y con 90 %, rojo.</div>
+      <div style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Los límites son los del plan gratuito (1 GB de archivos, 500 MB de base de datos y 60 conexiones). La memoria y el procesador del servidor se ven solo en el panel de Supabase (Observability → Database). Las fotos se comprimen solas al subirlas. Con 70 % se muestra un aviso amarillo y con 90 %, rojo.</div>
       <Actions items={[{ t: "Actualizar", icon: "rotate-ccw", run: load }]} />
     </>
   );

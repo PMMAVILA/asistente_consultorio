@@ -10,6 +10,10 @@ begin
     'files_count', (select count(*) from storage.objects o where o.bucket_id = 'patient-files' and (storage.foldername(o.name))[1] = c::text),
     'media_bytes', coalesce((select sum((o.metadata ->> 'size')::bigint) from storage.objects o where o.bucket_id = 'clinic-media' and (storage.foldername(o.name))[1] = c::text), 0),
     'db_bytes', pg_database_size(current_database()),
+    'conns', (select count(*) from pg_stat_activity a where a.datname = current_database()),
+    'max_conns', (select setting::int from pg_settings where name = 'max_connections'),
+    'active', (select count(*) from pg_stat_activity a where a.datname = current_database() and a.state = 'active' and a.pid <> pg_backend_pid()),
+    'cache_hit', (select round(100.0 * sum(blks_hit) / nullif(sum(blks_hit + blks_read), 0), 2) from pg_stat_database where datname = current_database()),
     'top', (select coalesce(jsonb_agg(t), '[]'::jsonb) from (
       select f.name, (o.metadata ->> 'size')::bigint as size
         from public.patient_files f join storage.objects o on o.bucket_id = 'patient-files' and o.name = f.storage_path
