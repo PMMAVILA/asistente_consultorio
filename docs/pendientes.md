@@ -10,7 +10,7 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
   - Riesgos a resolver: dos personas editando lo mismo sin conexión (reglas de conflicto), datos de salud guardados en el dispositivo (cifrado local y cierre de sesión), citas web que entran mientras tanto.
 - [ ] **Respaldo manual con archivos** (botón «Descargar respaldo con archivos»): un `.zip` con el JSON de datos y una carpeta `archivos/` con los documentos de pacientes (opcionalmente cifrados). No meter los archivos dentro del JSON (pesa +33 %, congela el navegador y rompe la restauración).
 - [ ] **Restaurar archivos** desde un respaldo (subirlos de vuelta al almacenamiento privado). Hoy «Restaurar» solo recupera datos.
-- [ ] **Medios del sitio en la copia nocturna** (`clinic-media`, ~50 MB: fotos y videos de la portada, logos, doctores). Hoy la copia guarda la configuración pero no esos archivos.
+- [x] **Medios del sitio en la copia nocturna** (`clinic-media`, ~50 MB: fotos y videos de la portada, logos, doctores). Hecho el 7 de noviembre: se copian a `<clínica>/medios/` en Backblaze (sin cifrar, ya son públicos) y la laptop los baja con el resto. Falta poder restaurarlos desde la plataforma (ver «Restaurar archivos»).
 
 ## Alta prioridad
 

@@ -18,6 +18,23 @@ const TABLES: [string, string[]][] = [
 const PAGE = 1000;
 const MAX_NUEVOS = 30;
 
+/** Lista todos los archivos de un bucket bajo una carpeta (recorre las subcarpetas). Las carpetas vienen con id nulo. */
+// deno-lint-ignore no-explicit-any
+async function listarArchivos(db: any, bucket: string, prefijo: string): Promise<string[]> {
+  const out: string[] = [];
+  const pendientes = [prefijo];
+  while (pendientes.length) {
+    const p = pendientes.pop()!;
+    for (let offset = 0; ; offset += 100) {
+      const { data, error } = await db.storage.from(bucket).list(p, { limit: 100, offset });
+      if (error) throw error;
+      for (const x of (data ?? []) as { name: string; id: string | null }[]) (x.id === null ? pendientes : out).push(`${p}/${x.name}`);
+      if (!data || data.length < 100) break;
+    }
+  }
+  return out;
+}
+
 Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const ok = await db.rpc("backup_secret_ok", { p: req.headers.get("x-backup-secret") ?? "" });
@@ -77,9 +94,25 @@ Deno.serve(async (req) => {
           copied++;
         } catch { failed++; }
       }
-      const counts = { ...Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])), archivos: copied + present, archivos_nuevos: copied, ...(pending ? { archivos_pendientes: pending } : {}), ...(failed ? { archivos_fallidos: failed } : {}) };
+      // Medios del sitio (fotos y videos de la web, logos, doctores): bucket público «clinic-media». Se copian tal cual (ya son públicos)
+      // a <clínica>/medios/… en B2. Los nombres llevan fecha y no se reescriben, así que basta con revisar si ya existen.
+      let mCopiados = 0, mPresentes = 0, mPendientes = 0, mFallidos = 0;
+      try {
+        for (const ruta of await listarArchivos(db, "clinic-media", clinic.id)) {
+          try {
+            const key = `${clinic.slug}/medios/${ruta.slice(clinic.id.length + 1)}`;
+            if (await objectExists({ endpoint, region, bucket, key, accessKey: keyId, secretKey: appKey })) { mPresentes++; continue; }
+            if (mCopiados >= MAX_NUEVOS) { mPendientes++; continue; }
+            const dl = await db.storage.from("clinic-media").download(ruta);
+            if (dl.error || !dl.data) throw new Error(dl.error?.message ?? "sin contenido");
+            await putObject({ endpoint, region, bucket, key, body: new Uint8Array(await dl.data.arrayBuffer()), accessKey: keyId, secretKey: appKey, contentType: dl.data.type || "application/octet-stream" });
+            mCopiados++;
+          } catch { mFallidos++; }
+        }
+      } catch { mFallidos++; }
+      const counts = { ...Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])), medios: mCopiados + mPresentes, medios_nuevos: mCopiados, ...(mPendientes ? { medios_pendientes: mPendientes } : {}), ...(mFallidos ? { medios_fallidos: mFallidos } : {}), archivos: copied + present, archivos_nuevos: copied, ...(pending ? { archivos_pendientes: pending } : {}), ...(failed ? { archivos_fallidos: failed } : {}) };
       await log({ clinic_id: clinic.id, ok: true, file, bytes: body.length, counts });
-      results.push({ clinic: clinic.slug, file, bytes: body.length, archivos: copied + present, nuevos: copied, pendientes: pending, fallidos: failed });
+      results.push({ clinic: clinic.slug, file, bytes: body.length, archivos: copied + present, nuevos: copied, pendientes: pending, fallidos: failed, medios: mCopiados + mPresentes, medios_nuevos: mCopiados });
     } catch (e) {
       await log({ clinic_id: clinic.id, ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 500) });
       results.push({ clinic: clinic.slug, error: true });
