@@ -30,7 +30,11 @@ describe("estado del servidor físico", () => {
     expect(overallLevel(row(at(2), { ...good, backup: { ...good.backup!, estado: "AVISO" } }), NOW)).toBe("warn");
     expect(overallLevel(row(at(2), { ...good, mem_avail: 800_000 }), NOW)).toBe("warn");
     expect(overallLevel(row(at(2), { ...good, bak: { ...good.bak!, pct: 75 } }), NOW)).toBe("warn");
-    expect(overallLevel(row(at(2), { ...good, timer: "desconocido" }), NOW)).toBe("warn");
+    expect(overallLevel(row(at(2), { ...good, timer: "no-instalada" }), NOW)).toBe("warn");
+    expect(overallLevel(row(at(2), { ...good, timer: "inactive" }), NOW)).toBe("warn");
+    expect(overallLevel(row(at(2), { ...good, timer: "failed" }), NOW)).toBe("bad");
+    expect(serverChecks({ ...good, timer: "no-instalada" }).find((c) => c.key === "timer")?.value).toContain("Aún no instalada");
+    expect(serverChecks({ ...good, timer: "inactive" }).find((c) => c.key === "timer")?.value).not.toBe("Estado: inactive");
   });
   it("sin señal manda aunque el último aviso fuera sano", () => {
     expect(overallLevel(row(at(300), good), NOW)).toBe("bad");

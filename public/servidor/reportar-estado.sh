@@ -48,7 +48,8 @@ B_TOT=$(entero "${B_TOT:-0}"); B_USED=$(entero "${B_USED:-0}"); B_FREE=$(entero 
 if findmnt -no OPTIONS / 2>/dev/null | grep -qE '(^|,)ro(,|$)'; then RO=true; else RO=false; fi
 # Errores de disco del último día.
 ERR=$(entero "$(journalctl -k --since '24 hours ago' --no-pager 2>/dev/null | grep -ciE 'i/o error|device offline|hard resetting link|usb .*(reset|disconnect)')")
-TIMER=$(limpio "$(systemctl is-active dentassist-copias.timer 2>/dev/null)"); TIMER=${TIMER:-desconocido}
+# «no-instalada» si la descarga programada nunca se instaló; si existe, su estado (active / inactive / failed).
+if systemctl cat dentassist-copias.timer >/dev/null 2>&1; then TIMER=$(limpio "$(systemctl is-active dentassist-copias.timer 2>/dev/null)"); TIMER=${TIMER:-desconocido}; else TIMER="no-instalada"; fi
 HOST=$(limpio "$(hostname)")
 
 # Resultado de la última descarga de copias (lo escribe traer-copias.sh).
