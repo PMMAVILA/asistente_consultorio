@@ -11,6 +11,7 @@ import { dayWindow, scheduleOf } from "@/lib/schedule";
 import { labelLong } from "@/lib/dates";
 import { useToday } from "@/lib/hooks";
 import { useDoctors } from "@/lib/doctors";
+import { useReceivables } from "@/lib/receivables";
 import { useMod } from "@/lib/mod";
 import { canAccess, permsStore } from "@/lib/perms";
 import { currentUser, resolveSede, sedeStore, sessionStore } from "@/lib/session";
@@ -26,7 +27,8 @@ function greeting() {
 
 export default function Inicio() {
   const today = useToday();
-  const { data: mod, low, pending } = useMod();
+  const { data: mod, low } = useMod();
+  const owed = useReceivables();
   const [payments] = paymentsStore.useStore();
   const [{ appts }] = agendaStore.useStore();
   const [session] = sessionStore.useStore();
@@ -44,7 +46,7 @@ export default function Inicio() {
   const occ = docs.map((d) => ({ name: d.name, pct: Math.min(100, Math.round((todays.filter((a) => a.doc === d.id).reduce((n, a) => n + a.dur, 0) / dayCap) * 100)) }));
   const occAvg = occ.length ? Math.round(occ.reduce((n, o) => n + o.pct, 0) / occ.length) : 0;
   const paid = today ? sumLive(paymentsInRange(payments, periodRange(today, 1))) : 0;
-  const pendTotal = pending.reduce((n, f) => n + f.a, 0);
+  const owedCount = owed?.count ?? 0, pendTotal = owed?.total ?? 0;
   const can = (m: string) => canAccess(perms, user?.rol, m);
   const M = "/intranet/modulos/";
 
@@ -61,7 +63,7 @@ export default function Inicio() {
   ].filter((k) => k.show);
   const alertsAll: { t: string; sub: string; h: string; icon: IconName; c: string; show: boolean }[] = [
     { t: `${low.length} productos con stock bajo`, sub: "Revisa el inventario y pide a proveedor", h: M + "inventario", icon: "package", c: "var(--error-fg)", show: can("Inventario") && low.length > 0 },
-    { t: `${pending.length} cobros pendientes · ${money(pendTotal)}`, sub: "Registra el pago o envía un recordatorio", h: M + "finanzas", icon: "wallet", c: "var(--warning-fg)", show: can("Finanzas") && pending.length > 0 },
+    { t: `${owedCount} ${owedCount === 1 ? "cuenta por cobrar" : "cuentas por cobrar"} · ${money(pendTotal)}`, sub: "Tratamientos con saldo pendiente: registra el pago desde Finanzas", h: M + "finanzas", icon: "wallet", c: "var(--warning-fg)", show: can("Finanzas") && owedCount > 0 },
     { t: `${unconfirmed} pacientes sin confirmar la cita de hoy`, sub: "Envía el recordatorio por WhatsApp", h: "/intranet/agenda", icon: "message-circle", c: "var(--warning-fg)", show: can("Agenda") && unconfirmed > 0 },
   ];
   const alerts = alertsAll.filter((a) => a.show);

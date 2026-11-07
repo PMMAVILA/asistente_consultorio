@@ -18,12 +18,13 @@ import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
 import { PAY_METHODS, type PayMethod, type Payment, paymentsStore } from "@/lib/payments";
 import { itemBalance, planItems, plansStore, suggestedPayment } from "@/lib/clinical";
-import { limaDateOf, periodRange } from "@/lib/reports";
+import { type ReceivableLine, limaDateOf, periodRange } from "@/lib/reports";
+import { useReceivables } from "@/lib/receivables";
 import { toast } from "@/lib/toast";
 import { DiscountFields, DiscountSummary, useDiscount } from "./common";
 import { Actions, ChipField, E, G, ListField, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
 
-type Sel = null | { mode: "new" } | { id: string };
+type Sel = null | { mode: "new"; pid?: number; itemId?: string } | { id: string };
 const FILTERS = ["Hoy", "Semana", "Mes", "Año", "Por cobrar"];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const split = (c: string) => { const [a, ...r] = c.split(" · "); return { pac: a, con: r.join(" · ") || c }; };
@@ -33,7 +34,8 @@ const split = (c: string) => { const [a, ...r] = c.split(" · "); return { pac: 
  * paciente, concepto y método de pago, y son los mismos que usan los reportes. Las cuentas por cobrar viven en "Por cobrar".
  */
 export function Finanzas() {
-  const { data: d, pending } = useMod();
+  const { data: d } = useMod();
+  const rec = useReceivables();
   const [payments] = paymentsStore.useStore();
   const today = useToday();
   const [chip, setChip] = useState(2);
@@ -57,29 +59,54 @@ export function Finanzas() {
       sub: `${labelShort(limaDateOf(f.at))} · ${limaHM(f.at)} · ${f.no}${f.apptId ? ` · ${apptCode(f.apptId)}` : ""} · ${[...new Set(l.map((p) => p.method))].join(" + ")}${l.length > 1 ? ` · ${l.length} tratamientos` : ""}${allVoid ? ` · ${money0(l.reduce((n, p) => n + p.amount, 0))}` : ""}`,
     };
   });
-  const finRows: Row[] = (chip === 4 ? d.fin.filter((f) => f.st !== "pagado" || !f.payId) : legacy)
+  const owedRows: Row[] = chip !== 4 || !rec ? [] : rec.lines.filter((l) => match(`${l.name} ${l.dni} ${l.item.name}`)).map((l) => ({
+    id: `r:${l.pid}:${l.item.id}`, t: `${l.name} · ${l.item.name}`, badge: money0(l.saldo), tone: l.days > 90 ? E : W,
+    sub: `Pagado ${money0(l.item.paid ?? 0)} de ${money0(l.item.price)} · sesión ${l.item.done} de ${l.item.total} · ${l.days} ${l.days === 1 ? "día" : "días"} ${l.last ? "desde el último pago" : "desde el alta"}`,
+  }));
+  const finRows: Row[] = (chip === 4 ? (rec?.legacy ?? []) : legacy)
     .filter((f) => (chip === 4 ? f.st !== "pagado" : true))
     .filter((f) => match(f.c))
     .map((f) => ({
       id: `f:${f.id}`, t: f.c, badge: money0(f.a), tone: f.st === "pagado" ? G : f.st === "vencido" ? E : f.st === "anulado" ? N : W,
       sub: f.st === "pagado" ? `Cobro anterior · ${f.m}` : `${f.st === "vencido" ? "Vencido" : f.st === "anulado" ? "Anulado" : "Pendiente"}${f.at ? ` · desde ${labelShort(limaDateOf(f.at))}` : ""}`,
     }));
-  const rows = [...payRows, ...finRows];
+  const rows = [...(chip === 4 ? owedRows : payRows), ...finRows];
 
   const collected = sumLive(inPeriod) + legacy.reduce((a, f) => a + f.a, 0);
   const methods = totalsByMethod(inPeriod).filter(([, v]) => v > 0);
   const disc = d.fin.reduce((a, f) => a + (f.disc?.amt ?? 0), 0);
   const label = !today ? "" : chip === 0 ? labelLong(today).replace(/^./, (c) => c.toUpperCase()) : chip === 1 ? `${labelShort(range!.from)} al ${labelShort(range!.to)}` : chip === 2 ? `${MONTHS_LONG[Number(today.slice(5, 7)) - 1].replace(/^./, (c) => c.toUpperCase())} ${today.slice(0, 4)}` : chip === 3 ? `Año ${today.slice(0, 4)}` : "Cuentas por cobrar";
   const curPay = sel && "id" in sel && sel.id.startsWith("p:") ? payments.find((p) => `p:${p.id}` === sel.id) : undefined;
+  const curOwed = sel && "id" in sel && sel.id.startsWith("r:") ? rec?.lines.find((l) => `r:${l.pid}:${l.item.id}` === sel.id) : undefined;
   const curFin = sel && "id" in sel && sel.id.startsWith("f:") ? d.fin.find((f) => `f:${f.id}` === sel.id) : undefined;
 
   return (
     <ModuleLayout title="Finanzas" sub={`${label}${chip === 4 ? "" : ` · ${new Set(inPeriod.filter((p) => !p.voided).map((p) => p.no)).size} comprobantes${methods.length ? ` · ${methods.map(([m, v]) => `${m} ${money0(v)}`).join(" · ")}` : ""}`}${disc ? ` · descuentos ${money0(disc)}` : ""}`}
-      kpis={[{ l: chip === 4 ? "Cobrado este mes" : "Cobrado en el periodo", v: money0(chip === 4 && today ? sumLive(paymentsInRange(payments, periodRange(today, 1))) : collected) }, { l: "Por cobrar", v: money0(pending.reduce((a, f) => a + f.a, 0)), c: "var(--warning-fg)" }]}
+      kpis={[{ l: chip === 4 ? "Cobrado este mes" : "Cobrado en el periodo", v: money0(chip === 4 && today ? sumLive(paymentsInRange(payments, periodRange(today, 1))) : collected) }, { l: "Por cobrar", v: money0(rec?.total ?? 0), c: "var(--warning-fg)" }]}
       chips={FILTERS} chip={chip} onChip={setChip} query={q} onQuery={setQ} cta="Registrar cobro" onCta={() => setSel({ mode: "new" })} rows={rows}
-      emptyHint={chip === 4 ? "No hay cuentas por cobrar." : "Aún no hay cobros en este periodo. Los cobros de la agenda, las fichas y los planes aparecen aquí con su fecha."}
-      onOpen={(id) => setSel({ id })} onClose={() => setSel(null)} panelTitle={sel && "mode" in sel ? "Registrar cobro" : curPay ? `${curPay.patient} · Comprobante ${curPay.no}` : (curFin?.c ?? "")}
-      panel={sel && "mode" in sel ? <NewCharge onDone={() => setSel(null)} /> : curPay ? <PaymentDetail key={curPay.no + payments.filter((x) => x.no === curPay.no).map((x) => x.voided ? 1 : 0).join("")} p={curPay} onDone={() => setSel(null)} /> : curFin ? <Charge key={curFin.id + curFin.st} rec={curFin} onDone={() => setSel(null)} /> : null} />
+      emptyHint={chip === 4 ? "No hay cuentas por cobrar: todos los tratamientos están al día." : "Aún no hay cobros en este periodo. Los cobros de la agenda, las fichas y los planes aparecen aquí con su fecha."}
+      onOpen={(id) => setSel({ id })} onClose={() => setSel(null)} panelTitle={sel && "mode" in sel ? "Registrar cobro" : curOwed ? `${curOwed.name} · ${curOwed.item.name}` : curPay ? `${curPay.patient} · Comprobante ${curPay.no}` : (curFin?.c ?? "")}
+      panel={sel && "mode" in sel ? <NewCharge key={`${sel.pid ?? ""}:${sel.itemId ?? ""}`} initial={sel.pid !== undefined ? { pid: sel.pid, itemId: sel.itemId } : undefined} onDone={() => setSel(null)} /> : curOwed ? <OwedDetail l={curOwed} onCharge={() => setSel({ mode: "new", pid: curOwed.pid, itemId: curOwed.item.id })} /> : curPay ? <PaymentDetail key={curPay.no + payments.filter((x) => x.no === curPay.no).map((x) => x.voided ? 1 : 0).join("")} p={curPay} onDone={() => setSel(null)} /> : curFin ? <Charge key={curFin.id + curFin.st} rec={curFin} onDone={() => setSel(null)} /> : null} />
+  );
+}
+
+/** Detalle de un tratamiento con saldo: cuánto falta, hace cuánto no se paga y acceso directo a cobrar o a la ficha. */
+function OwedDetail({ l, onCharge }: { l: ReceivableLine; onCharge: () => void }) {
+  const it = l.item;
+  return (
+    <>
+      <SheetSub sub={`Debe ${money0(l.saldo)} de ${money0(it.price)}`} badge={l.days > 90 ? `${l.days} días sin pagar` : `${l.days} ${l.days === 1 ? "día" : "días"}`} tone={l.days > 90 ? E : W} />
+      <div className="tnum" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, lineHeight: 1.5 }}>
+        <span><b>Paciente:</b> {l.name}{l.dni ? ` · DNI ${l.dni}` : ""}</span>
+        {l.phone && <span><b>Celular:</b> {l.phone}</span>}
+        <span><b>Tratamiento:</b> {it.name}</span>
+        <span><b>Sesiones:</b> {it.done} de {it.total}</span>
+        <span><b>Precio:</b> {money0(it.price)} · <b>Pagado:</b> {money0(it.paid ?? 0)} · <b>Saldo:</b> {money0(l.saldo)}</span>
+        <span><b>{l.last ? "Último pago" : "Alta del tratamiento"}:</b> {l.ref ? labelShort(l.ref) : "sin fecha"}</span>
+      </div>
+      <Actions items={[{ t: "Registrar cobro de este tratamiento", kind: "p", icon: "banknote", run: onCharge }]} />
+      <Link href={`/intranet/pacientes?id=${l.pid}`} style={{ minHeight: 46, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 12, fontWeight: 700, boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--ink-900)" }}>Ver ficha del paciente</Link>
+    </>
   );
 }
 
@@ -149,13 +176,16 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
   );
 }
 
-function NewCharge({ onDone }: { onDone: () => void }) {
+function NewCharge({ onDone, initial }: { onDone: () => void; initial?: { pid: number; itemId?: string } }) {
   const { data: d } = useMod();
   const [patients] = patientsStore.useStore();
   const [plans] = plansStore.useStore();
-  const [pac, setPac] = useState<string[]>([]);
-  const [trat, setTrat] = useState<string[]>([]);
-  const [f, setF] = useState({ a: "", m: "Efectivo" as PayMethod, st: "Cobrado" as "Cobrado" | "Pendiente", day: todayISO() });
+  const [pac, setPac] = useState<string[]>(initial ? [String(initial.pid)] : []);
+  const [trat, setTrat] = useState<string[]>(initial?.itemId ? [initial.itemId] : []);
+  const [f, setF] = useState(() => {
+    const it = initial?.itemId ? planItems(plansStore.get()[initial.pid]).find((x) => x.id === initial.itemId) : undefined;
+    return { a: it ? String(suggestedPayment(it) || "") : "", m: "Efectivo" as PayMethod, st: "Cobrado" as "Cobrado" | "Pendiente", day: todayISO() };
+  });
   const patient = patients.find((x) => String(x.id) === pac[0]);
   const items = patient ? planItems(plans[patient.id]) : [];
   const item = items.find((x) => x.id === trat[0]);

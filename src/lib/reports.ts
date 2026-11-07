@@ -315,22 +315,18 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
 const AGING = ["0–30 días", "31–60 días", "61–90 días", "Más de 90 días"] as const;
 const agingIdx = (d: number) => (d <= 30 ? 0 : d <= 60 ? 1 : d <= 90 ? 2 : 3);
 
-/**
- * Cuentas por cobrar: lo que cada paciente aún debe de sus tratamientos (precio − pagado), a la fecha de hoy (no depende del periodo).
- * La antigüedad cuenta los días desde el último pago de ese tratamiento (o desde su alta, si nunca se pagó). Los pagos anulados no cuentan.
- */
-export function receivablesReport(i: { today: string; patients: Patient[]; plans: Record<number, TreatmentPlan>; payments: Payment[]; services?: Service[] }): Report {
+export interface ReceivableLine { pid: number; name: string; dni: string; phone: string; item: PlanItem; saldo: number; last: string; ref: string; days: number }
+
+/** Tratamientos con saldo pendiente, del más antiguo al más reciente. Es la fuente única de «por cobrar» (reporte, Finanzas e Inicio). */
+export function receivableLines(i: { today: string; patients: Patient[]; plans: Record<number, TreatmentPlan>; payments: Payment[] }): ReceivableLine[] {
   const lastPay = new Map<string, string>();
   for (const p of i.payments) {
     if (p.voided || !p.itemId || p.patientId === undefined) continue;
     const k = `${p.patientId}:${p.itemId}`, d = limaDateOf(p.at);
     if (d > (lastPay.get(k) ?? "")) lastPay.set(k, d);
   }
-  const codeOf = (name: string) => i.services?.find((s) => s.name === name.replace(/\s×\d+$/, ""))?.code ?? "—";
   const days = (ref: string) => (isISODate(ref) ? Math.max(0, dayNumber(i.today) - dayNumber(ref)) : 0);
-
-  interface Line { pid: number; name: string; dni: string; phone: string; item: PlanItem; saldo: number; last: string; ref: string; days: number }
-  const lines: Line[] = [];
+  const lines: ReceivableLine[] = [];
   for (const [id, plan] of Object.entries(i.plans)) {
     const pid = Number(id), pat = i.patients.find((p) => p.id === pid);
     for (const it of planItems(plan)) {
@@ -341,7 +337,16 @@ export function receivablesReport(i: { today: string; patients: Patient[]; plans
       lines.push({ pid, name: pat?.name ?? `Paciente ${pid}`, dni: pat?.dni ?? "", phone: pat?.phone ?? "", item: it, saldo, last, ref, days: days(ref) });
     }
   }
-  lines.sort((a, b) => b.days - a.days || b.saldo - a.saldo || a.name.localeCompare(b.name, "es"));
+  return lines.sort((a, b) => b.days - a.days || b.saldo - a.saldo || a.name.localeCompare(b.name, "es"));
+}
+
+/**
+ * Cuentas por cobrar: lo que cada paciente aún debe de sus tratamientos (precio − pagado), a la fecha de hoy (no depende del periodo).
+ * La antigüedad cuenta los días desde el último pago de ese tratamiento (o desde su alta, si nunca se pagó). Los pagos anulados no cuentan.
+ */
+export function receivablesReport(i: { today: string; patients: Patient[]; plans: Record<number, TreatmentPlan>; payments: Payment[]; services?: Service[] }): Report {
+  const lines = receivableLines(i);
+  const codeOf = (name: string) => i.services?.find((s) => s.name === name.replace(/\s×\d+$/, ""))?.code ?? "—";
 
   const byPatient = new Map<number, { name: string; dni: string; phone: string; n: number; saldo: number; aging: number[] }>();
   for (const l of lines) {

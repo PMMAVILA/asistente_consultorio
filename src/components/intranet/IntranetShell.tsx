@@ -9,7 +9,8 @@ import { agendaStore } from "@/lib/agenda-store";
 import { refreshData, useAuth } from "@/lib/backend/auth";
 import { delayAlerts } from "@/lib/attention";
 import { useMounted, useNowMin, useToday } from "@/lib/hooks";
-import { initialsOf, modStore, pendingCharges, stockLow } from "@/lib/mod";
+import { initialsOf, modStore, stockLow } from "@/lib/mod";
+import { useReceivables } from "@/lib/receivables";
 import { MOBILE_TABS, NAV, navTitle } from "@/lib/nav";
 import { canAccess, permsStore } from "@/lib/perms";
 import { currentUser, resolveSede, sedeStore, sessionStore, signOut } from "@/lib/session";
@@ -29,6 +30,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const [session] = sessionStore.useStore();
   const [mod] = modStore.useStore();
   const [perms] = permsStore.useStore();
+  const owed = useReceivables();
   const [{ appts }] = agendaStore.useStore();
   const [sede, setSede] = sedeStore.useStore();
   const [drawer, setDrawer] = useState(false);
@@ -69,7 +71,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const items = NAV.filter((n) => !n.module || canAccess(perms, user.rol, n.module));
   const current = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const low = stockLow(mod);
-  const pend = pendingCharges(mod);
+  const owedCount = owed?.count ?? 0;
   const unconfirmed = appts.filter((a) => a.date === today && a.st === "pendiente").length;
   const ini = initialsOf(user.nom);
   const sedes = mod.sedes.map((z) => z.n);
@@ -79,7 +81,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const notices: [IconName, string, string, string, string][] = [
     ...delays.map((d): [IconName, string, string, string, string] => ["clock", "var(--warning-fg)", `Demora: ${d.current.p} sigue en atención`, `Próximo: ${d.next.p}`, "/intranet/agenda"]),
     ...(low.length ? [["package", "var(--error-fg)", `${low.length} ${low.length === 1 ? "producto con stock bajo" : "productos con stock bajo"}`, low.slice(0, 2).map((i) => i.n).join(", "), "/intranet/modulos/inventario"] as [IconName, string, string, string, string]] : []),
-    ...(pend.length ? [["wallet", "var(--warning-fg)", `${pend.length} ${pend.length === 1 ? "cobro pendiente" : "cobros pendientes"}`, "Registra el pago o envía recordatorio", "/intranet/modulos/finanzas"] as [IconName, string, string, string, string]] : []),
+    ...(owedCount ? [["wallet", "var(--warning-fg)", `${owedCount} ${owedCount === 1 ? "cuenta por cobrar" : "cuentas por cobrar"}`, "Tratamientos con saldo pendiente", "/intranet/modulos/finanzas"] as [IconName, string, string, string, string]] : []),
     ...(unconfirmed ? [["message-circle", "var(--warning-fg)", `${unconfirmed} ${unconfirmed === 1 ? "cita sin confirmar hoy" : "citas sin confirmar hoy"}`, "Envía el recordatorio por WhatsApp", "/intranet/agenda"] as [IconName, string, string, string, string]] : []),
   ];
 
