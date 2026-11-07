@@ -56,7 +56,7 @@ ERR=$(entero "$(journalctl -k --since '24 hours ago' --no-pager 2>/dev/null | gr
 # Temporizador de la descarga de copias: el indicado en COPIAS_TIMER, el de DentAssist, o el primero con nombre de copia/respaldo/rclone.
 TIMER_NAME="${COPIAS_TIMER:-}"
 if [ -z "$TIMER_NAME" ]; then
-  for t in dentassist-copias.timer $(systemctl list-unit-files --type=timer --no-legend 2>/dev/null | awk '{print $1}' | grep -iE 'copias|respald|backup|rclone|traer|-b2' | head -n 5); do
+  for t in dentassist-copias.timer $(systemctl list-unit-files --type=timer --no-legend 2>/dev/null | awk '{print $1}' | grep -iE 'copias|respald|backup|rclone|traer|-b2' | grep -vE '^(dpkg-db-backup|dentassist-estado|apt-|e2scrub|fstrim|logrotate|man-db|systemd-)' | head -n 5); do
     systemctl cat "$t" >/dev/null 2>&1 && { TIMER_NAME="$t"; break; }
   done
 fi
@@ -65,18 +65,13 @@ if [ -n "$TIMER_NAME" ] && systemctl cat "$TIMER_NAME" >/dev/null 2>&1; then TIM
 TIMER_NAME=$(limpio "$TIMER_NAME")
 HOST=$(limpio "$(hostname)")
 
-# Resultado de la última descarga de copias (lo escribe traer-copias.sh).
+# Estado de las copias descargadas: se calcula SIEMPRE mirando los archivos de la carpeta (no depende de cómo se hizo la descarga).
+# El archivo ultimo-resultado.txt (si existe) solo puede empeorar el estado: si dice FALLO o AVISO, se respeta.
 RES="$BAK/ultimo-resultado.txt"
-campo() { sed -n "s/^$1: *//p" "$RES" 2>/dev/null | head -n 1; }
-if [ -r "$RES" ]; then
-  B_ESTADO=$(limpio "$(campo 'Estado')"); B_ULT=$(limpio "$(campo 'Última copia')"); B_REV=$(limpio "$(campo 'Fecha de la revisión')")
-  B_COPIAS=$(entero "$(campo 'Copias diarias guardadas')"); B_DOCS=$(entero "$(campo 'Documentos de pacientes guardados')")
-  BACKUP=$(printf '{"estado":"%s","ultima":"%s","revision":"%s","copias":%s,"docs":%s}' "$B_ESTADO" "$B_ULT" "$B_REV" "$B_COPIAS" "$B_DOCS")
-elif [ -d "$BAK" ]; then
-  # Sin archivo de resultado (la descarga se hizo con otro programa): se calcula mirando las copias que hay.
+if [ -d "$BAK" ]; then
   LISTA=$(find "$BAK" -type f -name 'respaldo-*.cifrado.json' -not -path '*/archivos/*' 2>/dev/null)
   B_ULT=$(printf '%s\n' "$LISTA" | sed -n 's#.*/##p' | sort | tail -n 1)
-  B_COPIAS=$(printf '%s' "$LISTA" | grep -c . || true); B_COPIAS=$(entero "$B_COPIAS")
+  B_COPIAS=$(entero "$(printf '%s\n' "$LISTA" | grep -c . || true)")
   B_DOCS=$(entero "$(find "$BAK" -type f -name '*.cifrado.bin' 2>/dev/null | wc -l)")
   B_ESTADO="FALLO"; B_REV=""
   if [ -n "$B_ULT" ]; then
@@ -84,6 +79,11 @@ elif [ -d "$BAK" ]; then
     B_REV=$(limpio "$(date -r "$(printf '%s\n' "$LISTA" | grep -F "$B_ULT" | head -n 1)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)")
     B_ESTADO="OK"
     if [ -n "$F" ]; then H=$(( ( $(date +%s) - $(date -d "$F" +%s 2>/dev/null || echo 0) ) / 3600 )); [ "$H" -gt 26 ] && B_ESTADO="AVISO"; fi
+  fi
+  if [ -r "$RES" ]; then
+    DICE=$(limpio "$(sed -n 's/^Estado: *//p' "$RES" | head -n 1)")
+    [ "$DICE" = "FALLO" ] && B_ESTADO="FALLO"
+    [ "$DICE" = "AVISO" ] && [ "$B_ESTADO" = "OK" ] && B_ESTADO="AVISO"
   fi
   BACKUP=$(printf '{"estado":"%s","ultima":"%s","revision":"%s","copias":%s,"docs":%s}' "$B_ESTADO" "$(limpio "$B_ULT")" "$B_REV" "$B_COPIAS" "$B_DOCS")
 else
