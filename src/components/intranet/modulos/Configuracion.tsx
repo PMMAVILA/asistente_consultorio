@@ -521,29 +521,23 @@ function RolesSheet({ initial }: { initial: Role }) {
   const [perms] = permsStore.useStore();
   const [role, setRole] = useState<Role>(initial);
   const col = ROLES.indexOf(role) + 1;
-  if (role === "Contable") {
-    return (
-      <>
-        <SheetSub sub="Perfil fijo de solo lectura: consulta y exporta, sin crear, editar ni anular nada. No ve historias clínicas ni documentos de pacientes." badge="Solo lectura" tone={N} />
-        <ChipField label="Rol" value={role} options={ROLES} onChange={setRole} />
-        <Actions items={CONTABLE_MODULES.map((m) => ({ t: `${m} · Solo lectura`, icon: "check" as const, run: () => {}, tone: G }))} />
-      </>
-    );
-  }
-  const allowed = perms.filter((p) => p[col as 1 | 2 | 3]).length;
+  const val = (p: PermRow) => (role === "Contable" ? (p[4] === undefined ? ((CONTABLE_MODULES as readonly string[]).includes(p[0]) ? 1 : 0) : p[4]) : p[col as 1 | 2 | 3]);
+  const shown = role === "Contable" ? perms.filter((p) => p[0] !== "Configuración") : perms;
+  const allowed = shown.filter((p) => val(p)).length;
   function toggle(i: number) {
     if (role === "Administrador") return toast("El administrador siempre tiene acceso total");
     const np: PermRow[] = perms.map((x) => [...x] as PermRow);
-    np[i][col as 2 | 3] = np[i][col as 2 | 3] ? 0 : 1;
+    if (role === "Contable") np[i][4] = val(np[i]) ? 0 : 1;
+    else np[i][col as 2 | 3] = np[i][col as 2 | 3] ? 0 : 1;
     permsStore.set(np);
   }
   return (
     <>
-      <SheetSub sub="Toca un módulo para permitir o quitar el acceso a este rol. Se guarda al instante." badge={`${allowed} de ${perms.length} módulos`} tone={G} />
+      <SheetSub sub={role === "Contable" ? "Toca un módulo para que el Contable lo vea. Siempre es de solo lectura: puede consultar y exportar, nunca crear, editar ni anular. Se guarda al instante." : "Toca un módulo para permitir o quitar el acceso a este rol. Se guarda al instante."} badge={`${allowed} de ${shown.length} módulos`} tone={G} />
       <ChipField label="Rol" value={role} options={ROLES} onChange={setRole} />
-      <Actions items={perms.map((p, i) => {
-        const on = !!p[col as 1 | 2 | 3];
-        return { t: `${p[0]} · ${on ? "Permitido" : "Sin acceso"}`, icon: on ? ("check" as const) : ("lock" as const), run: () => toggle(i), tone: on ? G : undefined };
+      <Actions items={perms.map((p, i) => ({ p, i })).filter(({ p }) => shown.includes(p)).map(({ p, i }) => {
+        const on = !!val(p);
+        return { t: `${p[0]} · ${on ? (role === "Contable" ? "Solo lectura" : "Permitido") : "Sin acceso"}`, icon: on ? ("check" as const) : ("lock" as const), run: () => toggle(i), tone: on ? G : undefined };
       })} />
     </>
   );

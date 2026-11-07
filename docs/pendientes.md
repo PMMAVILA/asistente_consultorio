@@ -47,7 +47,7 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Pendiente: cuentas por pagar (etapa 2), perfil Contable, Kardex.
 
 ## Perfil Contable — hecho
-- Rol "Contable" (Configuración > Usuarios): ve solo Finanzas, Egresos, Reportes (Excel) e Inventario, todo en solo lectura.
+- Rol "Contable" (Configuración > Usuarios > Roles): los módulos que ve se eligen en la matriz (por defecto Finanzas, Reportes, Inventario); siempre solo lectura. Configuración nunca.
 - En la base: políticas restrictivas (sin insertar/editar/borrar en ninguna tabla; sin leer agenda, notas clínicas, archivos de pacientes ni anamnesis/odontograma; pacientes solo nombre, DNI y teléfono vía `accounting_patients()`; del registro del paciente solo el plan, para cuentas por cobrar; no reserva números de comprobante).
 - Nota: el documento "mod" (inventario, finanzas, etc.) es de lectura para el Contable; allí no hay datos clínicos.
 - Pendiente: Kardex; revisión visual del perfil con un usuario Contable real.

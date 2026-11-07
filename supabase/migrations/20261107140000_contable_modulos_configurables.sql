@@ -1,0 +1,4 @@
+-- Contable: los módulos visibles se eligen en la matriz de permisos (5.ª columna), siempre en solo lectura.
+-- (Aplicada en el proyecto con apply_migration: funciones private.contable_can/contable_can_txt, políticas de lectura
+-- por módulo en citas, pacientes, notas, archivos, mensajes y fichas, y accounting_patients() con alertas solo si ve Pacientes.)
+-- Ver el historial de migraciones del proyecto para el SQL exacto: contable_modulos_configurables y contable_lee_archivos_txt.
