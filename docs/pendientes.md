@@ -15,10 +15,11 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 ## Alta prioridad
 
 - [ ] Probar de punta a punta un **documento real de paciente**: subir → comprobar que aparece en `archivos/` de Backblaze al día siguiente → descargarlo a la laptop → abrirlo con `scripts/descifrar-archivo.mjs`. (La copia de archivos está desplegada pero nunca se probó con un archivo real.)
-- [ ] **Laptop servidor (Debian):** configurar rclone con llave de Backblaze de **solo lectura**, programar la descarga diaria (04:00) y comprobar `ultimo-resultado.txt`. Ver `docs/servidor-laptop.md`.
+- [x] **Laptop servidor (Debian):** configurar rclone con llave de Backblaze de **solo lectura**, programar la descarga diaria (04:00) y comprobar `ultimo-resultado.txt`. Ver `docs/servidor-laptop.md`.
 - [ ] Confirmar que el **disco externo** de la laptop aguanta horas sin errores (`usbcore.autosuspend=-1` ya aplicado). Si vuelve a caerse, pasar la instalación al SSD interno.
 - [ ] Guardar la **clave de cifrado de las copias** (`BACKUP_PASSPHRASE`) en un gestor de contraseñas y en papel.
-- [ ] **Conectar la laptop a «Servidor físico»** (Configuración → Respaldo): instalar el aviso de estado con `instalar-reporte.sh` (ver `docs/servidor-laptop.md`).
+- [x] **Conectar la laptop a «Servidor físico»** (Configuración → Respaldo): instalar el aviso de estado con `instalar-reporte.sh` (ver `docs/servidor-laptop.md`).
+- [ ] Que el aviso de estado de la laptop se actualice solo cada semana (hoy hay que volver a descargar `reportar-estado.sh` a mano cuando cambia).
 - [ ] Reservar la IP de la laptop (192.168.18.22) en el router.
 
 ## Servidor y proyectos
