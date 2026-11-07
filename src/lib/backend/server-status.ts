@@ -7,7 +7,7 @@ export interface ServerPayload {
   mem_total?: number; mem_avail?: number; swap_total?: number; swap_free?: number; temp?: number;
   root?: { total: number; used: number; free: number; pct: number; ro: boolean };
   bak?: { dir: string; dev: string; total: number; used: number; free: number; pct: number };
-  disk_errors?: number; timer?: string;
+  disk_errors?: number; timer?: string; timer_name?: string;
   backup?: { estado: string; ultima: string; revision: string; copias: number; docs: number } | null;
 }
 export interface ServerRow { id: number; name: string; created_at: string; last_seen: string | null; payload: ServerPayload | null }
@@ -59,7 +59,7 @@ export function serverChecks(p: ServerPayload | null): Check[] {
   if (p.timer !== undefined) {
     const t = p.timer;
     // Los avisos anteriores a la corrección mandaban «inactive» también cuando la descarga nunca se había instalado.
-    const [txt, lvl]: [string, Level] = t === "active" ? ["Activa", "ok"] : t === "no-instalada" ? ["Aún no instalada (falta configurar la descarga de copias)", "warn"] : t === "failed" ? ["Falló la última vez que corrió", "bad"] : t === "inactive" ? ["No activa (puede que aún no esté instalada)", "warn"] : [`Estado: ${t}`, "warn"];
+    const [txt, lvl]: [string, Level] = t === "active" ? [`Activa${p.timer_name ? ` · ${p.timer_name}` : ""}`, "ok"] : t === "no-instalada" ? ["Aún no instalada (falta configurar la descarga de copias)", "warn"] : t === "failed" ? ["Falló la última vez que corrió", "bad"] : t === "inactive" ? ["No activa (puede que aún no esté instalada)", "warn"] : [`Estado: ${t}`, "warn"];
     add("timer", "Descarga programada (04:00)", txt, lvl);
   }
   if (p.disk_errors !== undefined) add("errors", "Errores de disco (24 h)", p.disk_errors === 0 ? "Ninguno" : `${p.disk_errors} avisos del sistema`, p.disk_errors === 0 ? "ok" : "bad");

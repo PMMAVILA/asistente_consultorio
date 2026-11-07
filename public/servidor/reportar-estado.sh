@@ -10,7 +10,12 @@ set -u
 ENV_FILE="${ENV_FILE:-/etc/dentassist/reporte.env}"
 [ -r "$ENV_FILE" ] && . "$ENV_FILE"
 MODO="${1:-}"
-BAK="${BAK_DIR:-/srv/respaldos-dentassist}"
+BAK="${BAK_DIR:-}"
+# Si no se indicó la carpeta de copias (BAK_DIR), se busca en los lugares habituales.
+if [ -z "$BAK" ] || [ ! -d "$BAK" ]; then
+  for d in /srv/respaldos-dentassist /srv/respaldos /srv/backups /srv/dentassist /srv/copias "$HOME/respaldos"; do [ -d "$d" ] && BAK="$d" && break; done
+fi
+BAK="${BAK:-/srv/respaldos-dentassist}"
 
 # Texto seguro para JSON: solo letras, números y signos simples.
 limpio() { printf '%s' "${1:-}" | sed 's/[^A-Za-z0-9 ._:\/-]//g' | cut -c1-80; }
@@ -48,8 +53,16 @@ B_TOT=$(entero "${B_TOT:-0}"); B_USED=$(entero "${B_USED:-0}"); B_FREE=$(entero 
 if findmnt -no OPTIONS / 2>/dev/null | grep -qE '(^|,)ro(,|$)'; then RO=true; else RO=false; fi
 # Errores de disco del último día.
 ERR=$(entero "$(journalctl -k --since '24 hours ago' --no-pager 2>/dev/null | grep -ciE 'i/o error|device offline|hard resetting link|usb .*(reset|disconnect)')")
-# «no-instalada» si la descarga programada nunca se instaló; si existe, su estado (active / inactive / failed).
-if systemctl cat dentassist-copias.timer >/dev/null 2>&1; then TIMER=$(limpio "$(systemctl is-active dentassist-copias.timer 2>/dev/null)"); TIMER=${TIMER:-desconocido}; else TIMER="no-instalada"; fi
+# Temporizador de la descarga de copias: el indicado en COPIAS_TIMER, el de DentAssist, o el primero con nombre de copia/respaldo/rclone.
+TIMER_NAME="${COPIAS_TIMER:-}"
+if [ -z "$TIMER_NAME" ]; then
+  for t in dentassist-copias.timer $(systemctl list-unit-files --type=timer --no-legend 2>/dev/null | awk '{print $1}' | grep -iE 'copias|respald|backup|rclone|traer|-b2' | head -n 5); do
+    systemctl cat "$t" >/dev/null 2>&1 && { TIMER_NAME="$t"; break; }
+  done
+fi
+# «no-instalada» si no hay ninguno; si existe, su estado (active / inactive / failed).
+if [ -n "$TIMER_NAME" ] && systemctl cat "$TIMER_NAME" >/dev/null 2>&1; then TIMER=$(limpio "$(systemctl is-active "$TIMER_NAME" 2>/dev/null)"); TIMER=${TIMER:-desconocido}; else TIMER="no-instalada"; TIMER_NAME=""; fi
+TIMER_NAME=$(limpio "$TIMER_NAME")
 HOST=$(limpio "$(hostname)")
 
 # Resultado de la última descarga de copias (lo escribe traer-copias.sh).
@@ -59,12 +72,26 @@ if [ -r "$RES" ]; then
   B_ESTADO=$(limpio "$(campo 'Estado')"); B_ULT=$(limpio "$(campo 'Última copia')"); B_REV=$(limpio "$(campo 'Fecha de la revisión')")
   B_COPIAS=$(entero "$(campo 'Copias diarias guardadas')"); B_DOCS=$(entero "$(campo 'Documentos de pacientes guardados')")
   BACKUP=$(printf '{"estado":"%s","ultima":"%s","revision":"%s","copias":%s,"docs":%s}' "$B_ESTADO" "$B_ULT" "$B_REV" "$B_COPIAS" "$B_DOCS")
+elif [ -d "$BAK" ]; then
+  # Sin archivo de resultado (la descarga se hizo con otro programa): se calcula mirando las copias que hay.
+  LISTA=$(find "$BAK" -type f -name 'respaldo-*.cifrado.json' -not -path '*/archivos/*' 2>/dev/null)
+  B_ULT=$(printf '%s\n' "$LISTA" | sed -n 's#.*/##p' | sort | tail -n 1)
+  B_COPIAS=$(printf '%s' "$LISTA" | grep -c . || true); B_COPIAS=$(entero "$B_COPIAS")
+  B_DOCS=$(entero "$(find "$BAK" -type f -name '*.cifrado.bin' 2>/dev/null | wc -l)")
+  B_ESTADO="FALLO"; B_REV=""
+  if [ -n "$B_ULT" ]; then
+    F=$(printf '%s' "$B_ULT" | sed -n 's/^respaldo-\([0-9-]\{10\}\).*/\1/p')
+    B_REV=$(limpio "$(date -r "$(printf '%s\n' "$LISTA" | grep -F "$B_ULT" | head -n 1)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)")
+    B_ESTADO="OK"
+    if [ -n "$F" ]; then H=$(( ( $(date +%s) - $(date -d "$F" +%s 2>/dev/null || echo 0) ) / 3600 )); [ "$H" -gt 26 ] && B_ESTADO="AVISO"; fi
+  fi
+  BACKUP=$(printf '{"estado":"%s","ultima":"%s","revision":"%s","copias":%s,"docs":%s}' "$B_ESTADO" "$(limpio "$B_ULT")" "$B_REV" "$B_COPIAS" "$B_DOCS")
 else
   BACKUP='null'
 fi
 
-PAYLOAD=$(printf '{"v":1,"host":"%s","up":%s,"load1":%s,"mem_total":%s,"mem_avail":%s,"swap_total":%s,"swap_free":%s,"temp":%s,"root":{"total":%s,"used":%s,"free":%s,"pct":%s,"ro":%s},"bak":{"dir":"%s","dev":"%s","total":%s,"used":%s,"free":%s,"pct":%s},"disk_errors":%s,"timer":"%s","backup":%s}' \
-  "$HOST" "$UP" "$LOAD" "$MEM_TOTAL" "$MEM_AVAIL" "$SWAP_TOTAL" "$SWAP_FREE" "$TEMP" "$R_TOT" "$R_USED" "$R_FREE" "$R_PCT" "$RO" "$(limpio "$BAK")" "$B_DEV" "$B_TOT" "$B_USED" "$B_FREE" "$B_PCT" "$ERR" "$TIMER" "$BACKUP")
+PAYLOAD=$(printf '{"v":1,"host":"%s","up":%s,"load1":%s,"mem_total":%s,"mem_avail":%s,"swap_total":%s,"swap_free":%s,"temp":%s,"root":{"total":%s,"used":%s,"free":%s,"pct":%s,"ro":%s},"bak":{"dir":"%s","dev":"%s","total":%s,"used":%s,"free":%s,"pct":%s},"disk_errors":%s,"timer":"%s","timer_name":"%s","backup":%s}' \
+  "$HOST" "$UP" "$LOAD" "$MEM_TOTAL" "$MEM_AVAIL" "$SWAP_TOTAL" "$SWAP_FREE" "$TEMP" "$R_TOT" "$R_USED" "$R_FREE" "$R_PCT" "$RO" "$(limpio "$BAK")" "$B_DEV" "$B_TOT" "$B_USED" "$B_FREE" "$B_PCT" "$ERR" "$TIMER" "$TIMER_NAME" "$BACKUP")
 
 if [ "$MODO" = "--ver" ]; then echo "$PAYLOAD"; exit 0; fi
 : "${SUPA_URL:?Falta SUPA_URL (ver $ENV_FILE)}" "${SUPA_KEY:?Falta SUPA_KEY}" "${TOKEN:?Falta TOKEN}"
