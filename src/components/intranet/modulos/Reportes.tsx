@@ -6,6 +6,7 @@ import { MONTHS_LONG, labelShort } from "@/lib/dates";
 import { useDoctors } from "@/lib/doctors";
 import { useToday } from "@/lib/hooks";
 import { patientsStore } from "@/lib/patients";
+import { plansStore } from "@/lib/clinical";
 import { paymentsStore } from "@/lib/payments";
 import { PERIOD_NAMES, type Period, type Range, type Report, type Table, buildReports, fmtCell } from "@/lib/reports";
 import { useMedia } from "@/lib/media";
@@ -59,6 +60,7 @@ export function Reportes() {
   const [{ appts }] = agendaStore.useStore();
   const [payments] = paymentsStore.useStore();
   const [patients] = patientsStore.useStore();
+  const [plans] = plansStore.useStore();
   const doctors = useDoctors();
   const media = useMedia();
   const { data: mod } = useMod();
@@ -69,7 +71,7 @@ export function Reportes() {
 
   if (!today) return null;
   const range0 = period === 3 && !custom.from && !custom.to ? { from: today.slice(0, 8) + "01", to: today } : custom;
-  const { reports, summary, range } = buildReports({ today, period, custom: period === 3 ? range0 : undefined, appts, payments, patients, doctors, services: media.services, mats: mod.mats, inv: mod.inv });
+  const { reports, summary, range } = buildReports({ today, period, custom: period === 3 ? range0 : undefined, appts, payments, patients, doctors, services: media.services, mats: mod.mats, inv: mod.inv, plans });
   const periodLabel = period === 1 ? `${MONTHS_LONG[Number(today.slice(5, 7)) - 1]} ${today.slice(0, 4)}` : period === 2 ? `año ${today.slice(0, 4)}` : `${labelShort(range.from)} al ${labelShort(range.to)}`;
   const money = (n: number) => "S/ " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const shown = reports.find((r) => r.id === sel) ?? reports[0];

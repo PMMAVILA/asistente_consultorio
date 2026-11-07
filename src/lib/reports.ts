@@ -4,6 +4,7 @@ import { dayWindow } from "./schedule";
 import { MONTHS_SHORT, WEEKDAYS_SHORT, addDays, dayNumber, dayOfMonth, fromDayNumber, isISODate, todayISO, weekday } from "./dates";
 import type { Doctor, Service } from "./media";
 import type { InvItem, MatUse } from "./mod";
+import { type PlanItem, type TreatmentPlan, itemBalance, planItems } from "./clinical";
 import { type Patient, samePatientName } from "./patients";
 import { PAY_METHODS, type Payment } from "./payments";
 import { apptCode } from "./receipts";
@@ -57,7 +58,7 @@ export function openDays(r: Range): number {
 }
 
 /** Orden en que se listan los reportes. */
-const ORDER = ["ing", "ingd", "ses", "serv", "mat", "sdia", "cli", "ocu", "nue", "can"];
+const ORDER = ["ing", "ingd", "ses", "cxc", "serv", "mat", "sdia", "cli", "ocu", "nue", "can"];
 const ACTIVE = new Set(["pendiente", "confirmada", "en-sala", "atendida", "reprogramada"]);
 const STATUS = { pendiente: "Pendiente", confirmada: "Confirmada", "en-sala": "En sala", atendida: "Atendida", cancelada: "Cancelada", "no-show": "No-show", reprogramada: "Reprogramada", bloqueo: "Bloqueado" } as const;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -90,7 +91,7 @@ export function bucketLabel(l: string): string {
   return /^\d{4}-\d{2}$/.test(l) ? `${MONTHS_SHORT[Number(l.slice(5, 7)) - 1]} ${l.slice(0, 4)}` : l;
 }
 
-export function buildReports(i: { today: string; period: Period; custom?: Range; appts: Appt[]; payments: Payment[]; patients: Patient[]; doctors: Doctor[]; /** catálogo, para mostrar el código de cada tratamiento */ services?: Service[]; /** liquidaciones de materiales de las atenciones */ mats?: MatUse[]; /** inventario actual (stock) */ inv?: InvItem[] }): { reports: Report[]; summary: Summary; range: Range } {
+export function buildReports(i: { today: string; period: Period; custom?: Range; appts: Appt[]; payments: Payment[]; patients: Patient[]; doctors: Doctor[]; /** catálogo, para mostrar el código de cada tratamiento */ services?: Service[]; /** liquidaciones de materiales de las atenciones */ mats?: MatUse[]; /** inventario actual (stock) */ inv?: InvItem[]; /** planes de tratamiento (para cuentas por cobrar) */ plans?: Record<number, TreatmentPlan> }): { reports: Report[]; summary: Summary; range: Range } {
   const range = periodRange(i.today, i.period, i.custom);
   // Los bloqueos de horario (almuerzo, reuniones) no son citas: no entran a ningún reporte.
   const appts = i.appts.filter((a) => a.st !== "bloqueo" && inRange(a.date, range));
@@ -290,6 +291,7 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
         summary: { columns: ["Código de cita", "Fecha", "Hora", "Paciente", "Doctor", "Tratamientos cobrados", "Comprobantes", "Métodos", "Monto (S/)"], rows: sesRows, total: ["Total", "", "", "", "", "", "", "", income], money: [8] },
         detail: { title: "Cobros de cada sesión", table: { columns: ["Código de cita", "Fecha", "Hora", "Comprobante", "Paciente", "Tratamiento", "Código", "Método", "Monto (S/)"], rows: pays.slice().sort((x, y) => (x.apptId ?? 0) - (y.apptId ?? 0) || x.at.localeCompare(y.at)).map((p): Cell[] => [p.apptId ? apptCode(p.apptId) : "—", limaDateOf(p.at), horaDe(p.at), p.no, p.patient, p.concept, codeOf(p.concept), p.method, p.amount]), total: ["Total", "", "", "", "", "", "", "", income], money: [8] } },
       },
+      receivablesReport({ today: i.today, patients: i.patients, plans: i.plans ?? {}, payments: i.payments, services: i.services }),
       {
         id: "serv", title: "Servicios", sub: "Citas, atención y cobros por servicio en el periodo (elige un rango personalizado para comparar fechas)",
         summary: { columns: ["Servicio", "Citas agendadas", "Atendidas", "Canceladas", "No-show", "Cobros", "Cobrado (S/)", "Ticket promedio (S/)"], rows: svRows, total: ["Total", sumCol(svRows, 1), sumCol(svRows, 2), sumCol(svRows, 3), sumCol(svRows, 4), sumCol(svRows, 5), round2(sumCol(svRows, 6)), pays.length ? round2(income / pays.length) : 0], money: [6, 7] },
@@ -307,6 +309,62 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
       },
     ].map((r) => (r.id === "ocu" ? { ...r, summary: { ...r.summary, total: ["Total", sumCol(ocuRows, 1), sumCol(ocuRows, 2), "", ""] } } : r))
       .sort((x, y) => ORDER.indexOf(x.id) - ORDER.indexOf(y.id)),
+  };
+}
+
+const AGING = ["0–30 días", "31–60 días", "61–90 días", "Más de 90 días"] as const;
+const agingIdx = (d: number) => (d <= 30 ? 0 : d <= 60 ? 1 : d <= 90 ? 2 : 3);
+
+/**
+ * Cuentas por cobrar: lo que cada paciente aún debe de sus tratamientos (precio − pagado), a la fecha de hoy (no depende del periodo).
+ * La antigüedad cuenta los días desde el último pago de ese tratamiento (o desde su alta, si nunca se pagó). Los pagos anulados no cuentan.
+ */
+export function receivablesReport(i: { today: string; patients: Patient[]; plans: Record<number, TreatmentPlan>; payments: Payment[]; services?: Service[] }): Report {
+  const lastPay = new Map<string, string>();
+  for (const p of i.payments) {
+    if (p.voided || !p.itemId || p.patientId === undefined) continue;
+    const k = `${p.patientId}:${p.itemId}`, d = limaDateOf(p.at);
+    if (d > (lastPay.get(k) ?? "")) lastPay.set(k, d);
+  }
+  const codeOf = (name: string) => i.services?.find((s) => s.name === name.replace(/\s×\d+$/, ""))?.code ?? "—";
+  const days = (ref: string) => (isISODate(ref) ? Math.max(0, dayNumber(i.today) - dayNumber(ref)) : 0);
+
+  interface Line { pid: number; name: string; dni: string; phone: string; item: PlanItem; saldo: number; last: string; ref: string; days: number }
+  const lines: Line[] = [];
+  for (const [id, plan] of Object.entries(i.plans)) {
+    const pid = Number(id), pat = i.patients.find((p) => p.id === pid);
+    for (const it of planItems(plan)) {
+      const saldo = round2(itemBalance(it));
+      if (saldo <= 0.005) continue;
+      const last = lastPay.get(`${pid}:${it.id}`) ?? "";
+      const ref = last || it.at || "";
+      lines.push({ pid, name: pat?.name ?? `Paciente ${pid}`, dni: pat?.dni ?? "", phone: pat?.phone ?? "", item: it, saldo, last, ref, days: days(ref) });
+    }
+  }
+  lines.sort((a, b) => b.days - a.days || b.saldo - a.saldo || a.name.localeCompare(b.name, "es"));
+
+  const byPatient = new Map<number, { name: string; dni: string; phone: string; n: number; saldo: number; aging: number[] }>();
+  for (const l of lines) {
+    const cur = byPatient.get(l.pid) ?? { name: l.name, dni: l.dni, phone: l.phone, n: 0, saldo: 0, aging: [0, 0, 0, 0] };
+    cur.n++; cur.saldo += l.saldo; cur.aging[agingIdx(l.days)] += l.saldo;
+    byPatient.set(l.pid, cur);
+  }
+  const sumRows = [...byPatient.values()].sort((a, b) => b.saldo - a.saldo || a.name.localeCompare(b.name, "es"))
+    .map((p): Cell[] => [p.name, p.dni, p.phone, p.n, round2(p.saldo), ...p.aging.map(round2)]);
+  const total = round2(lines.reduce((n, l) => n + l.saldo, 0));
+  const aging = AGING.map((_, k) => round2(lines.filter((l) => agingIdx(l.days) === k).reduce((n, l) => n + l.saldo, 0)));
+  const price = round2(lines.reduce((n, l) => n + l.item.price, 0)), paid = round2(lines.reduce((n, l) => n + (l.item.paid ?? 0), 0));
+  return {
+    id: "cxc", title: "Detalles de cuentas por cobrar", sub: "Saldos pendientes de los tratamientos de cada paciente, a hoy, con su antigüedad (no depende del periodo elegido)",
+    summary: { columns: ["Paciente", "DNI", "Celular", "Tratamientos con saldo", "Saldo total (S/)", ...AGING.map((a) => `${a} (S/)`)], rows: sumRows, total: ["Total", "", "", lines.length, total, ...aging], money: [4, 5, 6, 7, 8] },
+    detail: {
+      title: "Tratamientos con saldo pendiente",
+      table: {
+        columns: ["Paciente", "DNI", "Celular", "Tratamiento", "Código", "Alta", "Último pago", "Antigüedad (días)", "Sesiones (hechas / previstas)", "Precio (S/)", "Pagado (S/)", "Saldo (S/)"],
+        rows: lines.map((l): Cell[] => [l.name, l.dni, l.phone, l.item.name, codeOf(l.item.name), l.item.at ?? "—", l.last || "—", l.days, `${l.item.done} / ${l.item.total}`, l.item.price, round2(l.item.paid ?? 0), l.saldo]),
+        total: ["Total", "", "", "", "", "", "", "", "", price, paid, total], money: [9, 10, 11],
+      },
+    },
   };
 }
 
