@@ -38,6 +38,15 @@ La clínica sigue funcionando solo con Supabase y Vercel: la laptop **no** es pa
    Probarla: `Start-ScheduledTask -TaskName "DentAssist - traer copias de seguridad"` y revisar `ultimo-resultado.txt`.
 8. **Guardar la clave de cifrado de las copias** en dos lugares independientes (gestor de contraseñas y papel). Es lo único que no se puede reponer.
 
+## Ver el estado del servidor en la plataforma
+En Configuración → Respaldo → **«Servidor físico (laptop)»** el administrador ve si la laptop está encendida y cómo está (memoria, temperatura,
+espacio, errores de disco, si la descarga de copias salió bien). La laptop **avisa cada 5 minutos hacia afuera**; no se abre ningún puerto.
+1. En esa pantalla pulsar **Conectar un servidor**: muestra un token (una sola vez) y las órdenes de instalación.
+2. En el servidor, por SSH: descargar `instalar-reporte.sh`, leerlo con `less`, y ejecutarlo con `sudo` (pide el token por teclado).
+3. Los archivos están en `public/servidor/` (`reportar-estado.sh` envía el estado; `instalar-reporte.sh` lo instala con un temporizador de systemd).
+4. Estados: **En línea** (aviso en los últimos 12 min), **Sin señal** (hasta 1 h: puede estar reiniciando o sin internet), **Caído** (más de 1 h). Rojo si el disco quedó en solo lectura, hay errores de disco o la descarga de copias falló.
+Comprobar a mano en el servidor: `sudo dentassist-reportar-estado --ver` (muestra lo que enviaría) o `--probar` (envía y confirma).
+
 ## Qué revisar y cuándo
 - **Cada semana:** abrir `ultimo-resultado.txt`. Debe decir `Estado: OK`. `AVISO` significa que el servidor dejó de generar copias nuevas
   (revisar Configuración → Respaldo en la plataforma); `FALLO`, que la descarga falló (ver `log.txt`).

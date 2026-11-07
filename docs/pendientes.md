@@ -18,6 +18,7 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - [ ] **Laptop servidor (Debian):** configurar rclone con llave de Backblaze de **solo lectura**, programar la descarga diaria (04:00) y comprobar `ultimo-resultado.txt`. Ver `docs/servidor-laptop.md`.
 - [ ] Confirmar que el **disco externo** de la laptop aguanta horas sin errores (`usbcore.autosuspend=-1` ya aplicado). Si vuelve a caerse, pasar la instalación al SSD interno.
 - [ ] Guardar la **clave de cifrado de las copias** (`BACKUP_PASSPHRASE`) en un gestor de contraseñas y en papel.
+- [ ] **Conectar la laptop a «Servidor físico»** (Configuración → Respaldo): instalar el aviso de estado con `instalar-reporte.sh` (ver `docs/servidor-laptop.md`).
 - [ ] Reservar la IP de la laptop (192.168.18.22) en el router.
 
 ## Servidor y proyectos

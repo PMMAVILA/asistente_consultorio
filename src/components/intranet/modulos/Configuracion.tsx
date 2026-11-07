@@ -3,6 +3,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import { createStaffCode, inviteStaff } from "@/lib/backend/auth";
+import ServerSheet from "./ServerSheet";
+import { fetchServers, overallLevel, presence, type ServerRow } from "@/lib/backend/server-status";
 import { type StorageStatus, AVG_PHOTO, fetchStorageStatus, fmtBytes, meters, overall } from "@/lib/backend/storage-status";
 import { type RestoreMode, type RestoreResult, TABLE_LABEL, isEncryptedBackup, parseBackupText, runRestore, saveSafetyCopy } from "@/lib/backend/restore";
 import { type BackupData, type BackupRun, countsText, downloadBackup, downloadExcel, fetchRuns, lastBackup, runsStatus } from "@/lib/backend/backup";
@@ -45,6 +47,8 @@ export function Configuracion() {
   const [push, refreshPush] = usePushState();
   const [runs, setRuns] = useState<BackupRun[] | null>(null);
   useEffect(() => { if (isRemote && tab === 7) void fetchRuns().then(setRuns).catch(() => setRuns([])); }, [tab]);
+  const [srv, setSrv] = useState<ServerRow[] | null>(null);
+  useEffect(() => { if (isRemote && tab === 7) void fetchServers().then(setSrv).catch(() => setSrv(null)); }, [tab]);
   const [stor, setStor] = useState<StorageStatus | null>(null);
   useEffect(() => { if (isRemote && tab === 7) void fetchStorageStatus().then(setStor).catch(() => setStor(null)); }, [tab]);
   const [q, setQ] = useState("");
@@ -62,6 +66,10 @@ export function Configuracion() {
         { id: "bk:full", t: "Respaldo completo", sub: `${when} · para restaurar todo`, badge: "JSON", tone: G },
         { id: "bk:xlsx", t: "Libro de Excel", sub: "Historia clínica, planes, odontograma, citas, cobros y más para consultar", badge: "Excel", tone: N },
         (() => { const ov = stor ? overall(stor) : null; const worst = stor ? Math.max(...meters(stor).map((m) => m.pct)) : 0; return { id: "bk:storage", t: "Estado del almacenamiento", sub: ov ? ov.text : "Cuánto espacio usan los documentos de pacientes, los medios del sitio y la base de datos", badge: stor ? `${Math.round(worst)} %` : "Espacio", tone: ov?.level === "bad" ? E : ov?.level === "warn" ? W : ov ? G : N }; })(),
+        (() => {
+          const first = srv?.[0]; const lvl = first ? overallLevel(first) : "none"; const pr = first ? presence(first.last_seen) : null;
+          return { id: "bk:server", t: "Servidor físico (laptop)", sub: !srv ? "Comprobando…" : !first ? "Aún no hay un servidor conectado: pulsa para conectarlo" : `${first.name} · ${pr!.text}`, badge: !first ? "Sin conectar" : lvl === "ok" ? "Todo bien" : lvl === "warn" ? "Revisar" : lvl === "bad" ? "Atención" : pr!.badge, tone: lvl === "bad" ? E : lvl === "warn" ? W : lvl === "ok" ? G : N };
+        })(),
         { id: "bk:restore", t: "Restaurar desde un respaldo", sub: "Recupera lo que falte a partir de un archivo de respaldo (nunca borra datos)", badge: "Restaurar", tone: N },
         (() => { const st = runsStatus(runs ?? []); return { id: "bk:auto", t: "Copia automática diaria", sub: runs === null ? "Comprobando…" : st.sub, badge: st.badge, tone: st.tone === "ok" ? G : st.tone === "bad" ? E : N }; })(),
       ];
@@ -103,7 +111,8 @@ export function Configuracion() {
   const id = sel && "id" in sel ? sel.id : "";
   let panel: React.ReactNode = null, title = "";
   if (sel) {
-    if (tab === 7 && id === "bk:storage") { title = "Estado del almacenamiento"; panel = <StorageSheet />; }
+    if (tab === 7 && id === "bk:server") { title = "Servidor físico (laptop)"; panel = <ServerSheet />; }
+    else if (tab === 7 && id === "bk:storage") { title = "Estado del almacenamiento"; panel = <StorageSheet />; }
     else if (tab === 7 && id === "bk:restore") { title = "Restaurar desde un respaldo"; panel = <RestoreSheet />; }
     else if (tab === 7 && id === "bk:auto") { title = "Copia automática diaria"; panel = <AutoBackupSheet runs={runs ?? []} />; }
     else if (tab === 7) { title = id === "bk:xlsx" ? "Libro de Excel" : "Respaldo completo"; panel = <BackupSheet key={id} kind={id === "bk:xlsx" ? "xlsx" : "full"} />; }
