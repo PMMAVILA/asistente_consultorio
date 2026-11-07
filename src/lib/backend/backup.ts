@@ -94,8 +94,6 @@ export function countsText(c: Record<string, number> | null | undefined): string
     `${n("appointments")} citas`, `${n("payments")} cobros`, `${n("patient_files")} archivos registrados`,
   ];
   if (c.archivos != null) parts.push(`${c.archivos} archivos respaldados en Backblaze${c.archivos_nuevos ? ` (${c.archivos_nuevos} nuevos)` : ""}`);
-  if (c.medios != null) parts.push(`${c.medios} medios del sitio respaldados${c.medios_nuevos ? ` (${c.medios_nuevos} nuevos)` : ""}`);
-  if (c.medios_fallidos) parts.push(`${c.medios_fallidos} medios del sitio no se pudieron copiar (se reintentan mañana)`);
   if (c.archivos_pendientes) parts.push(`${c.archivos_pendientes} archivos pendientes (se copian en la próxima ejecución)`);
   if (c.archivos_fallidos) parts.push(`${c.archivos_fallidos} archivos no se pudieron copiar (se reintentan mañana)`);
   return parts.join(", ");
