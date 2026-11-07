@@ -5,6 +5,7 @@ import { useMod } from "@/lib/mod";
 import { canAccess, permsStore } from "@/lib/perms";
 import { currentUser, sessionStore } from "@/lib/session";
 import { Configuracion } from "./Configuracion";
+import { Egresos } from "./Egresos";
 import { Finanzas } from "./Finanzas";
 import { Inventario } from "./Inventario";
 import { Mensajes } from "./Mensajes";
@@ -16,6 +17,7 @@ export const MODULES: Record<string, { perm: string; View: React.ComponentType }
   planes: { perm: "Planes de tratamiento", View: Planes },
   inventario: { perm: "Inventario", View: Inventario },
   finanzas: { perm: "Finanzas", View: Finanzas },
+  egresos: { perm: "Finanzas", View: Egresos },
   servicios: { perm: "Servicios", View: Servicios },
   mensajes: { perm: "Mensajes y campañas", View: Mensajes },
   reportes: { perm: "Reportes", View: Reportes },

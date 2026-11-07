@@ -5,6 +5,7 @@ import { MONTHS_SHORT, WEEKDAYS_SHORT, addDays, dayNumber, dayOfMonth, fromDayNu
 import type { Doctor, Service } from "./media";
 import type { InvItem, MatUse } from "./mod";
 import { type PlanItem, type TreatmentPlan, itemBalance, planItems } from "./clinical";
+import type { Expense } from "./expenses";
 import { type Patient, samePatientName } from "./patients";
 import { PAY_METHODS, type Payment } from "./payments";
 import { apptCode } from "./receipts";
@@ -58,7 +59,7 @@ export function openDays(r: Range): number {
 }
 
 /** Orden en que se listan los reportes. */
-const ORDER = ["ing", "ingd", "ses", "cxc", "serv", "mat", "sdia", "cli", "ocu", "nue", "can"];
+const ORDER = ["ing", "ingd", "res", "egr", "ses", "cxc", "serv", "mat", "sdia", "cli", "ocu", "nue", "can"];
 const ACTIVE = new Set(["pendiente", "confirmada", "en-sala", "atendida", "reprogramada"]);
 const STATUS = { pendiente: "Pendiente", confirmada: "Confirmada", "en-sala": "En sala", atendida: "Atendida", cancelada: "Cancelada", "no-show": "No-show", reprogramada: "Reprogramada", bloqueo: "Bloqueado" } as const;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -91,7 +92,7 @@ export function bucketLabel(l: string): string {
   return /^\d{4}-\d{2}$/.test(l) ? `${MONTHS_SHORT[Number(l.slice(5, 7)) - 1]} ${l.slice(0, 4)}` : l;
 }
 
-export function buildReports(i: { today: string; period: Period; custom?: Range; appts: Appt[]; payments: Payment[]; patients: Patient[]; doctors: Doctor[]; /** catálogo, para mostrar el código de cada tratamiento */ services?: Service[]; /** liquidaciones de materiales de las atenciones */ mats?: MatUse[]; /** inventario actual (stock) */ inv?: InvItem[]; /** planes de tratamiento (para cuentas por cobrar) */ plans?: Record<number, TreatmentPlan> }): { reports: Report[]; summary: Summary; range: Range } {
+export function buildReports(i: { today: string; period: Period; custom?: Range; appts: Appt[]; payments: Payment[]; patients: Patient[]; doctors: Doctor[]; /** catálogo, para mostrar el código de cada tratamiento */ services?: Service[]; /** liquidaciones de materiales de las atenciones */ mats?: MatUse[]; /** inventario actual (stock) */ inv?: InvItem[]; /** planes de tratamiento (para cuentas por cobrar) */ plans?: Record<number, TreatmentPlan>; /** egresos (registro de compras) */ expenses?: Expense[] }): { reports: Report[]; summary: Summary; range: Range } {
   const range = periodRange(i.today, i.period, i.custom);
   // Los bloqueos de horario (almuerzo, reuniones) no son citas: no entran a ningún reporte.
   const appts = i.appts.filter((a) => a.st !== "bloqueo" && inRange(a.date, range));
@@ -292,6 +293,7 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
         detail: { title: "Cobros de cada sesión", table: { columns: ["Código de cita", "Fecha", "Hora", "Comprobante", "Paciente", "Tratamiento", "Código", "Método", "Monto (S/)"], rows: pays.slice().sort((x, y) => (x.apptId ?? 0) - (y.apptId ?? 0) || x.at.localeCompare(y.at)).map((p): Cell[] => [p.apptId ? apptCode(p.apptId) : "—", limaDateOf(p.at), horaDe(p.at), p.no, p.patient, p.concept, codeOf(p.concept), p.method, p.amount]), total: ["Total", "", "", "", "", "", "", "", income], money: [8] } },
       },
       receivablesReport({ today: i.today, patients: i.patients, plans: i.plans ?? {}, payments: i.payments, services: i.services }),
+      ...expenseReports({ range, pays, expenses: i.expenses ?? [] }),
       {
         id: "serv", title: "Servicios", sub: "Citas, atención y cobros por servicio en el periodo (elige un rango personalizado para comparar fechas)",
         summary: { columns: ["Servicio", "Citas agendadas", "Atendidas", "Canceladas", "No-show", "Cobros", "Cobrado (S/)", "Ticket promedio (S/)"], rows: svRows, total: ["Total", sumCol(svRows, 1), sumCol(svRows, 2), sumCol(svRows, 3), sumCol(svRows, 4), sumCol(svRows, 5), round2(sumCol(svRows, 6)), pays.length ? round2(income / pays.length) : 0], money: [6, 7] },
@@ -310,6 +312,34 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
     ].map((r) => (r.id === "ocu" ? { ...r, summary: { ...r.summary, total: ["Total", sumCol(ocuRows, 1), sumCol(ocuRows, 2), "", ""] } } : r))
       .sort((x, y) => ORDER.indexOf(x.id) - ORDER.indexOf(y.id)),
   };
+}
+
+/** Egresos por categoría y resultado (ingresos − egresos) del periodo. Los egresos cuentan por la fecha de la compra; los anulados no cuentan. */
+export function expenseReports(i: { range: Range; pays: Payment[]; expenses: Expense[] }): Report[] {
+  const live = i.expenses.filter((e) => !e.voided && inRange(e.date, i.range));
+  const total = round2(live.reduce((n, e) => n + e.amount, 0));
+  const income = round2(i.pays.reduce((n, p) => n + p.amount, 0));
+  const byCat = new Map<string, { n: number; sum: number }>();
+  for (const e of live) { const cur = byCat.get(e.category) ?? { n: 0, sum: 0 }; byCat.set(e.category, { n: cur.n + 1, sum: cur.sum + e.amount }); }
+  const catRows = [...byCat.entries()].sort((a, b) => b[1].sum - a[1].sum).map(([k, v]): Cell[] => [k, v.n, round2(v.sum), pct(v.sum, total)]);
+  const detailRows = live.slice().sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+    .map((e): Cell[] => [e.date, e.kind === "suministro" ? "Suministro" : "Servicio o tercero", e.supplier, e.ruc ?? "", `${e.docType}${e.docNo ? ` ${e.docNo}` : ""}`, e.concept, e.category, e.method, e.by ?? "", e.amount]);
+  const b = buckets(i.range);
+  const inc = new Map(b.labels.map((l) => [l, 0])), exp = new Map(b.labels.map((l) => [l, 0]));
+  for (const p of i.pays) { const k = b.key(limaDateOf(p.at)); if (inc.has(k)) inc.set(k, (inc.get(k) ?? 0) + p.amount); }
+  for (const e of live) { const k = b.key(e.date); if (exp.has(k)) exp.set(k, (exp.get(k) ?? 0) + e.amount); }
+  const resRows = b.labels.map((l): Cell[] => [bucketLabel(l), round2(inc.get(l) ?? 0), round2(exp.get(l) ?? 0), round2((inc.get(l) ?? 0) - (exp.get(l) ?? 0))]);
+  const detail = { title: "Compras del periodo", table: { columns: ["Fecha", "Tipo", "Proveedor", "RUC", "Comprobante", "Concepto", "Categoría", "Método", "Registró", "Monto (S/)"], rows: detailRows, total: ["Total", "", "", "", "", "", "", "", "", total] as Cell[], money: [9] } };
+  return [
+    {
+      id: "egr", title: "Egresos por categoría", sub: "Soles gastados en el periodo (compras de suministros y servicios), por categoría",
+      summary: { columns: ["Categoría", "Compras", "Monto (S/)", "% del total"], rows: catRows, total: ["Total", live.length, total, catRows.length ? 100 : 0], money: [2], pct: [3] }, detail,
+    },
+    {
+      id: "res", title: "Ingresos vs egresos", sub: "Lo cobrado menos lo gastado en el periodo (resultado de caja, sin impuestos)",
+      summary: { columns: ["Periodo", "Ingresos (S/)", "Egresos (S/)", "Resultado (S/)"], rows: resRows, total: ["Total", income, total, round2(income - total)], money: [1, 2, 3] }, detail,
+    },
+  ];
 }
 
 const AGING = ["0–30 días", "31–60 días", "61–90 días", "Más de 90 días"] as const;

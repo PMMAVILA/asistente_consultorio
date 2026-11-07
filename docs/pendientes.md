@@ -40,3 +40,8 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - [ ] WhatsApp automático (YCloud; pago) y campañas con pacientes reales + consentimiento de promociones.
 - [ ] Plan Pro de Supabase cuando haya ingresos (hoy el uso es bajo: ver «Estado del almacenamiento»).
 - [ ] Decisiones de comprobante electrónico (SUNAT) y de catálogo, multi-sede/roles, y recompresión de videos de portada.
+
+## Egresos (registro de compras) — hecho
+- Módulo Finanzas > Egresos: suministro (suma stock y actualiza costo en Inventario) o servicio/tercero (categoría). Anular/restablecer solo admin.
+- Incluido en respaldos (BD, Excel, restauración) y en reportes (Egresos, Resumen ingresos vs egresos).
+- Pendiente: cuentas por pagar (etapa 2), perfil Contable, Kardex.

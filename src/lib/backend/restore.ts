@@ -44,5 +44,5 @@ export const saveSafetyCopy = (pass: string) => downloadBackup(pass);
 
 export const TABLE_LABEL: Record<string, string> = {
   patients: "Pacientes", appointments: "Citas", payments: "Cobros", patient_records: "Fichas clínicas (historia inicial, odontograma, plan)",
-  clinical_notes: "Notas de historia clínica", patient_files: "Archivos registrados", outbox: "Mensajes", clinic_docs: "Configuración",
+  clinical_notes: "Notas de historia clínica", expenses: "Egresos (compras)", patient_files: "Archivos registrados", outbox: "Mensajes", clinic_docs: "Configuración",
 };

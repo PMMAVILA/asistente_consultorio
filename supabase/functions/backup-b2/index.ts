@@ -13,7 +13,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 const TABLES: [string, string[]][] = [
   ["patients", ["id"]], ["appointments", ["date", "slot"]], ["payments", ["id"]], ["patient_records", ["patient_id", "kind"]],
   ["clinical_notes", ["id"]], ["patient_files", ["id"]], ["outbox", ["id"]], ["staff", ["created_at"]], ["clinic_docs", ["key"]],
-  ["payment_audit", ["id"]], ["clinical_note_audit", ["id"]], ["receipt_counters", ["clinic_id"]],
+  ["payment_audit", ["id"]], ["clinical_note_audit", ["id"]], ["receipt_counters", ["clinic_id"]], ["expenses", ["date", "id"]],
 ];
 const PAGE = 1000;
 const MAX_NUEVOS = 30;

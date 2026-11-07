@@ -6,10 +6,11 @@ import { type ModData, type StaffUser, emptyMod } from "../mod";
 import type { OutboxItem } from "../outbox";
 import type { Patient } from "../patients";
 import { type PermRow, seedPerms } from "../perms";
+import type { Expense } from "../expenses";
 import type { Payment } from "../payments";
 import {
-  type Row, apptToRow, diffById, fileToRow, flatten, groupByPatient, noteToRow, outboxToRow, patientToRow, paymentToRow,
-  rowToAppt, rowToFile, rowToNote, rowToOutbox, rowToPatient, rowToPayment,
+  type Row, apptToRow, diffById, expenseToRow, fileToRow, flatten, groupByPatient, noteToRow, outboxToRow, patientToRow, paymentToRow,
+  rowToAppt, rowToExpense, rowToFile, rowToNote, rowToOutbox, rowToPatient, rowToPayment,
   modPatches,
 } from "./rows";
 import { type Ctx, type PublicSite, defineSpec } from "./sync";
@@ -115,6 +116,12 @@ export function registerSpecs() {
     tables: ["payments"],
     load: async (c) => (await fetchAll(c.db, "payments", c.clinicId, ["at", "id"])).map(rowToPayment),
     save: (prev, next, c) => syncList(c, "payments", prev, next, (p) => p.id, (p) => paymentToRow(c.clinicId, p)),
+  });
+
+  defineSpec<Expense[]>("expenses", {
+    tables: ["expenses"],
+    load: async (c) => (await fetchAll(c.db, "expenses", c.clinicId, ["date", "id"])).map(rowToExpense),
+    save: (prev, next, c) => syncList(c, "expenses", prev, next, (e) => e.id, (e) => expenseToRow(c.clinicId, e)),
   });
 
   defineSpec<OutboxItem[]>("outbox", {

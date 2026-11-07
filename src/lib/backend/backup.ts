@@ -10,7 +10,7 @@ const TABLES: [string, string[]][] = [
   ["patients", ["id"]], ["appointments", ["date", "slot"]], ["payments", ["id"]], ["patient_records", ["patient_id", "kind"]],
   ["clinical_notes", ["id"]], ["patient_files", ["id"]], ["outbox", ["id"]], ["staff", ["created_at"]], ["clinic_docs", ["key"]],
   // trazabilidad (quién corrigió o anuló qué) y contador de comprobantes
-  ["payment_audit", ["id"]], ["clinical_note_audit", ["id"]], ["receipt_counters", ["clinic_id"]],
+  ["payment_audit", ["id"]], ["clinical_note_audit", ["id"]], ["receipt_counters", ["clinic_id"]], ["expenses", ["date", "id"]],
 ];
 const PAGE = 1000;
 
@@ -91,7 +91,7 @@ export function countsText(c: Record<string, number> | null | undefined): string
   if (c.restaurados != null) return `${c.restaurados} recuperados, ${n("corregidos")} corregidos, ${n("omitidos")} omitidos`;
   const parts = [
     `${n("patients")} pacientes`, `${n("clinical_notes")} notas de historia clínica`, `${n("patient_records")} fichas clínicas (historia inicial, odontograma y plan)`,
-    `${n("appointments")} citas`, `${n("payments")} cobros`, `${n("patient_files")} archivos registrados`,
+    `${n("appointments")} citas`, `${n("payments")} cobros`, `${n("expenses")} egresos`, `${n("patient_files")} archivos registrados`,
   ];
   if (c.archivos != null) parts.push(`${c.archivos} archivos respaldados en Backblaze${c.archivos_nuevos ? ` (${c.archivos_nuevos} nuevos)` : ""}`);
   if (c.archivos_pendientes) parts.push(`${c.archivos_pendientes} archivos pendientes (se copian en la próxima ejecución)`);
