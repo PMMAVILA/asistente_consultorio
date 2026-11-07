@@ -15,6 +15,7 @@ import { agendaStore } from "@/lib/agenda-store";
 import { WEEKDAYS_LONG, labelLong, todayISO } from "@/lib/dates";
 import { type Schedule, dayWindow, scheduleOf } from "@/lib/schedule";
 import { nextAgenda } from "@/lib/doctors";
+import { CONTABLE_MODULES } from "@/lib/readonly";
 import { type DiscountCamp, type DiscountCode, type Role, type Sede, type StaffUser, modStore, money0, saveMod, seedMod, uid, useMod } from "@/lib/mod";
 import { enqueue } from "@/lib/outbox";
 import { type PermRow, permsStore } from "@/lib/perms";
@@ -29,7 +30,7 @@ const BASE_SUB = ["Datos del consultorio", "Equipo con acceso", "Sedes y horario
 const TABS = isRemote ? [...BASE_TABS, "Respaldo"] : BASE_TABS;
 const CTA = isRemote ? [...BASE_CTA, "Descargar respaldo"] : BASE_CTA;
 const TAB_SUB = isRemote ? [...BASE_SUB, "Copia de tus datos para guardarla"] : BASE_SUB;
-const ROLES: readonly Role[] = ["Administrador", "Doctor", "Asistente"];
+const ROLES: readonly Role[] = ["Administrador", "Doctor", "Asistente", "Contable"];
 const BRAND_FIELDS: [keyof BrandConfig, string, boolean?][] = [
   ["name", "Nombre comercial"], ["slogan", "Eslogan"], ["whatsapp", "WhatsApp"], ["phone", "Teléfono"], ["address", "Dirección", true], ["instagram", "Instagram"],
 ];
@@ -520,6 +521,15 @@ function RolesSheet({ initial }: { initial: Role }) {
   const [perms] = permsStore.useStore();
   const [role, setRole] = useState<Role>(initial);
   const col = ROLES.indexOf(role) + 1;
+  if (role === "Contable") {
+    return (
+      <>
+        <SheetSub sub="Perfil fijo de solo lectura: consulta y exporta, sin crear, editar ni anular nada. No ve historias clínicas ni documentos de pacientes." badge="Solo lectura" tone={N} />
+        <ChipField label="Rol" value={role} options={ROLES} onChange={setRole} />
+        <Actions items={CONTABLE_MODULES.map((m) => ({ t: `${m} · Solo lectura`, icon: "check" as const, run: () => {}, tone: G }))} />
+      </>
+    );
+  }
   const allowed = perms.filter((p) => p[col as 1 | 2 | 3]).length;
   function toggle(i: number) {
     if (role === "Administrador") return toast("El administrador siempre tiene acceso total");

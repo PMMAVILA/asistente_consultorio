@@ -102,7 +102,17 @@ export function registerSpecs() {
 
   defineSpec<Patient[]>("patients", {
     tables: ["patients"],
-    load: async (c) => (await fetchAll(c.db, "patients", c.clinicId, ["name", "id"])).map(rowToPatient),
+    load: async (c) => {
+      // El perfil Contable no lee la tabla de pacientes (alertas médicas): recibe solo nombre, DNI y teléfono.
+      const { data: me } = await c.db.auth.getUser();
+      const { data: st } = await c.db.from("staff").select("rol").eq("clinic_id", c.clinicId).eq("user_id", me.user?.id ?? "").maybeSingle();
+      if (st?.rol === "Contable") {
+        const { data, error } = await c.db.rpc("accounting_patients");
+        if (error) throw error;
+        return (data as Row[]).map((r) => rowToPatient(r)).sort((a, b) => a.name.localeCompare(b.name));
+      }
+      return (await fetchAll(c.db, "patients", c.clinicId, ["name", "id"])).map(rowToPatient);
+    },
     save: (prev, next, c) => syncList(c, "patients", prev, next, (p) => p.id, (p) => patientToRow(c.clinicId, p)),
   });
 

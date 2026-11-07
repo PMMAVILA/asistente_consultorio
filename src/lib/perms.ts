@@ -1,5 +1,6 @@
 "use client";
 import type { Role } from "./mod";
+import { CONTABLE_MODULES } from "./readonly";
 import { defineStore } from "./store";
 
 /** Matriz de permisos por módulo: [nombre, Administrador, Doctor, Asistente]. El administrador siempre tiene acceso total. */
@@ -19,11 +20,12 @@ export const seedPerms = (): PermRow[] => [
 
 export const permsStore = defineStore<PermRow[]>("da-perms-v1", seedPerms, { remote: { name: "perms", empty: seedPerms } });
 
-const COL: Record<Role, 1 | 2 | 3> = { Administrador: 1, Doctor: 2, Asistente: 3 };
+const COL: Record<Exclude<Role, "Contable">, 1 | 2 | 3> = { Administrador: 1, Doctor: 2, Asistente: 3 };
 
 export function canAccess(perms: PermRow[], role: Role | undefined, module: string): boolean {
   if (!role) return false;
   if (role === "Administrador") return true;
+  if (role === "Contable") return (CONTABLE_MODULES as readonly string[]).includes(module);
   const row = perms.find((r) => r[0] === module);
   return !!row && row[COL[role]] === 1;
 }

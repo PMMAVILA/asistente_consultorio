@@ -3,6 +3,7 @@ import { useState } from "react";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/kit";
 import { useMediaQuery } from "@/lib/media-query";
+import { isSafeAction, useReadOnly } from "@/lib/readonly";
 import s from "./modulos.module.css";
 
 export type Tone = [string, string];
@@ -22,6 +23,7 @@ export function ModuleLayout({ title, sub, kpis, chips, chip, onChip, query, onQ
   rows: Row[]; onOpen: (id: string) => void; panel: React.ReactNode | null; panelTitle: string; onClose: () => void; emptyHint?: string; /** segunda acción junto al botón principal */ extra?: ExtraBtn | ExtraBtn[]; /** selección múltiple con casillas (acciones en bloque) */ select?: { on: boolean; selected: Set<string>; toggle: (id: string) => void }; /** barra sobre la lista (por ejemplo, acciones en bloque) */ toolbar?: React.ReactNode;
 }) {
   const wide = useMediaQuery("(min-width: 900px)");
+  const ro = useReadOnly();
   const panelBody = panel && (
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -44,10 +46,10 @@ export function ModuleLayout({ title, sub, kpis, chips, chip, onChip, query, onQ
             <input value={query} onChange={(e) => onQuery(e.target.value)} aria-label="Buscar" placeholder="Buscar" />
           </label>
         )}
-        {(Array.isArray(extra) ? extra : extra ? [extra] : []).map((x) => (
+        {(Array.isArray(extra) ? extra : extra ? [extra] : []).filter((x) => !ro || x.pressed !== undefined || isSafeAction(x.label)).map((x) => (
           <button key={x.label} type="button" className={s.cta} aria-pressed={x.pressed} onClick={x.onClick} style={{ background: x.pressed ? "var(--brand-50)" : "transparent", color: "var(--brand-text)", boxShadow: "inset 0 0 0 1.5px var(--brand-300, var(--line))" }}>{x.icon && <Icon name={x.icon} />}{x.label}</button>
         ))}
-        <button type="button" className={s.cta} onClick={onCta}><Icon name="plus" />{cta}</button>
+        {!ro && <button type="button" className={s.cta} onClick={onCta}><Icon name="plus" />{cta}</button>}
       </header>
       <div className={s.body}>
         <div className={s.main}>
@@ -196,7 +198,10 @@ export function ListField({ label, items, value, onChange, multi, info, minChars
 
 export interface Action { t: string; run: () => void; kind?: "p" | "x" | ""; icon?: IconName; off?: boolean; tone?: Tone }
 
-export function Actions({ items }: { items: Action[] }) {
+export function Actions({ items: all }: { items: Action[] }) {
+  const ro = useReadOnly();
+  const items = ro ? all.filter((a) => isSafeAction(a.t)) : all;
+  if (!items.length) return null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {items.map((a) => {
