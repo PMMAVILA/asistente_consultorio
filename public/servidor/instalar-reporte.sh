@@ -12,7 +12,7 @@ read -r -s -p "Pega el token del servidor (no se verá al escribir): " TOKEN; ec
 [ "${#TOKEN}" -eq 64 ] || { echo "El token debe tener 64 caracteres." >&2; exit 1; }
 
 mkdir -p /etc/dentassist
-( umask 077; printf 'SUPA_URL="%s"\nSUPA_KEY="%s"\nTOKEN="%s"\nBAK_DIR="%s"\n' "$SUPA_URL" "$SUPA_KEY" "$TOKEN" "$BAK" > /etc/dentassist/reporte.env )
+( umask 077; printf 'SUPA_URL="%s"\nSUPA_KEY="%s"\nTOKEN="%s"\nBAK_DIR="%s"\nBASE="%s"\n' "$SUPA_URL" "$SUPA_KEY" "$TOKEN" "$BAK" "$BASE" > /etc/dentassist/reporte.env )
 chmod 600 /etc/dentassist/reporte.env
 curl -fsSL "$BASE/servidor/reportar-estado.sh" -o /usr/local/bin/dentassist-reportar-estado
 chmod 755 /usr/local/bin/dentassist-reportar-estado
@@ -41,6 +41,8 @@ WantedBy=timers.target
 EOF
 systemctl daemon-reload
 systemctl enable --now dentassist-estado.timer
+# Actualización semanal automática del propio aviso (con comprobaciones: ver actualizar-reporte.sh).
+BASE="$BASE" bash <(curl -fsSL "$BASE/servidor/instalar-actualizacion.sh") || echo "Aviso: no se pudo activar la actualización semanal (se puede hacer después con instalar-actualizacion.sh)."
 echo "Probando el primer aviso..."
 /usr/local/bin/dentassist-reportar-estado --probar
 echo "Listo. Ahora el servidor avisa cada 5 minutos. Revísalo en la plataforma: Configuración → Respaldo → Servidor físico."

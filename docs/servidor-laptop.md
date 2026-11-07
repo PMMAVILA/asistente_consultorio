@@ -45,6 +45,12 @@ espacio, errores de disco, si la descarga de copias salió bien). La laptop **av
 2. En el servidor, por SSH: descargar `instalar-reporte.sh`, leerlo con `less`, y ejecutarlo con `sudo` (pide el token por teclado).
 3. Los archivos están en `public/servidor/` (`reportar-estado.sh` envía el estado; `instalar-reporte.sh` lo instala con un temporizador de systemd).
 4. Estados: **En línea** (aviso en los últimos 12 min), **Sin señal** (hasta 1 h: puede estar reiniciando o sin internet), **Caído** (más de 1 h). Rojo si el disco quedó en solo lectura, hay errores de disco o la descarga de copias falló.
+**Actualización automática del aviso.** Cada semana el servidor descarga la última versión de `reportar-estado.sh` (programa `dentassist-actualizar-reporte`, temporizador `dentassist-actualizar.timer`).
+Solo la instala si pasa todas las comprobaciones (https, tamaño, es bash, es de DentAssist, sin errores de sintaxis y devuelve el JSON esperado); si algo falla conserva la versión actual, y la anterior queda en `dentassist-reportar-estado.anterior`.
+Para activarla en un servidor que ya tenía el aviso: `curl -fsSL https://TU-SITIO/servidor/instalar-actualizacion.sh -o instalar-actualizacion.sh`, leerlo con `less` y `sudo BASE=https://TU-SITIO bash instalar-actualizacion.sh`.
+Las instalaciones nuevas (`instalar-reporte.sh`) ya la activan solas. Actualizar a mano: `sudo dentassist-actualizar-reporte`. Ver cuándo corre: `systemctl list-timers dentassist-actualizar.timer`.
+Aviso de seguridad: el aviso corre como root y se descarga del propio sitio de la plataforma; quien controle ese sitio podría cambiar lo que se ejecuta en la laptop. Si eso preocupa, desactivar con `sudo systemctl disable --now dentassist-actualizar.timer`.
+
 Comprobar a mano en el servidor: `sudo dentassist-reportar-estado --ver` (muestra lo que enviaría) o `--probar` (envía y confirma).
 
 ## Qué revisar y cuándo

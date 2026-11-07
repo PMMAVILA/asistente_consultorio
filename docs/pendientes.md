@@ -19,7 +19,8 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - [ ] Confirmar que el **disco externo** de la laptop aguanta horas sin errores (`usbcore.autosuspend=-1` ya aplicado). Si vuelve a caerse, pasar la instalación al SSD interno.
 - [ ] Guardar la **clave de cifrado de las copias** (`BACKUP_PASSPHRASE`) en un gestor de contraseñas y en papel.
 - [x] **Conectar la laptop a «Servidor físico»** (Configuración → Respaldo): instalar el aviso de estado con `instalar-reporte.sh` (ver `docs/servidor-laptop.md`).
-- [ ] Que el aviso de estado de la laptop se actualice solo cada semana (hoy hay que volver a descargar `reportar-estado.sh` a mano cuando cambia).
+- [x] Actualización semanal automática del aviso de estado de la laptop (`instalar-actualizacion.sh`). Pendiente de activar en la laptop actual.
+- [ ] Hacer que el aviso de estado corra sin permisos de administrador (usuario propio y servicio restringido), para reducir el riesgo de la actualización automática.
 - [ ] Reservar la IP de la laptop (192.168.18.22) en el router.
 
 ## Servidor y proyectos
