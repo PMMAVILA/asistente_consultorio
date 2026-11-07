@@ -56,10 +56,10 @@ export function serverChecks(p: ServerPayload | null): Check[] {
     const e = String(p.backup.estado).toUpperCase();
     add("backup", "Última descarga de copias", `${e === "OK" ? "Correcta" : e === "AVISO" ? "Con aviso" : e === "FALLO" ? "Falló" : p.backup.estado} · ${p.backup.ultima || "sin copia"}`, e === "OK" ? "ok" : e === "AVISO" ? "warn" : "bad");
   }
-  if (p.timer !== undefined) {
+  if (p.timer !== undefined && p.timer !== "no-configurado") {
     const t = p.timer;
     // Los avisos anteriores a la corrección mandaban «inactive» también cuando la descarga nunca se había instalado.
-    const [txt, lvl]: [string, Level] = t === "active" ? [`Activa${p.timer_name ? ` · ${p.timer_name}` : ""}`, "ok"] : t === "no-instalada" ? ["Aún no instalada (falta configurar la descarga de copias)", "warn"] : t === "failed" ? ["Falló la última vez que corrió", "bad"] : t === "inactive" ? ["No activa (puede que aún no esté instalada)", "warn"] : [`Estado: ${t}`, "warn"];
+    const [txt, lvl]: [string, Level] = t === "active" ? [`Activa${p.timer_name ? ` · ${p.timer_name}` : ""}`, "ok"] : t === "no-instalada" ? [`No se encontró el temporizador${p.timer_name ? ` «${p.timer_name}»` : ""}: revisa su nombre`, "warn"] : t === "failed" ? ["Falló la última vez que corrió", "bad"] : t === "inactive" ? ["No activa (puede que aún no esté instalada)", "warn"] : [`Estado: ${t}`, "warn"];
     add("timer", "Descarga programada (04:00)", txt, lvl);
   }
   if (p.disk_errors !== undefined) add("errors", "Errores de disco (24 h)", p.disk_errors === 0 ? "Ninguno" : `${p.disk_errors} avisos del sistema`, p.disk_errors === 0 ? "ok" : "bad");

@@ -33,7 +33,10 @@ describe("estado del servidor físico", () => {
     expect(overallLevel(row(at(2), { ...good, timer: "no-instalada" }), NOW)).toBe("warn");
     expect(overallLevel(row(at(2), { ...good, timer: "inactive" }), NOW)).toBe("warn");
     expect(overallLevel(row(at(2), { ...good, timer: "failed" }), NOW)).toBe("bad");
-    expect(serverChecks({ ...good, timer: "no-instalada" }).find((c) => c.key === "timer")?.value).toContain("Aún no instalada");
+    expect(serverChecks({ ...good, timer: "no-instalada", timer_name: "x.timer" }).find((c) => c.key === "timer")?.value).toContain("No se encontró el temporizador «x.timer»");
+    // «no-configurado»: no hay temporizador que revisar, así que esa línea no aparece ni avisa
+    expect(serverChecks({ ...good, timer: "no-configurado" }).find((c) => c.key === "timer")).toBeUndefined();
+    expect(overallLevel(row(at(2), { ...good, timer: "no-configurado" }), NOW)).toBe("ok");
     expect(serverChecks({ ...good, timer: "inactive" }).find((c) => c.key === "timer")?.value).not.toBe("Estado: inactive");
   });
   it("sin señal manda aunque el último aviso fuera sano", () => {

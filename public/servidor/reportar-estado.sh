@@ -53,15 +53,15 @@ B_TOT=$(entero "${B_TOT:-0}"); B_USED=$(entero "${B_USED:-0}"); B_FREE=$(entero 
 if findmnt -no OPTIONS / 2>/dev/null | grep -qE '(^|,)ro(,|$)'; then RO=true; else RO=false; fi
 # Errores de disco del último día.
 ERR=$(entero "$(journalctl -k --since '24 hours ago' --no-pager 2>/dev/null | grep -ciE 'i/o error|device offline|hard resetting link|usb .*(reset|disconnect)')")
-# Temporizador de la descarga de copias: el indicado en COPIAS_TIMER, el de DentAssist, o el primero con nombre de copia/respaldo/rclone.
+# Temporizador de la descarga de copias. NO se adivina por el nombre: se usa el indicado en COPIAS_TIMER (en /etc/dentassist/reporte.env)
+# o el de DentAssist (dentassist-copias.timer) si existe. Si no hay ninguno, esa revisión se omite (lo que importa es la frescura de las copias).
 TIMER_NAME="${COPIAS_TIMER:-}"
-if [ -z "$TIMER_NAME" ]; then
-  for t in dentassist-copias.timer $(systemctl list-unit-files --type=timer --no-legend 2>/dev/null | awk '{print $1}' | grep -iE 'copias|respald|backup|rclone|traer|-b2' | grep -vE '^(dpkg-db-backup|dentassist-estado|apt-|e2scrub|fstrim|logrotate|man-db|systemd-)' | head -n 5); do
-    systemctl cat "$t" >/dev/null 2>&1 && { TIMER_NAME="$t"; break; }
-  done
+[ -z "$TIMER_NAME" ] && systemctl cat dentassist-copias.timer >/dev/null 2>&1 && TIMER_NAME="dentassist-copias.timer"
+if [ -n "$TIMER_NAME" ]; then
+  if systemctl cat "$TIMER_NAME" >/dev/null 2>&1; then TIMER=$(limpio "$(systemctl is-active "$TIMER_NAME" 2>/dev/null)"); TIMER=${TIMER:-desconocido}; else TIMER="no-instalada"; fi
+else
+  TIMER="no-configurado"
 fi
-# «no-instalada» si no hay ninguno; si existe, su estado (active / inactive / failed).
-if [ -n "$TIMER_NAME" ] && systemctl cat "$TIMER_NAME" >/dev/null 2>&1; then TIMER=$(limpio "$(systemctl is-active "$TIMER_NAME" 2>/dev/null)"); TIMER=${TIMER:-desconocido}; else TIMER="no-instalada"; TIMER_NAME=""; fi
 TIMER_NAME=$(limpio "$TIMER_NAME")
 HOST=$(limpio "$(hostname)")
 
