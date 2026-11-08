@@ -56,3 +56,13 @@ describe("estado del servidor físico", () => {
     expect(c.join(" ")).not.toMatch(/[0-9a-f]{64}/);
   });
 });
+
+describe("alerta de servidor sin avisar", () => {
+  it("solo cuenta los que pasaron de 15 minutos", async () => {
+    const { silentServers } = await import("./backend/server-status");
+    const now = Date.now(), at = (min: number) => new Date(now - min * 60_000).toISOString();
+    const mk = (last: string | null) => ({ id: 1, name: "L", created_at: at(9999), last_seen: last, payload: null });
+    expect(silentServers([mk(at(5)), mk(at(14))], now)).toHaveLength(0);
+    expect(silentServers([mk(at(16)), mk(null)], now)).toHaveLength(1);
+  });
+});

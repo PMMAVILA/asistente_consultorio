@@ -4,6 +4,9 @@ import { paymentsStore } from "@/lib/payments";
 import { periodRange } from "@/lib/reports";
 import { useBrand } from "@/lib/brand";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { isRemote } from "@/lib/backend/config";
+import { ago, fetchServers, silentServers } from "@/lib/backend/server-status";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { agendaStore } from "@/lib/agenda-store";
 import { STATUS_LABEL, hm, type ApptStatus } from "@/lib/agenda";
@@ -37,6 +40,16 @@ export default function Inicio() {
   const user = currentUser(session, mod);
   const docs = useDoctors();
   const brand = useBrand();
+  const [silent, setSilent] = useState<{ name: string; ms: number }[]>([]);
+  const isAdmin = user?.rol === "Administrador";
+  useEffect(() => {
+    if (!isRemote || !isAdmin) return;
+    let alive = true;
+    const check = () => fetchServers().then((r) => { if (alive) setSilent(silentServers(r).map((x) => ({ name: x.name, ms: Date.now() - new Date(x.last_seen as string).getTime() }))); }).catch(() => {});
+    void check();
+    const t = setInterval(check, 5 * 60_000);
+    return () => { alive = false; clearInterval(t); };
+  }, [isAdmin]);
   const sedeActiva = resolveSede(sede, mod.sedes.map((z) => z.n));
 
   const todays = appts.filter((a) => a.date === today && a.st !== "cancelada" && a.st !== "bloqueo").sort((a, b) => a.slot - b.slot);
@@ -62,6 +75,7 @@ export default function Inicio() {
     { l: "Stock bajo", v: String(low.length), sub: low.length ? low.slice(0, 2).map((i) => i.n).join(", ") : "Todo en orden", c: low.length ? "var(--error-fg)" : undefined, h: M + "inventario", show: can("Inventario") },
   ].filter((k) => k.show);
   const alertsAll: { t: string; sub: string; h: string; icon: IconName; c: string; show: boolean }[] = [
+    ...silent.map((x) => ({ t: `El servidor «${x.name}» no avisa ${ago(x.ms)}`, sub: "Puede estar apagado o sin internet: revisa la laptop (Configuración → Respaldo → Servidor físico)", h: "/intranet/modulos/configuracion", icon: "triangle-alert" as IconName, c: "var(--error-fg)", show: true })),
     { t: `${low.length} productos con stock bajo`, sub: "Revisa el inventario y pide a proveedor", h: M + "inventario", icon: "package", c: "var(--error-fg)", show: can("Inventario") && low.length > 0 },
     { t: `${owedCount} ${owedCount === 1 ? "cuenta por cobrar" : "cuentas por cobrar"} · ${money(pendTotal)}`, sub: "Tratamientos con saldo pendiente: registra el pago desde Finanzas", h: M + "finanzas", icon: "wallet", c: "var(--warning-fg)", show: can("Finanzas") && owedCount > 0 },
     { t: `${unconfirmed} pacientes sin confirmar la cita de hoy`, sub: "Envía el recordatorio por WhatsApp", h: "/intranet/agenda", icon: "message-circle", c: "var(--warning-fg)", show: can("Agenda") && unconfirmed > 0 },

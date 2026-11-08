@@ -119,3 +119,8 @@ Todo lo anterior vale igual (los scripts son bash + systemd y funcionan en Debia
 - **Instalador:** elegir «Install» (texto). Dejar **vacía** la contraseña de root para que el usuario normal quede con `sudo`. En la selección de software **desmarcar** el entorno de escritorio y GNOME, y **marcar** «SSH server» y «standard system utilities».
 - **Si `sudo` no existe** (se puso contraseña de root): `su -` y luego `apt install sudo && usermod -aG sudo TU_USUARIO`.
 - **Docker:** `sudo apt install -y docker.io docker-compose` (o el repositorio oficial de Docker para Debian). `ufw`, `unattended-upgrades`, `rclone`, Tailscale y Cloudflare Tunnel se instalan igual.
+
+## Vigilante de red y alerta de silencio
+- **Vigilante de red** (`vigilar-red.sh`, timer cada 2 min): si no hay internet en 3 comprobaciones (~6 min) reinicia NetworkManager/systemd-networkd (como mucho cada 10 min); si pasan ~30 min sin red, reinicia la laptop (máximo 1 vez cada 6 h). Log: `journalctl -t dentassist-red`.
+  Instalar: `curl -fsSL https://www.dentalmavila.app/servidor/instalar-vigilante-red.sh | sudo BASE=https://www.dentalmavila.app bash`
+- **Alerta en Inicio**: el administrador ve un aviso si el servidor lleva más de 15 min sin reportar.

@@ -19,6 +19,12 @@ const MIN = 60_000;
 /** Avisa cada 5 min: con 12 min sin noticias ya se perdió más de un aviso. */
 export const ONLINE_MS = 12 * MIN;
 export const STALE_MS = 60 * MIN;
+/** Pasado este tiempo sin avisos, el administrador ve una alerta en Inicio. */
+export const ALERT_MS = 15 * MIN;
+
+/** Servidores que dejaron de avisar hace más de 15 minutos (los que nunca avisaron no cuentan). */
+export const silentServers = (rows: ServerRow[], now = Date.now()): ServerRow[] =>
+  rows.filter((r) => r.last_seen && now - new Date(r.last_seen).getTime() > ALERT_MS);
 
 export const worst = (a: Level, b: Level): Level => { const o: Level[] = ["none", "ok", "warn", "bad"]; return o.indexOf(b) > o.indexOf(a) ? b : a; };
 
