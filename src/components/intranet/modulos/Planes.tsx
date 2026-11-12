@@ -1,5 +1,4 @@
 "use client";
-import { settleFinishedAppts } from "@/lib/settle-appt";
 import Link from "next/link";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { useState } from "react";
@@ -149,7 +148,6 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
     if (amt > 0 && disc.t !== "" && (disc.err || !(disc.total > 0))) return toast(disc.err || "El descuento cubre todo el monto: el cobro debe ser mayor a S/ 0");
     const d = discountLines([{ concept: item.name, amount: amt }], discOn ? disc : undefined)[0];
     if (amt > 0) addPayment({ patient: pac, concept: d.concept, amount: d.amount, method, date: todayISO(), itemId: item.id, patientId: pid });
-    if (amt > 0) settleFinishedAppts(pid);
     patch((pl) => discountItems(withSession ? applyLines(pl, [{ planItem: item.id, amount: d.amount }]) : payItem(pl, item.id, d.amount), [{ id: item.id, amt: d.share }]));
     if (discOn) commitDiscount(disc);
     toast(withSession ? `Sesión ${Math.min(item.total, item.done + 1)} de ${item.total} registrada${amt > 0 ? ` · cobro ${money0(d.amount)}` : ""}${discOn ? ` · descuento ${disc.label}` : ""}` : `Pago registrado · ${money0(d.amount)}${discOn ? ` · descuento ${disc.label}` : ""}`);
