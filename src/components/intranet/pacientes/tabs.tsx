@@ -3,7 +3,7 @@ import ItemPayments from "../ItemPayments";
 import PaymentFix from "../PaymentFix";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import Icon, { type IconName } from "@/components/ui/Icon";
-import { hm, statusKey, statusText } from "@/lib/agenda";
+import { STATUS_LABEL, hm } from "@/lib/agenda";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
 import { modStore, useMod } from "@/lib/mod";
@@ -192,7 +192,7 @@ export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean 
       {next.map((c) => (
         <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
           <span className="tnum"><b>{labelShort(c.date)} {hm(c.slot)}</b> · {c.s}</span>
-          <span style={{ padding: "3px 9px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: `var(--st-${statusKey(c)}-bg)`, color: `var(--st-${statusKey(c)}-fg)` }}>{statusText(c)}</span>
+          <span style={{ padding: "3px 9px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: `var(--st-${c.st}-bg)`, color: `var(--st-${c.st}-fg)` }}>{STATUS_LABEL[c.st]}</span>
         </div>
       ))}
       {next.length === 0 && <span style={{ fontSize: 13, color: "var(--ink-500)" }}>Sin citas próximas</span>}

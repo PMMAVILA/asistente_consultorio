@@ -23,10 +23,6 @@ export const STATUS_LABEL: Record<ApptStatus, string> = {
   bloqueo: "Bloqueado",
 };
 
-/** Una cita cuya atención ya terminó pero aún no se cobra sigue en "en-sala" en la base; en pantalla se muestra "Por cobrar". */
-export const statusKey = (a: { st: ApptStatus; t1?: string }): ApptStatus | "por-cobrar" => (a.st === "en-sala" && a.t1 ? "por-cobrar" : a.st);
-export const statusText = (a: { st: ApptStatus; t1?: string }): string => (statusKey(a) === "por-cobrar" ? "Por cobrar" : STATUS_LABEL[a.st]);
-
 export interface Appt {
   id: number;
   /** YYYY-MM-DD, hora de Lima */

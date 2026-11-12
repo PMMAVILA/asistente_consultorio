@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Icon from "@/components/ui/Icon";
-import { type Appt, STATUS_LABEL, apptWhenShort, hm, statusKey } from "@/lib/agenda";
+import { type Appt, STATUS_LABEL, apptWhenShort, hm } from "@/lib/agenda";
 import { agendaStore, patchAppt, removeAppts } from "@/lib/agenda-store";
 import { balanceFor, confirmAppt, reactivateAppt, startAttention } from "@/lib/agenda-actions";
 import { inProgress, isClosed, limaHM, minutesBetween } from "@/lib/attention";
@@ -72,10 +72,10 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <b style={{ fontSize: 18 }}>{compact ? a.p : "Detalle de cita"}</b>
         {compact
-          ? <StatusPill st={a.st} done={!!a.t1} />
+          ? <StatusPill st={a.st} />
           : onClose && <button type="button" onClick={onClose} aria-label="Cerrar" style={{ cursor: "pointer", background: "transparent", border: 0, color: "inherit" }}><Icon name="x" /></button>}
       </div>
-      {!compact && <><StatusPill st={a.st} done={!!a.t1} />
+      {!compact && <><StatusPill st={a.st} />
         <div><b style={{ fontSize: 20 }}>{a.p}</b><div className="tnum" style={{ color: "var(--ink-500)", fontSize: 14 }}>{labelShort(a.date)} · {hm(a.slot)}–{hm(a.slot + a.dur)}</div></div></>}
       {alerts.length > 0 && (
         <div role="note" style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", borderRadius: 12, background: "var(--error-bg)" }}>
@@ -165,9 +165,8 @@ const stepBtn = (disabled: boolean): React.CSSProperties => ({ cursor: disabled 
 
 const ghost = (disabled: boolean): React.CSSProperties => ({ cursor: disabled ? "not-allowed" : "pointer", border: 0, padding: 12, minHeight: 46, borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)", textAlign: "center", background: "transparent", color: disabled ? "var(--ink-300)" : "inherit", fontWeight: 700, fontSize: 14, fontFamily: "inherit" });
 
-export function StatusPill({ st, done }: { st: Appt["st"]; done?: boolean }) {
-  const key = statusKey({ st, t1: done ? "x" : undefined });
-  return <span style={{ alignSelf: "flex-start", whiteSpace: "nowrap", padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: `var(--st-${key}-bg)`, color: `var(--st-${key}-fg)` }}>{key === "por-cobrar" ? "Por cobrar" : STATUS_LABEL[st]}</span>;
+export function StatusPill({ st }: { st: Appt["st"] }) {
+  return <span style={{ alignSelf: "flex-start", whiteSpace: "nowrap", padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: `var(--st-${st}-bg)`, color: `var(--st-${st}-fg)` }}>{STATUS_LABEL[st]}</span>;
 }
 
 /** Detalle de un bloqueo de horario (almuerzo, reunión…): ajustar su duración o quitarlo. */

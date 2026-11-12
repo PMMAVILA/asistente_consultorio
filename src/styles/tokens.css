@@ -5,7 +5,7 @@
   --accent-500:#F5A524;--accent-100:#FDEBC8;
   --ink-900:#10241B;--ink-700:#2F443A;--ink-500:#4A5F55;--ink-300:#9DB0A6;--line:#DCE5E0;--surface:#FFFFFF;--bone:#FBFAF7;--muted:#F1F5F2;
   --success-bg:#DDF5E8;--success-fg:#0B6B3F;--warning-bg:#FDF0D0;--warning-fg:#8A5A00;--error-bg:#FBE0DD;--error-fg:#B42318;--info-bg:#DDEBFB;--info-fg:#1A56A8;
-  --st-pendiente-bg:#FDF0D0;--st-pendiente-fg:#8A5A00;--st-confirmada-bg:#DDF5E8;--st-confirmada-fg:#0B6B3F;--st-por-cobrar-bg:var(--success-bg);--st-por-cobrar-fg:var(--success-fg);--st-en-sala-bg:#DDEBFB;--st-en-sala-fg:#1A56A8;
+  --st-pendiente-bg:#FDF0D0;--st-pendiente-fg:#8A5A00;--st-confirmada-bg:#DDF5E8;--st-confirmada-fg:#0B6B3F;--st-en-sala-bg:#DDEBFB;--st-en-sala-fg:#1A56A8;
   --st-atendida-bg:#E7ECE9;--st-atendida-fg:#33453C;--st-cancelada-bg:#FBE0DD;--st-cancelada-fg:#B42318;--st-no-show-bg:#F3DDF0;--st-no-show-fg:#8A2A7A;--st-reprogramada-bg:#FFE6D2;--st-reprogramada-fg:#9A4A0A;--st-bloqueo-bg:#E9ECEA;--st-bloqueo-fg:#4A5A52;
   --font-sans:'Plus Jakarta Sans',system-ui,sans-serif;--font-display:var(--font-sans);
   --fs-xs:12px;--fs-sm:14px;--fs-md:16px;--fs-lg:18px;--fs-xl:22px;--fs-2xl:28px;--fs-3xl:38px;--fs-4xl:52px;

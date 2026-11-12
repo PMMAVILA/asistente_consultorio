@@ -9,7 +9,7 @@ import { isRemote } from "@/lib/backend/config";
 import { ago, fetchServers, silentServers } from "@/lib/backend/server-status";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { agendaStore } from "@/lib/agenda-store";
-import { hm, statusKey, statusText, type ApptStatus } from "@/lib/agenda";
+import { STATUS_LABEL, hm, type ApptStatus } from "@/lib/agenda";
 import { dayWindow, scheduleOf } from "@/lib/schedule";
 import { labelLong } from "@/lib/dates";
 import { useToday } from "@/lib/hooks";
@@ -21,7 +21,7 @@ import { currentUser, resolveSede, sedeStore, sessionStore } from "@/lib/session
 import s from "./inicio.module.css";
 
 const money = (n: number) => "S/ " + Number(n || 0).toLocaleString("en-US");
-const tone = (a: { st: ApptStatus; t1?: string }): [string, string] => [`var(--st-${statusKey(a)}-bg)`, `var(--st-${statusKey(a)}-fg)`];
+const tone = (st: ApptStatus): [string, string] => [`var(--st-${st}-bg)`, `var(--st-${st}-fg)`];
 
 function greeting() {
   const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Lima", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
@@ -115,7 +115,7 @@ export default function Inicio() {
             </div>
             {todays.length === 0 && <div className={s.empty}>No hay citas para hoy.</div>}
             {todays.map((a) => {
-              const [bg, fg] = tone(a);
+              const [bg, fg] = tone(a.st);
               const doc = docs.find((d) => d.id === a.doc)?.name ?? "";
               return (
                 <Link key={a.id} href="/intranet/agenda" className={s.row}>
@@ -124,7 +124,7 @@ export default function Inicio() {
                     <b style={{ fontSize: 14 }}>{a.p}</b>
                     <div style={{ fontSize: 12, color: "var(--ink-500)" }}>{a.s} · {doc}</div>
                   </div>
-                  <span style={{ padding: "5px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: bg, color: fg }}>{statusText(a)}</span>
+                  <span style={{ padding: "5px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: bg, color: fg }}>{STATUS_LABEL[a.st]}</span>
                 </Link>
               );
             })}
