@@ -1,4 +1,5 @@
 "use client";
+import { settleFinishedAppts } from "@/lib/settle-appt";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -258,6 +259,7 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
     const payLines = chosen.map((c) => ({ concept: c.item.name, amount: num(lines[c.key].amount), itemId: c.item.id }));
     const dl = discountLines(payLines, disc.t ? disc : undefined);
     addPayments(dl.map((d) => ({ concept: d.concept, amount: d.amount, ...(d.line.itemId ? { itemId: d.line.itemId } : {}) })), { patient: p.name, method, date: appt ? apptWhenShort(appt) : todayISO(), patientId: p.id, ...(appt ? { apptId: appt.id } : {}), ...(day !== todayISO() ? { at: atOnDay(new Date().toISOString(), day) } : {}) });
+    settleFinishedAppts(p.id);
     plansStore.update((all) => {
       let plan = all[p.id];
       if (!plan) return all;

@@ -5,6 +5,7 @@ import { PAY_METHODS, type PayMethod, type Payment, addPayment, money, paymentsS
 import { type Range, limaDateOf } from "./reports";
 import { limaHM } from "./attention";
 import { todayISO } from "./dates";
+import { settleFinishedAppts } from "./settle-appt";
 
 /** Cobros cuya fecha (Lima) cae dentro del rango, de los más recientes a los más antiguos. */
 export function paymentsInRange(list: Payment[], range: Range | null): Payment[] {
@@ -91,6 +92,7 @@ export function deletePayment(p: Payment) {
 export function chargeToItem(i: { patientId: number; patient: string; itemId: string; concept: string; amount: number; method: PayMethod; date: string; /** instante del cobro (por defecto, ahora): para pagos retroactivos */ at?: string; disc?: DiscResult }): Payment {
   const d = discountLines([{ concept: i.concept, amount: i.amount }], i.disc)[0];
   const pay = addPayment({ patient: i.patient, concept: d.concept, amount: d.amount, method: i.method, date: i.date, ...(i.at ? { at: i.at } : {}), itemId: i.itemId, patientId: i.patientId });
+  if (d.amount > 0) settleFinishedAppts(i.patientId);
   plansStore.update((all) => (all[i.patientId] ? { ...all, [i.patientId]: discountItems(payItem(all[i.patientId], i.itemId, d.amount), [{ id: i.itemId, amt: d.share }]) } : all));
   return pay;
 }
