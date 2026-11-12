@@ -1,7 +1,7 @@
 "use client";
 import { type Appt, type ApptStatus, STATUS_LABEL, apptWhenShort, clash, generateSeries, hm, hoursError, isClosedDay, slotOf, SLOTS, type SeriesRule } from "./agenda";
 import { addAppts, agendaStore, patchAppt, removeAppts } from "./agenda-store";
-import { checkResize, minutesBetween } from "./attention";
+import { checkResize, inProgress, minutesBetween } from "./attention";
 import { addDays, isISODate } from "./dates";
 import { newId } from "./ids";
 import { mediaStore, resolveMedia, sessionValue } from "./media";
@@ -21,9 +21,9 @@ export function priceFor(a: Pick<Appt, "s">): number {
   return n > 0 ? n : DEFAULT_PRICE;
 }
 
-/** Saldo pendiente de la cita: precio − cobros registrados (0 si ya fue atendida). */
+/** Saldo de la cita: precio − cobros registrados. La agenda solo controla la disponibilidad: el detalle financiero está en Finanzas. */
 export function balanceFor(a: Appt, paid: number): number {
-  return a.st === "atendida" ? 0 : Math.max(0, priceFor(a) - paid);
+  return Math.max(0, priceFor(a) - paid);
 }
 
 export function confirmAppt(id: number) {
@@ -51,9 +51,14 @@ export function rescheduleAppt(a: Appt, to: { date: string; slot: number; doc: n
   enqueue({ kind: "reprogramacion", channel: "whatsapp", patient: a.p, phone: a.phone, apptId: a.id, text: `Tu cita se reprogramó para el ${apptWhenShort({ date: to.date, slot: to.slot })}.` });
 }
 
+/** Cobrar no cierra una atención en curso (se cierra con «Finalizar atención»); una cita que nunca se inició se da por atendida al cobrarla. */
+function closeIfNotInProgress(a: Appt) {
+  if (!inProgress(a)) patchAppt(a.id, { st: "atendida" });
+}
+
 export function chargeAppt(a: Appt, amount: number, method: PayMethod) {
   const p = addPayment({ apptId: a.id, patient: a.p, concept: a.s, amount, method, date: apptWhenShort(a) });
-  patchAppt(a.id, { st: "atendida" });
+  closeIfNotInProgress(a);
   return p;
 }
 
@@ -73,7 +78,7 @@ export function chargeSession(a: Appt, lines: SessionLine[], method: PayMethod, 
     plansStore.update((all) => (all[patientId] ? { ...all, [patientId]: discountItems(applyLines(all[patientId], linked), linked.map((l) => ({ id: l.planItem, amt: l.share }))) } : all));
   }
   commitDiscount(disc);
-  patchAppt(a.id, { st: "atendida" });
+  closeIfNotInProgress(a);
   return pays;
 }
 
@@ -158,10 +163,10 @@ export function startAttention(a: Appt) {
   patchAppt(a.id, { t0: new Date().toISOString(), t1: undefined, st: "en-sala" });
 }
 
-/** Marca el fin real de la atención; no cambia el estado (queda por cobrar). */
+/** Marca el fin real de la atención y la cita queda atendida (el cobro se ve y se registra en Finanzas). */
 export function finishAttention(a: Appt): number {
   const now = new Date().toISOString();
-  patchAppt(a.id, { t1: now });
+  patchAppt(a.id, { t1: now, st: "atendida" });
   return a.t0 ? minutesBetween(a.t0, now) : 0;
 }
 

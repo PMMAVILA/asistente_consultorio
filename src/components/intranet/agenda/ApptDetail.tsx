@@ -134,7 +134,7 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
       )}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontWeight: 700, fontSize: 14 }}>
         <button type="button" disabled={!open} onClick={onResched} style={ghost(!open)}>Reprogramar</button>
-        <button type="button" disabled={a.st === "cancelada" || a.st === "atendida"} onClick={onPay} style={ghost(a.st === "cancelada" || a.st === "atendida")}>Cobrar</button>
+        <button type="button" disabled={a.st === "cancelada"} onClick={onPay} style={ghost(a.st === "cancelada")}>Cobrar</button>
       </div>
       {a.st !== "cancelada" && a.st !== "atendida" && (
         <button type="button" onClick={onCancel} style={{ cursor: "pointer", background: "transparent", border: 0, textAlign: "center", color: "var(--error-fg)", fontWeight: 700, fontSize: 14, minHeight: 44, fontFamily: "inherit" }}>Cancelar cita</button>
