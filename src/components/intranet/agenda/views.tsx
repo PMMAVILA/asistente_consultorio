@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Icon from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/kit";
-import { type Appt, SLOTS, STATUS_LABEL, type ApptStatus, hm, hoursError } from "@/lib/agenda";
+import { type Appt, SLOTS, STATUS_LABEL, type ApptStatus, hm, hoursError, statusKey, statusText } from "@/lib/agenda";
 import { inProgress } from "@/lib/attention";
 import { toast } from "@/lib/toast";
 import { labelShort } from "@/lib/dates";
@@ -120,7 +120,7 @@ export function AgendaDesktop({ ctx }: { ctx: AgendaCtx }) {
                 const live = inProgress(a);
                 return (
                 <div key={a.id} role="button" tabIndex={0} draggable aria-pressed={selId === a.id}
-                  aria-label={`${a.p}, ${a.s}, ${hm(a.slot)}, ${d.name}, ${STATUS_LABEL[a.st]}`}
+                  aria-label={`${a.p}, ${a.s}, ${hm(a.slot)}, ${d.name}, ${statusText(a)}`}
                   onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(a.id)); setDragId(a.id); }}
                   onDragEnd={() => setDragId(null)}
                   onKeyDown={(e) => onKey(e, a)}
@@ -191,7 +191,7 @@ export function AgendaMobile({ ctx }: { ctx: AgendaCtx }) {
               <b>{a.p}</b>
               <span style={{ display: "block", color: "var(--ink-500)", fontSize: 12 }}>{a.s}{a.web ? " · Web" : ""} · {short(docs.find((d) => d.id === a.doc)?.name ?? "")}</span>
             </span>
-            <span style={{ whiteSpace: "nowrap", padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: `var(--st-${a.st}-bg)`, color: `var(--st-${a.st}-fg)` }}>{STATUS_LABEL[a.st]}</span>
+            <span style={{ whiteSpace: "nowrap", padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: `var(--st-${statusKey(a)}-bg)`, color: `var(--st-${statusKey(a)}-fg)` }}>{statusText(a)}</span>
           </button>
         ))}
         {list.length === 0 && (
