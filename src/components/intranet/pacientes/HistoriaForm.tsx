@@ -11,6 +11,7 @@ import { useMod } from "@/lib/mod";
 import { type Patient, samePatientName } from "@/lib/patients";
 import { money, paymentsStore } from "@/lib/payments";
 import { currentUser, sessionStore } from "@/lib/session";
+import { clearDraft, composeProcedure, sessionDraftStore } from "@/lib/session-draft";
 import { toast } from "@/lib/toast";
 
 /**
@@ -31,7 +32,9 @@ export default function HistoriaForm({ p, appt, autoFocus, onDone }: { p: Patien
   const [date, setDate] = useState(firstAppt?.date ?? todayISO());
   const [doc, setDoc] = useState(docOf(firstAppt));
   const [apptId, setApptId] = useState(firstAppt ? String(firstAppt.id) : "");
-  const [text, setText] = useState("");
+  const [drafts] = sessionDraftStore.useStore();
+  // El procedimiento arranca con lo automático de la sesión (sesiones del plan, materiales) y las notas del médico: un solo registro.
+  const [text, setText] = useState(() => composeProcedure(drafts[p.id]));
   const [manual, setManual] = useState("");
   const [tried, setTried] = useState(false);
   const mine = payments.filter((x) => samePatientName(x.patient, p.name));
@@ -51,6 +54,7 @@ export default function HistoriaForm({ p, appt, autoFocus, onDone }: { p: Patien
   function save() {
     if (!ok) return setTried(true);
     addNote(p.id, text.trim(), date, { ...(doc ? { doc } : {}), ...(apptId ? { apptId: Number(apptId) } : {}), ...(aporteManual !== undefined ? { aporte: aporteManual } : {}), ...(session?.userId ? { author: session.userId } : {}) });
+    clearDraft(p.id);
     setText(""); setManual(""); setTried(false);
     toast("Procedimiento agregado a la historia clínica");
     onDone?.();
@@ -75,7 +79,7 @@ export default function HistoriaForm({ p, appt, autoFocus, onDone }: { p: Patien
           </select>
         </label>
       </div>
-      <label style={labelStyle}>Procedimiento (narración de la sesión)
+      <label style={labelStyle}>Procedimiento (automático + notas del médico; puedes completarlo)
         <textarea value={text} autoFocus={autoFocus} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Ej. Conductometría: lima 10 (18 mm). Se instrumentó hasta la lima 40 (18 mm). Irrigación con hipoclorito puro." style={{ ...fieldStyle, height: "auto", minHeight: 96, padding: "10px 14px", fontSize: 15, resize: "vertical", fontFamily: "inherit" }} />
       </label>
       {tried && text.trim().length < 3 && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>Escribe el procedimiento realizado.</div>}

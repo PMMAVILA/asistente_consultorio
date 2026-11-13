@@ -26,6 +26,7 @@ import { apptCode, receiptGroup, sessionGroup } from "@/lib/receipts";
 import { openSessionReceipt } from "@/lib/receipts-open";
 import { toast } from "@/lib/toast";
 import { useState } from "react";
+import { composeProcedure, isEmptyDraft, recordSession, sessionDraftStore, setGeneralNote, setItemNote, unrecordSession } from "@/lib/session-draft";
 import Link from "next/link";
 import s from "./pac.module.css";
 
@@ -226,18 +227,22 @@ export interface PlanSeed { name: string; total: number; price: number }
 export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: TreatmentPlan | undefined; onCreate: (seed?: PlanSeed[]) => void; onPay: (itemId?: string) => void }) {
   const canFixPlan = useCanFixPayments();
   const [mod] = modStore.useStore();
+  const [drafts] = sessionDraftStore.useStore();
+  const draft = drafts[p.id];
   const mine = mod.planes.filter((x) => x.pac.toLowerCase() === p.name.toLowerCase());
   const items = planItems(plan);
   const pct = plan ? Math.min(100, Math.round((plan.done / Math.max(1, plan.total)) * 100)) : 0;
   function session(it: PlanItem) {
     if (it.done >= it.total) return toast(`${it.name} ya tiene todas sus sesiones`);
     plansStore.update((all) => ({ ...all, [p.id]: advance(all[p.id], [it.id]) }));
+    recordSession(p.id, { itemId: it.id, name: it.name, no: it.done + 1, total: it.total });
     toast(`Sesión registrada · ${it.name} ${it.done + 1} de ${it.total}`);
   }
   function undoSession(it: PlanItem) {
     if (it.done <= 0) return;
     const prev = plansStore.get()[p.id];
     plansStore.update((all) => ({ ...all, [p.id]: unadvance(all[p.id], it.id) }));
+    unrecordSession(p.id, it.id, it.done);
     toast(`Última sesión de ${it.name} quitada · ${it.done - 1} de ${it.total}`, () => plansStore.update((all) => ({ ...all, [p.id]: prev })));
   }
   function remove(it: PlanItem) {
@@ -264,6 +269,12 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
               <Link href={`/intranet/agenda?nueva=${encodeURIComponent(p.name)}&serie=1`} style={{ ...outlineBtn, display: "flex", alignItems: "center" }}>Agendar sesiones en serie</Link>
             </div>
           </div>
+          <div style={{ ...card, background: "var(--brand-50)", boxShadow: "inset 0 0 0 1.5px var(--brand-200)" }}>
+            <b style={{ fontSize: 16 }}>Procedimiento de la sesión</b>
+            <span style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>Se arma solo con las sesiones que registras y los materiales; suma aquí tus notas. Todo se guarda como un único registro en la historia clínica al finalizar la atención.</span>
+            {!isEmptyDraft(draft) && <pre style={{ margin: 0, padding: "10px 12px", borderRadius: 12, background: "var(--surface)", fontFamily: "inherit", fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{composeProcedure(draft)}</pre>}
+            <textarea aria-label="Notas generales del médico" value={draft?.general ?? ""} onChange={(e) => setGeneralNote(p.id, e.target.value)} rows={2} placeholder="Notas generales del médico para esta sesión (opcional)" style={{ ...fieldStyle, height: "auto", minHeight: 64, padding: "10px 14px", fontSize: 15, resize: "vertical", fontFamily: "inherit" }} />
+          </div>
           {items.map((it) => {
             const v = Math.min(100, Math.round((it.done / Math.max(1, it.total)) * 100));
             const pv = Math.min(100, Math.round(((it.paid ?? 0) / Math.max(1, it.price)) * 100));
@@ -285,6 +296,7 @@ export function TabPlan({ p, plan, onCreate, onPay }: { p: Patient; plan: Treatm
                   {it.done > 0 && canFixPlan && <button type="button" onClick={() => undoSession(it)} style={outlineBtn} title="Corrige una sesión registrada por error">Quitar última sesión</button>}
                   <button type="button" onClick={() => remove(it)} style={{ ...outlineBtn, color: "var(--error-fg)" }}>Quitar</button>
                 </div>
+                <textarea aria-label={`Nota del médico sobre ${it.name}`} value={draft?.notes[it.id]?.text ?? ""} onChange={(e) => setItemNote(p.id, it.id, it.name, e.target.value)} rows={2} placeholder="Nota del médico sobre este tratamiento (se suma al procedimiento de la sesión)" style={{ ...fieldStyle, height: "auto", minHeight: 56, padding: "10px 14px", fontSize: 14, resize: "vertical", fontFamily: "inherit" }} />
                 <ItemPayments pid={p.id} itemId={it.id} />
               </div>
             );

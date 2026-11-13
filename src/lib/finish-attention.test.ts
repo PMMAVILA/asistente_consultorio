@@ -27,5 +27,7 @@ describe("la agenda solo controla la disponibilidad", () => {
     chargeSession(agendaStore.get().appts[0], [{ concept: "Profilaxis adulto", amount: 50, planItem: "it1" }], "Efectivo", 7);
     chargeSession(agendaStore.get().appts[1], [{ concept: "Profilaxis adulto", amount: 50, planItem: "it1" }], "Efectivo", 7);
     expect(agendaStore.get().appts.map((a) => a.st)).toEqual(["en-sala", "atendida"]);
+    const { sessionDraftStore, composeProcedure } = await import("./session-draft");
+    expect(composeProcedure(sessionDraftStore.get()[7])).toBe("• Profilaxis adulto · sesión 1 de 1");
   });
 });

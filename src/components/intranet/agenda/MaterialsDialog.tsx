@@ -6,6 +6,7 @@ import { finishAttention } from "@/lib/agenda-actions";
 import { liquidateMaterials, matError } from "@/lib/materials";
 import { useMod } from "@/lib/mod";
 import { patientOf, patientsStore } from "@/lib/patients";
+import { addMaterialsLine } from "@/lib/session-draft";
 import HistoriaForm from "../pacientes/HistoriaForm";
 import { toast } from "@/lib/toast";
 
@@ -33,6 +34,7 @@ export default function MaterialsDialog({ a, finish, sheet, onClose }: { a: Appt
     if (withMaterials && lines.length) {
       const r = liquidateMaterials({ apptId: a.id, patient: a.p, service: a.s }, parsed);
       if ("error" in r) return toast(r.error);
+      if (patient) addMaterialsLine(patient.id, lines.map((l) => { const it = data.inv.find((i) => i.id === l.invId); return `${it?.n} ×${l.qty} ${it?.u}`; }).join("; "));
       msg += `${msg ? " · " : ""}${lines.length} ${lines.length === 1 ? "material liquidado" : "materiales liquidados"}, stock actualizado`;
       if (r.low.length) msg += ` · stock bajo: ${r.low.join(", ")}`;
     }

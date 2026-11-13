@@ -7,7 +7,8 @@ import { newId } from "./ids";
 import { mediaStore, resolveMedia, sessionValue } from "./media";
 import { enqueue } from "./outbox";
 import { discountLines } from "./charge-discount";
-import { applyLines, discountItems, plansStore } from "./clinical";
+import { applyLines, discountItems, planItems, plansStore } from "./clinical";
+import { recordSession } from "./session-draft";
 import { type DiscResult, commitDiscount } from "./discounts";
 import { type PayMethod, type Payment, addPayment, addPayments, paymentsStore } from "./payments";
 import { patientsStore } from "./patients";
@@ -75,6 +76,8 @@ export function chargeSession(a: Appt, lines: SessionLine[], method: PayMethod, 
   const pays = addPayments(dl.map((d) => ({ concept: d.concept, amount: d.amount, ...(d.line.planItem && patientId !== undefined ? { itemId: d.line.planItem } : {}) })), { apptId: a.id, patient: a.p, method, date: apptWhenShort(a), ...(patientId !== undefined ? { patientId } : {}) });
   const linked = dl.filter((d): d is typeof d & { line: SessionLine & { planItem: string } } => !!d.line.planItem).map((d) => ({ planItem: d.line.planItem, amount: d.amount, share: d.share }));
   if (patientId !== undefined && linked.length) {
+    // Cada tratamiento del plan hecho en la sesión queda anotado en el procedimiento (se guarda al finalizar la atención).
+    for (const it of planItems(plansStore.get()[patientId])) if (linked.some((l) => l.planItem === it.id) && it.done < it.total) recordSession(patientId, { itemId: it.id, name: it.name, no: it.done + 1, total: it.total });
     plansStore.update((all) => (all[patientId] ? { ...all, [patientId]: discountItems(applyLines(all[patientId], linked), linked.map((l) => ({ id: l.planItem, amt: l.share }))) } : all));
   }
   commitDiscount(disc);

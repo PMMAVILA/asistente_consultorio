@@ -1,4 +1,5 @@
 "use client";
+import { recordSession } from "@/lib/session-draft";
 import Link from "next/link";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { useState } from "react";
@@ -147,6 +148,7 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
     if (withSession && finished) return toast("Las sesiones de este tratamiento ya están completas");
     if (amt > 0 && disc.t !== "" && (disc.err || !(disc.total > 0))) return toast(disc.err || "El descuento cubre todo el monto: el cobro debe ser mayor a S/ 0");
     const d = discountLines([{ concept: item.name, amount: amt }], discOn ? disc : undefined)[0];
+    if (withSession) recordSession(pid, { itemId: item.id, name: item.name, no: item.done + 1, total: item.total });
     if (amt > 0) addPayment({ patient: pac, concept: d.concept, amount: d.amount, method, date: todayISO(), itemId: item.id, patientId: pid });
     patch((pl) => discountItems(withSession ? applyLines(pl, [{ planItem: item.id, amount: d.amount }]) : payItem(pl, item.id, d.amount), [{ id: item.id, amt: d.share }]));
     if (discOn) commitDiscount(disc);
