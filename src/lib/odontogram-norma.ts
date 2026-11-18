@@ -83,7 +83,9 @@ export interface Finding {
 /** Observación libre (hallazgos que el odontograma no describe): solo se agregan, con fecha y autor; también en el inicial ya fijado. */
 export interface Obs { id: string; text: string; at: string; by?: string; tooth?: number }
 export interface Chart { items: Finding[]; spec: string; obs?: Obs[]; log: { at: string; by?: string; text: string }[]; /** fijado: ya no se modifica (odontograma inicial) */ locked?: { at: string; by?: string } }
-export interface OdoV2 { initial: Chart; evolution: Chart }
+/** Copia histórica de un odontograma en un momento dado (se conserva aunque el administrador luego lo cambie o elimine). */
+export interface Copia { id: string; at: string; by?: string; cual: "initial" | "evolution"; motivo: string; chart: Chart; /** fecha de expedición (AAAA-MM-DD) si fue una impresión */ expedicion?: string }
+export interface OdoV2 { initial: Chart; evolution: Chart; /** copias históricas (más recientes al final) */ historial?: Copia[] }
 export const emptyChart = (): Chart => ({ items: [], spec: "", log: [] });
 export const emptyV2 = (): OdoV2 => ({ initial: emptyChart(), evolution: emptyChart() });
 
@@ -252,4 +254,20 @@ export function observar(c: Chart, text: string, by?: string, tooth?: number, ah
   if (!t) return c;
   const o: Obs = { id: nuevoId(), text: t, at: ahora, ...(by ? { by } : {}), ...(tooth !== undefined && validTooth(tooth) ? { tooth } : {}) };
   return { ...c, obs: [...(c.obs ?? []), o], log: [...c.log, { at: ahora, by, text: `Observación${o.tooth ? ` (pieza ${o.tooth})` : ""}: ${t}` }] };
+}
+
+/** Solo el administrador: reabre el odontograma inicial fijado para poder modificarlo (queda constancia). */
+export function reabrir(c: Chart, by?: string, ahora = new Date().toISOString()): Chart {
+  if (!c.locked) return c;
+  const { locked: _l, ...rest } = c; void _l;
+  return { ...rest, log: [...c.log, { at: ahora, by, text: "El administrador reabrió el odontograma inicial para modificarlo" }] };
+}
+/** Solo el administrador: elimina todo lo graficado del odontograma (queda constancia: se conserva el registro de cambios). */
+export function reiniciar(c: Chart, by?: string, ahora = new Date().toISOString()): Chart {
+  return { items: [], spec: "", log: [...c.log, { at: ahora, by, text: "El administrador eliminó el odontograma" }] };
+}
+/** Guarda una copia histórica (máximo 60: las más antiguas se descartan). */
+export function copiar(v: OdoV2, cual: "initial" | "evolution", motivo: string, by?: string, expedicion?: string, ahora = new Date().toISOString()): OdoV2 {
+  const c: Copia = { id: nuevoId(), at: ahora, cual, motivo, chart: JSON.parse(JSON.stringify(v[cual])), ...(by ? { by } : {}), ...(expedicion ? { expedicion } : {}) };
+  return { ...v, historial: [...(v.historial ?? []), c].slice(-60) };
 }

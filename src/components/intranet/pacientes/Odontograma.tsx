@@ -3,11 +3,14 @@ import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Modal, btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
 import { useMediaQuery } from "@/lib/media-query";
-import { addNote, odontogramStore } from "@/lib/clinical";
+import { addNote, filesStore, odontogramStore } from "@/lib/clinical";
+import { newId } from "@/lib/ids";
+import { odontogramPng } from "@/lib/odontogram-image";
+import { saveFileBlob, sizeLabel } from "@/lib/patient-files";
 import { labelShort, todayISO } from "@/lib/dates";
 import { useMod } from "@/lib/mod";
 import {
-  CATALOGO, COLOR_HEX, DEF, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, fijar, isUpperTooth, nuevoId, observar, poner, quitar, textoHallazgo, validTooth,
+  CATALOGO, COLOR_HEX, DEF, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, copiar, fijar, isUpperTooth, nuevoId, observar, poner, quitar, reabrir, reiniciar, textoHallazgo, validTooth,
 } from "@/lib/odontogram-norma";
 import type { Patient } from "@/lib/patients";
 import { currentUser, sessionStore } from "@/lib/session";
@@ -44,6 +47,29 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
   const siglaAct = def.siglas ? (def.siglas.includes(sigla) ? sigla : def.siglas[0]) : def.sigla;
   const hasLegacy = !rec?.v2 && !!rec && Object.keys(rec.t ?? {}).length > 0;
   const by = me?.nom;
+  const isAdmin = me?.rol === "Administrador";
+  const [adminAct, setAdminAct] = useState<null | "reabrir" | "eliminar">(null);
+  const [print, setPrint] = useState<string | null>(null);
+  const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");
+  const saveV2 = (fn: (v: OdoV2) => OdoV2) => odontogramStore.update((a) => ({ ...a, [p.id]: { ...a[p.id], t: a[p.id]?.t ?? {}, v2: fn(a[p.id]?.v2 ?? emptyV2()), at: Date.now() } }));
+  /** Copia histórica: queda en el odontograma y como imagen en el archivo personal del paciente. */
+  async function archivar(cual: "initial" | "evolution", ch: Chart, motivo: string, expedicion?: string) {
+    saveV2((v) => copiar(v, cual, motivo, by, expedicion));
+    try {
+      const nombre = cual === "initial" ? "inicial" : "evolución";
+      const blob = await odontogramPng({
+        svg: renderToStaticMarkup(<OdoChart items={ch.items} forPrint />), title: `ODONTOGRAMA ${cual === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}`,
+        subtitle: `${p.name}${p.dni ? " · DNI " + p.dni : ""} · ${motivo} · ${fechaCorta(todayISO())}`, lines: ch.items.map(textoHallazgo), spec: ch.spec,
+        obs: (ch.obs ?? []).map((x) => `${x.tooth ? "Pieza " + x.tooth + ": " : ""}${x.text}`), ...(expedicion ? { expedicion: fechaCorta(expedicion) } : {}),
+      });
+      const file = new File([blob], `Odontograma ${nombre} - ${motivo} - ${todayISO()}.png`, { type: "image/png" });
+      const id = newId();
+      const r = await saveFileBlob(p.id, id, file);
+      if (!r.ok) return toast(`No se pudo guardar la copia en el archivo del paciente: ${r.error}`);
+      filesStore.update((all) => ({ ...all, [p.id]: [...(all[p.id] ?? []), { id, n: file.name, s: sizeLabel(file.size), date: todayISO(), ...(r.path ? { path: r.path } : {}) }] }));
+      toast("Copia guardada en el archivo del paciente");
+    } catch { toast("No se pudo guardar la copia como imagen; sí quedó en el histórico del odontograma"); }
+  }
 
   const save = (c: Chart) => odontogramStore.update((a) => ({ ...a, [p.id]: { ...a[p.id], t: a[p.id]?.t ?? {}, v2: { ...(a[p.id]?.v2 ?? emptyV2()), [which]: c }, at: Date.now() } }));
   const add = (extra: Partial<Finding> & { teeth: number[] }) => {
@@ -75,13 +101,18 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
     onSaved();
     toast("Resumen guardado en la historia clínica");
   }
-  function imprimir() {
-    const svg = renderToStaticMarkup(<OdoChart items={chart.items} forPrint />);
+  function abrirImpresion(ch: Chart, cual: "initial" | "evolution", expedicion: string) {
+    const svg = renderToStaticMarkup(<OdoChart items={ch.items} forPrint />);
     const w = window.open("", "_blank");
     if (!w) return toast("Permite ventanas emergentes para imprimir");
-    const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
-    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Odontograma · ${esc(p.name)}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#111}h1{font-size:18px;margin:0}.s{color:#555;font-size:13px;margin:2px 0 12px}svg{width:100%;height:auto}li{font-size:13px;margin:2px 0}.f{display:flex;gap:40px;margin-top:36px;font-size:12px}.f div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body><h1>ODONTOGRAMA ${which === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}</h1><div class="s">${esc(p.name)}${p.dni ? " · DNI " + esc(p.dni) : ""}${chart.locked ? " · fijado el " + esc(labelShort(chart.locked.at.slice(0, 10))) : ""}</div>${svg}<p style="font-size:13px"><b>ESPECIFICACIONES:</b> ${esc(chart.spec) || "—"}</p><ul>${resumen.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>${(chart.obs ?? []).length ? `<p style="font-size:13px"><b>OBSERVACIONES:</b></p><ul>${(chart.obs ?? []).map((x) => `<li>${x.tooth ? "Pieza " + x.tooth + ": " : ""}${esc(x.text)} <small>(${esc(labelShort(x.at.slice(0, 10)))}${x.by ? " · " + esc(x.by) : ""})</small></li>`).join("")}</ul>` : ""}<div class="f"><div>Odontólogo responsable (firma y sello)</div><div>Fecha</div></div><script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`);
+    const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+    const lines = ch.items.map(textoHallazgo);
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Odontograma · ${esc(p.name)}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#111}h1{font-size:18px;margin:0}.s{color:#555;font-size:13px;margin:2px 0 12px}svg{width:100%;height:auto}li{font-size:13px;margin:2px 0}.f{display:flex;gap:40px;margin-top:36px;font-size:12px}.f div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body><h1>ODONTOGRAMA ${cual === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}</h1><div class="s">${esc(p.name)}${p.dni ? " · DNI " + esc(p.dni) : ""}${ch.locked ? " · fijado el " + esc(labelShort(ch.locked.at.slice(0, 10))) : ""}</div>${svg}<p style="font-size:13px"><b>ESPECIFICACIONES:</b> ${esc(ch.spec) || "—"}</p><ul>${lines.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>${(ch.obs ?? []).length ? `<p style="font-size:13px"><b>OBSERVACIONES:</b></p><ul>${(ch.obs ?? []).map((x) => `<li>${x.tooth ? "Pieza " + x.tooth + ": " : ""}${esc(x.text)} <small>(${esc(labelShort(x.at.slice(0, 10)))}${x.by ? " · " + esc(x.by) : ""})</small></li>`).join("")}</ul>` : ""}<div class="f"><div>Odontólogo responsable (firma y sello)</div><div>Fecha de expedición: <b>${esc(fechaCorta(expedicion))}</b></div></div><script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`);
     w.document.close();
+  }
+  function imprimir(expedicion: string) {
+    abrirImpresion(chart, which, expedicion);
+    void archivar(which, chart, "Impresión", expedicion);
   }
 
   const palette = (
@@ -206,11 +237,64 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
         </details>
       )}
 
+      {isAdmin && which === "initial" && (chart.items.length > 0 || locked) && (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", borderRadius: 12, background: "var(--warning-bg)", color: "var(--warning-fg)", fontSize: 13, fontWeight: 600 }}>
+          <span style={{ flex: 1, minWidth: 220 }}>Solo administrador: antes de cualquier cambio se guarda una copia en el histórico y en el archivo del paciente.</span>
+          {adminAct === null ? (
+            <>
+              {locked && <button type="button" style={{ ...btnOutline, minHeight: 38 }} onClick={() => setAdminAct("reabrir")}>Reabrir para modificar</button>}
+              <button type="button" style={{ ...btnOutline, minHeight: 38, color: "var(--error-fg)" }} onClick={() => setAdminAct("eliminar")}>Eliminar odontograma inicial</button>
+            </>
+          ) : (
+            <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <b>{adminAct === "reabrir" ? "¿Reabrir el odontograma inicial?" : "¿Eliminar todo el odontograma inicial?"}</b>
+              <button type="button" style={{ ...btnOutline, minHeight: 38 }} onClick={() => setAdminAct(null)}>No</button>
+              <button type="button" style={{ ...btnPrimary(), minHeight: 38, background: adminAct === "eliminar" ? "var(--error-fg)" : undefined }} onClick={() => {
+                const act = adminAct, antes = chart;
+                setAdminAct(null);
+                void archivar("initial", antes, act === "reabrir" ? "Antes de reabrir" : "Antes de eliminar");
+                save(act === "reabrir" ? reabrir(chart, by) : reiniciar(chart, by));
+                toast(act === "reabrir" ? "Odontograma inicial reabierto" : "Odontograma inicial eliminado (queda su copia en el histórico)");
+              }}>Sí</button>
+            </span>
+          )}
+        </div>
+      )}
+
+      {(v2.historial ?? []).length > 0 && (
+        <details>
+          <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 700 }}>Histórico de copias ({(v2.historial ?? []).length})</summary>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
+            {(v2.historial ?? []).slice().reverse().map((c) => (
+              <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
+                <span className="tnum" style={{ flex: 1, minWidth: 220 }}>{labelShort(c.at.slice(0, 10))} · {c.cual === "initial" ? "Inicial" : "Evolución"} · {c.motivo}{c.expedicion ? ` · expedido el ${fechaCorta(c.expedicion)}` : ""}{c.by ? ` · ${c.by.split(" ")[0]}` : ""} · {c.chart.items.length} hallazgos</span>
+                <button type="button" style={{ ...btnOutline, minHeight: 34, padding: "0 12px", fontSize: 12 }} onClick={() => abrirImpresion(c.chart, c.cual, c.expedicion ?? c.at.slice(0, 10))}>Ver / imprimir</button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+
+      {print !== null && (
+        <Modal onClose={() => setPrint(null)} width={420} label="Fecha de expedición" sheet={!wide}>
+          <div style={{ padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
+            <b style={{ fontSize: 18 }}>Fecha de expedición</b>
+            <span style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>Es la fecha que saldrá en el espacio inferior de la hoja impresa, junto a la firma y sello.</span>
+            <input id="odo-exp" type="date" aria-label="Fecha de expedición" value={print} onChange={(e) => setPrint(e.target.value)} style={fieldStyle} />
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" style={btnOutline} onClick={() => setPrint(null)}>Cancelar</button>
+              <button type="button" disabled={!/^\d{4}-\d{2}-\d{2}$/.test(print)} style={btnPrimary(/^\d{4}-\d{2}-\d{2}$/.test(print))} onClick={() => { const f = print; setPrint(null); imprimir(f); }}>Imprimir</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <button type="button" onClick={guardarHistoria} style={btnPrimary()}>Guardar resumen en la historia clínica</button>
-        <button type="button" onClick={imprimir} style={btnOutline}>Imprimir</button>
+        <button type="button" onClick={() => setPrint(todayISO())} style={btnOutline}>Imprimir</button>
+        <button type="button" onClick={() => { void archivar(which, chart, "Copia manual"); }} style={btnOutline}>Guardar copia en el archivo del paciente</button>
         {which === "initial" && !locked && chart.items.length > 0 && (confirmLock
-          ? <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}><b style={{ color: "var(--error-fg)" }}>Después ya no se podrá modificar. ¿Fijar?</b><button type="button" style={{ ...btnOutline, minHeight: 40 }} onClick={() => setConfirmLock(false)}>No</button><button type="button" style={{ ...btnPrimary(), minHeight: 40, background: "var(--error-fg)" }} onClick={() => { save(fijar(chart, by)); setConfirmLock(false); toast("Odontograma inicial fijado"); }}>Sí, fijar</button></span>
+          ? <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}><b style={{ color: "var(--error-fg)" }}>Después ya no se podrá modificar. ¿Fijar?</b><button type="button" style={{ ...btnOutline, minHeight: 40 }} onClick={() => setConfirmLock(false)}>No</button><button type="button" style={{ ...btnPrimary(), minHeight: 40, background: "var(--error-fg)" }} onClick={() => { const c = fijar(chart, by); save(c); setConfirmLock(false); toast("Odontograma inicial fijado"); void archivar("initial", c, "Fijado"); }}>Sí, fijar</button></span>
           : <button type="button" onClick={() => setConfirmLock(true)} style={btnOutline}>Fijar odontograma inicial</button>)}
       </div>
     </>

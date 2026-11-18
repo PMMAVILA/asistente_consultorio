@@ -105,3 +105,34 @@ describe("observaciones", () => {
     expect(c.log).toHaveLength(3);
   });
 });
+
+import { copiar, emptyV2, reabrir, reiniciar } from "./odontogram-norma";
+describe("administrador y copias históricas", () => {
+  it("reabrir quita el bloqueo y deja constancia; reiniciar vacía lo graficado", () => {
+    let c = agregar(emptyChart(), { id: "a", kind: "ausente", teeth: [18], at: "t" });
+    c = fijar(c, "u1");
+    const r = reabrir(c, "Admin", "t2");
+    expect(r.locked).toBeUndefined();
+    expect(r.items).toHaveLength(1);
+    expect(r.log.at(-1)!.text).toContain("reabrió");
+    expect(agregar(r, { id: "b", kind: "ausente", teeth: [17], at: "t" }).items).toHaveLength(2);
+    const z = reiniciar(c, "Admin", "t3");
+    expect(z.items).toHaveLength(0);
+    expect(z.locked).toBeUndefined();
+    expect(z.log.at(-1)!.text).toContain("eliminó");
+    expect(reabrir(emptyChart())).toEqual(emptyChart());
+  });
+  it("la copia histórica es independiente del original", () => {
+    let v = emptyV2();
+    v = { ...v, initial: agregar(v.initial, { id: "a", kind: "ausente", teeth: [18], at: "t" }) };
+    v = copiar(v, "initial", "Fijado", "Ana", undefined, "t1");
+    v = { ...v, initial: reiniciar(v.initial, "Admin", "t2") };
+    expect(v.initial.items).toHaveLength(0);
+    expect(v.historial).toHaveLength(1);
+    expect(v.historial![0].chart.items).toHaveLength(1);
+    let w = v;
+    for (let i = 0; i < 70; i++) w = copiar(w, "evolution", "Impresión", "Ana", "2026-11-19");
+    expect(w.historial).toHaveLength(60);
+    expect(w.historial!.at(-1)!.expedicion).toBe("2026-11-19");
+  });
+});
