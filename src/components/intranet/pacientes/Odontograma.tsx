@@ -1,127 +1,199 @@
 "use client";
 import { useState } from "react";
-import { type Dentition, ODO_ARCH, ODO_GLYPH, ODO_GLYPH_COLOR, ODO_SURF_BG, ODO_SURF_HINT, ODO_SURF_NAME, ODO_TOOLS, ODO_WHOLE_BG, ODO_WHOLE_LABEL, type Surface, type Teeth, type Tool, addNote, applyTool, isUpper, odontogramFindings, odontogramStore, surfaceMap, toothName } from "@/lib/clinical";
-import { todayISO } from "@/lib/dates";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Modal, btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
+import { useMediaQuery } from "@/lib/media-query";
+import { addNote, odontogramStore } from "@/lib/clinical";
+import { labelShort, todayISO } from "@/lib/dates";
+import { useMod } from "@/lib/mod";
+import {
+  CATALOGO, COLOR_HEX, DEF, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, fijar, isUpperTooth, nuevoId, poner, quitar, textoHallazgo, validTooth,
+} from "@/lib/odontogram-norma";
 import type { Patient } from "@/lib/patients";
-import { themeStore } from "@/lib/theme";
+import { currentUser, sessionStore } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import s from "./pac.module.css";
+import OdoChart from "./OdoChart";
+import OdoEditor from "./OdoEditor";
 
-const segBtn = (on: boolean): React.CSSProperties => ({ cursor: "pointer", minHeight: 40, display: "flex", alignItems: "center", padding: "0 14px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: 0, fontFamily: "inherit", background: on ? "var(--grad-btn)" : "var(--surface)", color: on ? "#fff" : "var(--ink-900)", boxShadow: on ? "none" : "inset 0 0 0 1px var(--line)" });
-const cellBg = (th: Teeth[string] | undefined, k: Surface) => (th?.w ? ODO_WHOLE_BG[th.w] : th?.s[k] ? ODO_SURF_BG[th.s[k]!] : "var(--surface)") ?? "var(--surface)";
-const POS = [["top", "T"], ["left", "L"], ["center", "C"], ["right", "R"], ["bottom", "B"]] as const;
-const AREA = { top: "1 / 2", left: "2 / 1", center: "2 / 2", right: "2 / 3", bottom: "3 / 2" } as const;
+const seg = (on: boolean): React.CSSProperties => ({ cursor: "pointer", minHeight: 42, display: "flex", alignItems: "center", padding: "0 14px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: 0, fontFamily: "inherit", background: on ? "var(--grad-btn)" : "var(--surface)", color: on ? "#fff" : "var(--ink-900)", boxShadow: on ? "none" : "inset 0 0 0 1px var(--line)" });
+const GRUPOS = ["Patología", "Tratamiento", "Anomalía", "Entre piezas / arco"] as const;
+const swatch = (k: Kind) => { const d = DEF(k); return d.color === "fijo-rojo" ? "#D92D20" : d.color === "fijo-azul" ? "#1D4ED8" : "linear-gradient(90deg,#1D4ED8 50%,#D92D20 50%)"; };
 
 export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void }) {
   const [all] = odontogramStore.useStore();
-  const [theme] = themeStore.useStore();
-  const [tool, setTool] = useState<Tool>("caries");
-  const [den, setDen] = useState<Dentition>("perm");
-  const [sel, setSel] = useState(16);
-  const teeth: Teeth = all[p.id]?.t ?? {};
-  const [upper, lower] = ODO_ARCH[den];
-  const selN = [...upper, ...lower].includes(sel) ? sel : upper[2];
-  const thSel = teeth[selN];
-  const mSel = surfaceMap(selN);
-  const { list, grp } = odontogramFindings(teeth);
-  const onTxt = theme === "dark" ? "#10241B" : "#fff";
+  const [session] = sessionStore.useStore();
+  const { data: mod } = useMod();
+  const me = currentUser(session, mod);
+  const rec = all[p.id];
+  const v2: OdoV2 = rec?.v2 ?? emptyV2();
+  const [which, setWhich] = useState<"initial" | "evolution">("initial");
+  const [kind, setKind] = useState<Kind>("caries");
+  const [estado, setEstado] = useState<Estado>("bueno");
+  const [sigla, setSigla] = useState<string>("");
+  const [dir, setDir] = useState<1 | -1>(1);
+  const [sel, setSel] = useState<number | null>(null);
+  const [pend, setPend] = useState<number | null>(null);
+  const [confirmLock, setConfirmLock] = useState(false);
+  const [grupo, setGrupo] = useState<(typeof GRUPOS)[number]>("Patología");
+  const wide = useMediaQuery("(min-width: 900px)");
+  const chart: Chart = v2[which];
+  const def = DEF(kind);
+  const locked = !!chart.locked;
+  const siglaAct = def.siglas ? (def.siglas.includes(sigla) ? sigla : def.siglas[0]) : def.sigla;
+  const hasLegacy = !rec?.v2 && !!rec && Object.keys(rec.t ?? {}).length > 0;
+  const by = me?.nom;
 
-  const save = (t: Teeth) => odontogramStore.update((a) => ({ ...a, [p.id]: { t, at: Date.now() } }));
-  function apply(num: number, surf?: Surface) {
-    setSel(num);
-    const r = applyTool(teeth, num, surf, tool);
-    if (r.error) return toast(r.error);
-    save(r.teeth);
+  const save = (c: Chart) => odontogramStore.update((a) => ({ ...a, [p.id]: { ...a[p.id], t: a[p.id]?.t ?? {}, v2: { ...(a[p.id]?.v2 ?? emptyV2()), [which]: c }, at: Date.now() } }));
+  const add = (extra: Partial<Finding> & { teeth: number[] }) => {
+    const f: Finding = { id: nuevoId(), kind, at: new Date().toISOString(), ...(by ? { by } : {}), ...(def.color === "estado" ? { estado } : {}), ...(siglaAct ? { sigla: siglaAct } : {}), ...extra };
+    save(poner(chart, f));
+  };
+
+  function onTooth(n: number) {
+    if (locked) return toast("El odontograma inicial ya está fijado: registra los cambios en la evolución del tratamiento.");
+    if (!validTooth(n)) return;
+    const m = def.modo;
+    if (m === "forma" || m === "linea") { setSel(n); return; }
+    setSel(null);
+    if (m === "diente") return add({ teeth: [n] });
+    if (m === "flecha") return add({ teeth: [n], ...(kind === "migracion" || kind === "giroversion" ? { dir } : {}) });
+    if (m === "arco") return add({ teeth: [n] });
+    // par / tramo: dos toques
+    if (pend === null) { setPend(n); toast(`Pieza ${n} elegida: toca la otra pieza`); return; }
+    if (pend === n) { setPend(null); return; }
+    if (isUpperTooth(pend) !== isUpperTooth(n)) { setPend(null); return toast("Las dos piezas deben ser del mismo maxilar"); }
+    add({ teeth: [pend, n] });
+    setPend(null);
   }
-  function setNote(n: string) {
-    const th: Teeth[string] = teeth[selN] ? { ...teeth[selN] } : { s: {}, w: null, n: "" };
-    th.n = n;
-    save({ ...teeth, [selN]: th });
-  }
-  function saveSummary() {
-    const keys = Object.keys(grp);
-    if (!keys.length) return toast("Marca al menos un hallazgo");
-    addNote(p.id, "Odontograma actualizado · " + keys.map((k) => `${k}: ${grp[k].join(", ")}`).join(" · "), todayISO());
+
+  const resumen = chart.items.map(textoHallazgo);
+  function guardarHistoria() {
+    if (!resumen.length) return toast("Marca al menos un hallazgo");
+    addNote(p.id, `Odontograma ${which === "initial" ? "inicial" : "(evolución)"} · ${resumen.join(" · ")}${chart.spec.trim() ? ` · Especificaciones: ${chart.spec.trim()}` : ""}`, todayISO(), { ...(session?.userId ? { author: session.userId } : {}) });
     onSaved();
     toast("Resumen guardado en la historia clínica");
   }
+  function imprimir() {
+    const svg = renderToStaticMarkup(<OdoChart items={chart.items} forPrint />);
+    const w = window.open("", "_blank");
+    if (!w) return toast("Permite ventanas emergentes para imprimir");
+    const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Odontograma · ${esc(p.name)}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#111}h1{font-size:18px;margin:0}.s{color:#555;font-size:13px;margin:2px 0 12px}svg{width:100%;height:auto}li{font-size:13px;margin:2px 0}.f{display:flex;gap:40px;margin-top:36px;font-size:12px}.f div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body><h1>ODONTOGRAMA ${which === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}</h1><div class="s">${esc(p.name)}${p.dni ? " · DNI " + esc(p.dni) : ""}${chart.locked ? " · fijado el " + esc(labelShort(chart.locked.at.slice(0, 10))) : ""}</div>${svg}<p style="font-size:13px"><b>ESPECIFICACIONES:</b> ${esc(chart.spec) || "—"}</p><ul>${resumen.map((r) => `<li>${esc(r)}</li>`).join("")}</ul><div class="f"><div>Odontólogo responsable (firma y sello)</div><div>Fecha</div></div><script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`);
+    w.document.close();
+  }
 
-  const toothView = (num: number, i: number, half: number) => {
-    const th = teeth[num], m = surfaceMap(num), up = isUpper(num);
-    return (
-      <div key={num} className={i === half ? s.toothGap : undefined} style={{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: up ? "column" : "column-reverse", alignItems: "center", gap: 3 }}>
-        <span className={`tnum ${s.toothNum}`} style={{ color: th ? "var(--ink-900)" : "var(--ink-500)" }}>{num}</span>
-        <div style={{ position: "relative", width: "100%", aspectRatio: "1", display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gridTemplateRows: "repeat(3,minmax(0,1fr))", gap: 1, padding: 2, boxSizing: "border-box", borderRadius: 6, boxShadow: selN === num ? "0 0 0 2px var(--brand-500)" : "none", containerType: "inline-size" }}>
-          {POS.map(([pos]) => (
-            <button key={pos} type="button" aria-label={`Diente ${num}, ${ODO_SURF_NAME[m[pos]]}`} onClick={() => apply(num, m[pos])}
-              style={{ gridArea: AREA[pos], cursor: "pointer", borderRadius: 2, background: cellBg(th, m[pos]), boxShadow: "inset 0 0 0 1px var(--line)", minWidth: 0, minHeight: 0, padding: 0, border: 0 }} />
-          ))}
-          <span aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "62cqw", fontWeight: 800, lineHeight: 1, color: th?.w ? ODO_GLYPH_COLOR[th.w] : "transparent" }}>{th?.w ? ODO_GLYPH[th.w] : ""}</span>
-        </div>
+  const palette = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div role="tablist" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {GRUPOS.map((g) => <button key={g} type="button" role="tab" aria-selected={grupo === g} onClick={() => setGrupo(g)} style={seg(grupo === g)}>{g}</button>)}
       </div>
-    );
-  };
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {CATALOGO.filter((d) => d.grupo === grupo).map((d) => (
+          <button key={d.kind} type="button" aria-pressed={kind === d.kind} onClick={() => { setKind(d.kind); setSel(null); setPend(null); setSigla(""); }}
+            style={{ cursor: "pointer", minHeight: 40, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: 0, fontFamily: "inherit", color: "var(--ink-900)", background: kind === d.kind ? "var(--brand-50)" : "var(--surface)", boxShadow: kind === d.kind ? "inset 0 0 0 2px var(--brand-500)" : "inset 0 0 0 1px var(--line)" }}>
+            <span style={{ width: 14, height: 14, borderRadius: 4, background: swatch(d.kind) }} />{d.label}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", borderRadius: 12, background: "var(--brand-50)" }}>
+        <span style={{ flex: 1, minWidth: 220, fontSize: 13, lineHeight: 1.5 }}><b>{def.label}.</b> {def.ayuda}</span>
+        {def.color === "estado" && (
+          <div role="group" aria-label="Estado" style={{ display: "flex", gap: 6 }}>
+            <button type="button" aria-pressed={estado === "bueno"} onClick={() => setEstado("bueno")} style={{ ...seg(estado === "bueno"), background: estado === "bueno" ? COLOR_HEX.azul : "var(--surface)" }}>Buen estado (azul)</button>
+            <button type="button" aria-pressed={estado === "malo"} onClick={() => setEstado("malo")} style={{ ...seg(estado === "malo"), background: estado === "malo" ? COLOR_HEX.rojo : "var(--surface)" }}>Mal estado (rojo)</button>
+          </div>
+        )}
+        {def.siglas && (
+          <div role="group" aria-label="Siglas" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {def.siglas.map((s) => <button key={s} type="button" aria-pressed={siglaAct === s} onClick={() => setSigla(s)} style={seg(siglaAct === s)}>{s}</button>)}
+          </div>
+        )}
+        {(kind === "migracion" || kind === "giroversion") && (
+          <div role="group" aria-label="Sentido" style={{ display: "flex", gap: 6 }}>
+            <button type="button" aria-pressed={dir === -1} onClick={() => setDir(-1)} style={seg(dir === -1)}>← Izquierda</button>
+            <button type="button" aria-pressed={dir === 1} onClick={() => setDir(1)} style={seg(dir === 1)}>Derecha →</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <b style={{ fontSize: 16, flex: 1, minWidth: 160 }}>Odontograma</b>
+        <b style={{ fontSize: 16, flex: 1, minWidth: 160 }}>Odontograma · Norma Técnica</b>
         <div style={{ display: "flex", gap: 6 }}>
-          {([["Permanente (adulto)", "perm", 16], ["Temporal (niño)", "temp", 55]] as const).map(([t, k, n]) => <button key={k} type="button" aria-pressed={den === k} style={segBtn(den === k)} onClick={() => { setDen(k); setSel(n); }}>{t}</button>)}
+          <button type="button" aria-pressed={which === "initial"} style={seg(which === "initial")} onClick={() => { setWhich("initial"); setSel(null); setPend(null); }}>Inicial{v2.initial.locked ? " (fijado)" : ""}</button>
+          <button type="button" aria-pressed={which === "evolution"} style={seg(which === "evolution")} onClick={() => { setWhich("evolution"); setSel(null); setPend(null); }}>Evolución del tratamiento</button>
         </div>
       </div>
-      <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-500)" }}>Herramienta activa · toca una superficie del diente para marcarla</div>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {ODO_TOOLS.map(([k, t, c, , g]) => (
-          <button key={k} type="button" aria-pressed={tool === k} onClick={() => setTool(k)} style={{ cursor: "pointer", minHeight: 40, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: 0, fontFamily: "inherit", color: "var(--ink-900)", background: tool === k ? "var(--brand-50)" : "var(--surface)", boxShadow: tool === k ? "inset 0 0 0 2px var(--brand-500)" : "inset 0 0 0 1px var(--line)" }}>
-            <span style={{ width: 16, height: 16, borderRadius: 4, background: c, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "#fff" }}>{g}</span>{t}
-          </button>
-        ))}
+
+      {hasLegacy && (
+        <div role="alert" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", borderRadius: 12, background: "var(--warning-bg)", color: "var(--warning-fg)", fontSize: 13, fontWeight: 600 }}>
+          <span style={{ flex: 1, minWidth: 220 }}>Este paciente tiene un odontograma del formato anterior (por superficie). Conviértelo a la norma para no perder lo marcado.</span>
+          <button type="button" style={{ ...btnOutline, minHeight: 38 }} onClick={() => { const c = desdeAnterior(rec!.t as never, by, new Date().toISOString()); odontogramStore.update((a) => ({ ...a, [p.id]: { ...a[p.id], t: a[p.id].t, v2: { ...emptyV2(), initial: c }, at: Date.now() } })); toast("Convertido a la norma: revisa y fija el odontograma inicial"); }}>Convertir</button>
+        </div>
+      )}
+
+      {which === "initial" && (
+        <div style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>
+          {locked
+            ? `Fijado el ${labelShort(chart.locked!.at.slice(0, 10))}${chart.locked!.by ? ` por ${chart.locked!.by}` : ""}. Es inalterable (Norma Técnica): los cambios se registran en la evolución del tratamiento.`
+            : "Registra solo lo observado en el examen de la primera cita; no incluyas el plan de tratamiento. Al terminar, fíjalo: después ya no se puede modificar."}
+        </div>
+      )}
+
+      {!locked && palette}
+
+      <div style={{ overflowX: "auto", flexShrink: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", padding: 8, background: "#fff" }}>
+        <OdoChart items={chart.items} sel={sel} pend={pend} onTooth={onTooth} />
+      </div>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "var(--ink-500)" }}>
+        <span><b style={{ color: COLOR_HEX.rojo }}>■ Rojo</b>: patología, tratamiento en mal estado o temporal</span>
+        <span><b style={{ color: COLOR_HEX.azul }}>■ Azul</b>: tratamiento en buen estado o anomalía</span>
       </div>
 
-      <div style={{ borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", padding: "12px 8px", display: "flex", flexDirection: "column", gap: 10 }}>
-        {[upper, lower].map((arr, ri) => (
-          <div key={ri} className={s.toothRow} style={{ maxWidth: arr.length * 54 + 20, borderTop: ri ? "1px solid var(--line)" : "none", paddingTop: ri ? 8 : 0 }}>
-            {arr.map((n, i) => toothView(n, i, arr.length / 2))}
+      {sel !== null && (def.modo === "forma" || def.modo === "linea") && !locked && (
+        <Modal onClose={() => setSel(null)} width={640} label={`Dibujar en el diente ${sel}`} sheet={!wide}>
+          <div style={{ padding: 18 }}>
+            <OdoEditor key={`${sel}-${kind}-${estado}`} num={sel} kind={kind} estado={estado} onCancel={() => setSel(null)}
+              onSave={(d) => { add({ teeth: [sel], ...d }); setSel(null); }} />
+          </div>
+        </Modal>
+      )}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <b style={{ fontSize: 14 }}>Hallazgos · {chart.items.length}</b>
+        {chart.items.map((f) => (
+          <div key={f.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 3, background: COLOR_HEX[colorOf(f)], flexShrink: 0 }} />
+            <span className="tnum" style={{ flex: 1 }}>{textoHallazgo(f)}</span>
+            <span style={{ fontSize: 11, color: "var(--ink-500)" }}>{labelShort(f.at.slice(0, 10))}{f.by ? ` · ${f.by.split(" ")[0]}` : ""}</span>
+            {!locked && <button type="button" aria-label={`Quitar ${textoHallazgo(f)}`} onClick={() => { save(quitar(chart, f.id, by)); }} style={{ cursor: "pointer", border: 0, background: "transparent", color: "var(--error-fg)", fontWeight: 700, fontSize: 16, minHeight: 32, fontFamily: "inherit" }}>×</button>}
           </div>
         ))}
+        {chart.items.length === 0 && <span style={{ fontSize: 13, color: "var(--ink-500)" }}>Sin hallazgos registrados.</span>}
       </div>
 
-      <div style={{ padding: "10px 12px", borderRadius: 14, background: "var(--brand-50)", display: "flex", flexDirection: "column", gap: 6 }}>
-        <b style={{ fontSize: 13 }}>Cómo leer las letras</b>
-        <div className={s.g2} style={{ gap: "4px 16px" }}>
-          {(Object.keys(ODO_SURF_NAME) as Surface[]).map((k) => (
-            <div key={k} style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 12, lineHeight: 1.35 }}>
-              <b style={{ minWidth: 16, fontSize: 13, color: "var(--brand-text)" }}>{k}</b><span><b>{ODO_SURF_NAME[k]}</b> · {ODO_SURF_HINT[k]}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 700 }}>Especificaciones
+        <textarea value={chart.spec} disabled={locked} onChange={(e) => save({ ...chart, spec: e.target.value })} rows={3} placeholder="Hallazgos que no se pueden registrar gráficamente, piezas con más de una anomalía, tipo de aparatología o prótesis, color del metal de la corona, clasificación de movilidad…" style={{ ...fieldStyle, height: "auto", minHeight: 76, padding: "10px 14px", fontSize: 14, resize: "vertical", fontFamily: "inherit", fontWeight: 400 }} />
+      </label>
 
-      <div className={s.edGrid} style={{ display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: 12, padding: "10px 12px", borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", alignItems: "start" }}>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-          <b style={{ fontSize: 13, textAlign: "center" }}>{toothName(selN, den)}</b>
-          <div style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(3,36px)", gridTemplateRows: "repeat(3,36px)", gap: 2 }}>
-            {POS.map(([pos]) => {
-              const k = mSel[pos], on = !!(thSel && (thSel.w || thSel.s[k]));
-              return <button key={pos} type="button" aria-label={`${ODO_SURF_NAME[k]} (${k})`} onClick={() => apply(selN, k)} style={{ gridArea: AREA[pos], cursor: "pointer", borderRadius: 8, background: cellBg(thSel, k), color: on ? onTxt : "var(--ink-500)", boxShadow: "inset 0 0 0 1px var(--line)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 12, border: 0, padding: 0, fontFamily: "inherit" }}>{k}</button>;
-            })}
-            <span aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, fontWeight: 800, color: thSel?.w ? ODO_GLYPH_COLOR[thSel.w] : "transparent" }}>{thSel?.w ? ODO_GLYPH[thSel.w] : ""}</span>
+      {chart.log.length > 0 && (
+        <details>
+          <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 700 }}>Registro de cambios ({chart.log.length})</summary>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 6 }}>
+            {chart.log.slice().reverse().map((l, i) => <span key={i} className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{labelShort(l.at.slice(0, 10))}{l.by ? ` · ${l.by}` : ""} · {l.text}</span>)}
           </div>
-          <span style={{ fontSize: 12, color: "var(--ink-500)", textAlign: "center" }}>
-            {thSel?.w ? `Marcado: ${ODO_WHOLE_LABEL[thSel.w]}` : thSel && Object.keys(thSel.s).length ? `${Object.keys(thSel.s).length} superficie(s) marcada(s)` : "Diente sano o sin registro"}
-          </span>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <label className={s.field}>Nota del diente
-            <input value={thSel?.n ?? ""} onChange={(e) => setNote(e.target.value)} placeholder="Ej. sensibilidad al frío, control en 3 meses" aria-label="Nota del diente" className={s.input} />
-          </label>
-          <button type="button" onClick={() => { const nt = { ...teeth }; delete nt[selN]; save(nt); toast(`Diente ${selN} limpiado`); }} style={{ cursor: "pointer", alignSelf: "flex-start", minHeight: 42, display: "flex", alignItems: "center", padding: "0 14px", borderRadius: 10, boxShadow: "inset 0 0 0 1px var(--line)", fontWeight: 700, fontSize: 13, background: "transparent", border: 0, color: "inherit", fontFamily: "inherit" }}>Limpiar este diente</button>
-          <b style={{ fontSize: 14, marginTop: 6 }}>Hallazgos · {list.length}</b>
-          {list.map((f) => <div key={f.t} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: f.c }} /><span className="tnum">{f.t}</span></div>)}
-          {list.length === 0 && <span style={{ fontSize: 13, color: "var(--ink-500)" }}>Sin hallazgos marcados.</span>}
-          <button type="button" onClick={saveSummary} style={{ cursor: "pointer", alignSelf: "flex-start", minHeight: 44, display: "flex", alignItems: "center", padding: "0 16px", borderRadius: 12, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontSize: 14, border: 0, fontFamily: "inherit" }}>Guardar resumen en la historia clínica</button>
-        </div>
+        </details>
+      )}
+
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button type="button" onClick={guardarHistoria} style={btnPrimary()}>Guardar resumen en la historia clínica</button>
+        <button type="button" onClick={imprimir} style={btnOutline}>Imprimir</button>
+        {which === "initial" && !locked && chart.items.length > 0 && (confirmLock
+          ? <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}><b style={{ color: "var(--error-fg)" }}>Después ya no se podrá modificar. ¿Fijar?</b><button type="button" style={{ ...btnOutline, minHeight: 40 }} onClick={() => setConfirmLock(false)}>No</button><button type="button" style={{ ...btnPrimary(), minHeight: 40, background: "var(--error-fg)" }} onClick={() => { save(fijar(chart, by)); setConfirmLock(false); toast("Odontograma inicial fijado"); }}>Sí, fijar</button></span>
+          : <button type="button" onClick={() => setConfirmLock(true)} style={btnOutline}>Fijar odontograma inicial</button>)}
       </div>
     </>
   );

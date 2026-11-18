@@ -227,7 +227,8 @@ export type Tool = "caries" | "obturado" | "sellante" | "fractura" | "ausente" |
 export type Surface = "V" | "P" | "L" | "M" | "D" | "O";
 export interface Tooth { s: Partial<Record<Surface, Tool>>; w: Tool | null; n: string }
 export type Teeth = Record<string, Tooth>;
-export interface Odontogram { t: Teeth; at?: number }
+/** `t` es el odontograma anterior (por superficie); `v2` es el de la Norma Técnica (inicial inalterable + evolución). */
+export interface Odontogram { t: Teeth; at?: number; v2?: import("./odontogram-norma").OdoV2 }
 export const odontogramStore = defineStore<Record<number, Odontogram>>("da-odontogram-v1", () => ({}), { remote: { name: "odontogram", empty: () => ({}) } });
 
 /** [clave, etiqueta, color, tipo (s = superficie, w = diente completo, x = borrar), glifo] */

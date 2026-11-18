@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { CATALOGO, DEF, agregar, colorOf, columnOf, desdeAnterior, emptyChart, fijar, medir, quitar, recuadros, simplificar, zonaComoForma, zonaDe } from "./odontogram-norma";
+
+const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+describe("odontograma según la norma", () => {
+  it("el color lo manda la norma y el estado cambia el de los tratamientos", () => {
+    expect(colorOf({ kind: "caries" })).toBe("rojo");
+    expect(colorOf({ kind: "ausente" })).toBe("azul");
+    expect(colorOf({ kind: "restauracion", estado: "bueno" })).toBe("azul");
+    expect(colorOf({ kind: "restauracion", estado: "malo" })).toBe("rojo");
+    expect(colorOf({ kind: "corona_temporal" })).toBe("rojo");
+  });
+  it("catálogo: todas las patologías y anomalías de la norma, sin repetidos", () => {
+    expect(new Set(CATALOGO.map((d) => d.kind)).size).toBe(CATALOGO.length);
+    expect(CATALOGO.length).toBeGreaterThanOrEqual(33 - 2); // la norma numera hasta 1.33 (no hay 1.24); aparato = 2, etc.
+    expect(DEF("restauracion").siglas).toEqual(["AM", "R", "IV", "IM", "IE"]);
+  });
+  it("mide el tamaño de lo dibujado: simple, compuesta o compleja", () => {
+    const una = medir([zonaComoForma("center")], 16);
+    expect(una.clase).toBe("simple");
+    expect(una.superficies).toEqual(["O"]);
+    const dos = medir([zonaComoForma("center"), zonaComoForma("right")], 16); // diente 16: derecha = mesial
+    expect(dos.clase).toBe("compuesta");
+    expect(dos.superficies.sort()).toEqual(["M", "O"]);
+    const tres = medir([zonaComoForma("center"), zonaComoForma("right"), zonaComoForma("left")], 16);
+    expect(tres.clase).toBe("compleja");
+    expect(medir([], 16).clase).toBeNull();
+  });
+  it("un dibujo pequeño que roza otra zona no la cuenta", () => {
+    const m = medir([rect(35, 35, 65, 65), rect(66, 40, 70, 44)], 11);
+    expect(m.clase).toBe("simple");
+  });
+  it("zonas: centro, y cuatro lados", () => {
+    expect(zonaDe(50, 50)).toBe("center");
+    expect(zonaDe(50, 10)).toBe("top");
+    expect(zonaDe(50, 90)).toBe("bottom");
+    expect(zonaDe(10, 50)).toBe("left");
+    expect(zonaDe(90, 50)).toBe("right");
+    expect(zonaDe(120, 50)).toBeNull();
+  });
+  it("las temporales quedan bajo las permanentes que reemplazan", () => {
+    expect(columnOf(55)).toBe(columnOf(15));
+    expect(columnOf(61)).toBe(columnOf(21));
+    expect(columnOf(85)).toBe(columnOf(45));
+  });
+  it("el odontograma fijado es inalterable", () => {
+    let c = agregar(emptyChart(), { id: "a", kind: "caries", teeth: [16], shapes: [zonaComoForma("center")], at: "2026-11-18T10:00:00Z" });
+    c = fijar(c, "u1");
+    expect(agregar(c, { id: "b", kind: "ausente", teeth: [18], at: "x" }).items).toHaveLength(1);
+    expect(quitar(c, "a").items).toHaveLength(1);
+  });
+  it("quitar deja constancia en el registro de cambios", () => {
+    let c = agregar(emptyChart(), { id: "a", kind: "restauracion", estado: "malo", sigla: "AM", teeth: [36], shapes: [zonaComoForma("center")], at: "t1", by: "u1" });
+    c = quitar(c, "a", "u2", "t2");
+    expect(c.items).toHaveLength(0);
+    expect(c.log.map((l) => l.text)).toEqual([expect.stringContaining("Se registró: 36 · restauración (AM) en mal estado"), expect.stringContaining("Se quitó")]);
+  });
+  it("recuadros: siglas por pieza con su color", () => {
+    const r = recuadros([
+      { id: "1", kind: "restauracion", estado: "malo", sigla: "AM", teeth: [16], at: "" },
+      { id: "2", kind: "tratamiento_pulpar", estado: "bueno", sigla: "TC", teeth: [16], at: "" },
+      { id: "3", kind: "desgaste", teeth: [11], at: "" },
+      { id: "4", kind: "diastema", teeth: [11, 21], at: "" },
+    ]);
+    expect(r.get(16)).toEqual([{ sigla: "AM", color: "rojo" }, { sigla: "TC", color: "azul" }]);
+    expect(r.get(11)).toEqual([{ sigla: "DES", color: "azul" }]);
+    expect(r.has(21)).toBe(false);
+  });
+  it("convierte el odontograma anterior sin perder hallazgos", () => {
+    const c = desdeAnterior({ "18": { s: { O: "caries", V: "obturado" }, w: null, n: "sensible" }, "11": { s: {}, w: "corona", n: "" }, "21": { s: {}, w: "extraccion", n: "" } }, "u1", "t");
+    expect(c.items.map((i) => i.kind).sort()).toEqual(["caries", "corona_definitiva", "restauracion"]);
+    expect(c.spec).toContain("18: sensible");
+    expect(c.spec).toContain("21: extracción indicada");
+  });
+  it("simplifica un trazo a mano", () => {
+    const pts = Array.from({ length: 500 }, (_, i) => [i / 5, 50] as [number, number]);
+    expect(simplificar(pts).length).toBeLessThanOrEqual(80);
+  });
+});
+
+import { poner } from "./odontogram-norma";
+describe("poner", () => {
+  it("el mismo tipo en la misma pieza se actualiza, no se duplica", () => {
+    let c = poner(emptyChart(), { id: "a", kind: "corona_definitiva", estado: "bueno", sigla: "CC", teeth: [26], at: "t1" });
+    c = poner(c, { id: "b", kind: "corona_definitiva", estado: "malo", sigla: "CMC", teeth: [26], at: "t2" });
+    expect(c.items).toHaveLength(1);
+    expect(c.items[0]).toMatchObject({ id: "a", estado: "malo", sigla: "CMC" });
+    c = poner(c, { id: "c", kind: "caries", teeth: [26], shapes: [], at: "t3" });
+    c = poner(c, { id: "d", kind: "caries", teeth: [26], shapes: [], at: "t4" });
+    expect(c.items.filter((i) => i.kind === "caries")).toHaveLength(2);
+  });
+});

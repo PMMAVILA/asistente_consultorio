@@ -38,6 +38,14 @@ describe("hojas del Excel de respaldo", () => {
       { paciente: "Ana Ruiz", pieza: "18", hallazgos: "O: Caries", nota: "" },
     ]);
   });
+  it("incluye el odontograma de la norma (inicial y evolución) en la misma hoja", async () => {
+    const v2 = { initial: { items: [{ id: "a", kind: "restauracion", estado: "malo", sigla: "AM", teeth: [16], shapes: [], at: "2026-11-18T10:00:00Z", by: "Ana" }], spec: "Movilidad según Miller", log: [], locked: { at: "2026-11-18T10:05:00Z" } }, evolution: { items: [], spec: "", log: [] } };
+    const s = backupSheets({ patients: [{ id: 1, name: "Ana Ruiz" }], patient_records: [{ patient_id: 1, kind: "odontogram", value: { t: {}, v2 } }] });
+    const rows = s.find((x) => x.sheet === "Odontograma")!.rows;
+    expect(rows[0]).toMatchObject({ pieza: "16", hallazgos: expect.stringContaining("restauración (AM) en mal estado") });
+    expect(String(rows[0].nota)).toContain("Odontograma inicial (fijado)");
+    expect(rows[1]).toMatchObject({ hallazgos: "Especificaciones: Movilidad según Miller" });
+  });
   it("planes con saldo y cobros con estado; archivos marcan si hay contenido", () => {
     expect(sheets["Planes de tratamiento"].rows[0]).toMatchObject({ paciente: "Beto Paz", tratamiento: "Ortodoncia", saldo: 200 });
     expect(sheets["Cobros"].rows[0]).toMatchObject({ estado: "Anulado", paciente: "Ana Ruiz" });

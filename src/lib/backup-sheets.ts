@@ -1,3 +1,4 @@
+import { textoHallazgo } from "./odontogram-norma";
 import { HABITOS, RISKS, SUFRE, TXT_ACLAR, TXT_CIERRE, TXT_EGEN, TXT_ESTO, TXT_INICIO, VITALES, ODO_TOOLS, type Anamnesis, type Odontogram, type TreatmentPlan, planItems } from "./clinical";
 
 type Row = Record<string, unknown>;
@@ -50,6 +51,12 @@ export function backupSheets(t: Record<string, Row[]>): SheetDef[] {
       const surf = Object.entries(tooth.s ?? {}).map(([s, tool]) => `${s}: ${toolName[tool as string] ?? tool}`);
       const hallazgos = [tooth.w ? toolName[tooth.w] ?? tooth.w : "", ...surf].filter(Boolean).join(" · ");
       if (hallazgos || tooth.n) odo.push({ paciente: who(r.patient_id), pieza, hallazgos, nota: tooth.n ?? "" });
+    }
+    // Odontograma de la Norma Técnica: inicial (inalterable) y evolución, con sus especificaciones.
+    for (const [cual, chart] of [["Odontograma inicial", o.v2?.initial], ["Evolución del tratamiento", o.v2?.evolution]] as const) {
+      if (!chart) continue;
+      for (const f of chart.items) odo.push({ paciente: who(r.patient_id), pieza: f.teeth.join("–"), hallazgos: textoHallazgo(f), nota: `${cual}${chart.locked ? " (fijado)" : ""} · ${String(f.at).slice(0, 10)}${f.by ? " · " + f.by : ""}` });
+      if (chart.spec?.trim()) odo.push({ paciente: who(r.patient_id), pieza: "", hallazgos: `Especificaciones: ${chart.spec.trim()}`, nota: cual });
     }
   }
 

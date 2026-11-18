@@ -51,3 +51,11 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - En la base: políticas restrictivas (sin insertar/editar/borrar en ninguna tabla; sin leer agenda, notas clínicas, archivos de pacientes ni anamnesis/odontograma; pacientes solo nombre, DNI y teléfono vía `accounting_patients()`; del registro del paciente solo el plan, para cuentas por cobrar; no reserva números de comprobante).
 - Nota: el documento "mod" (inventario, finanzas, etc.) es de lectura para el Contable; allí no hay datos clínicos.
 - Pendiente: Kardex; revisión visual del perfil con un usuario Contable real.
+
+## Odontograma según la Norma Técnica (Colegio Odontológico del Perú) — primera versión
+- Esquema con dientes completos (corona + raíz), FDI, temporales, recuadros de siglas (2 filas permanentes + 1 temporales) y especificaciones.
+- Caries y restauraciones se dibujan con su forma (o tocando la zona); se mide qué superficies tocan: 1 = simple, 2 = compuesta, 3+ = compleja.
+- Estado bueno (azul) / malo (rojo) en los tratamientos; patologías en rojo; anomalías en azul. Los 33 hallazgos de la norma están en el catálogo.
+- Odontograma inicial (se fija y queda inalterable) + odontograma de evolución con registro de cambios (quién y cuándo).
+- Convierte el odontograma anterior (por superficie). Incluido en Excel y respaldos (patient_records).
+- Pendiente de validar con la odontóloga: dibujo de las raíces, impresión (la corona debe medir ≥1 cm²), reapertura excepcional del inicial, evolución que parta del inicial.
