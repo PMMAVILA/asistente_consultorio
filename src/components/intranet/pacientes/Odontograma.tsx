@@ -10,7 +10,7 @@ import { saveFileBlob, sizeLabel } from "@/lib/patient-files";
 import { labelShort, todayISO } from "@/lib/dates";
 import { useMod } from "@/lib/mod";
 import {
-  CATALOGO, COLOR_HEX, DEF, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, copiar, fijar, isUpperTooth, nuevoId, observar, poner, quitar, reabrir, reiniciar, textoHallazgo, validTooth,
+  CATALOGO, COLOR_HEX, DEF, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, copiar, fijar, isUpperTooth, nuevoId, observar, poner, puenteValido, quitar, reabrir, reiniciar, textoHallazgo, validTooth,
 } from "@/lib/odontogram-norma";
 import type { Patient } from "@/lib/patients";
 import { currentUser, sessionStore } from "@/lib/session";
@@ -43,6 +43,8 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
   const wide = useMediaQuery("(min-width: 900px)");
   const [vista, setVista] = useState<Vista>("sd");
   const [herr, setHerr] = useState(false);
+  const [puente, setPuente] = useState<number[]>([]);
+  const [material, setMaterial] = useState("");
   const chart: Chart = v2[which];
   const def = DEF(kind);
   const locked = !!chart.locked;
@@ -85,6 +87,11 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
     const m = def.modo;
     if (m === "forma" || m === "linea") { setSel(n); return; }
     setSel(null);
+    if (m === "puente") {
+      if (puente.length && isUpperTooth(puente[0]) !== isUpperTooth(n)) return toast("Las piezas del puente deben ser del mismo maxilar");
+      setPuente((l) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n]));
+      return;
+    }
     if (m === "diente") return add({ teeth: [n] });
     if (m === "flecha") return add({ teeth: [n], ...(kind === "migracion" || kind === "giroversion" ? { dir } : {}) });
     if (m === "arco") return add({ teeth: [n] });
@@ -124,7 +131,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {CATALOGO.filter((d) => d.grupo === grupo).map((d) => (
-          <button key={d.kind} type="button" aria-pressed={kind === d.kind} onClick={() => { setKind(d.kind); setSel(null); setPend(null); setSigla(""); setHerr(false); }}
+          <button key={d.kind} type="button" aria-pressed={kind === d.kind} onClick={() => { setKind(d.kind); setSel(null); setPend(null); setSigla(""); setHerr(false); setPuente([]); }}
             style={{ cursor: "pointer", minHeight: 40, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: 0, fontFamily: "inherit", color: "var(--ink-900)", background: kind === d.kind ? "var(--brand-50)" : "var(--surface)", boxShadow: kind === d.kind ? "inset 0 0 0 2px var(--brand-500)" : "inset 0 0 0 1px var(--line)" }}>
             <span style={{ width: 14, height: 14, borderRadius: 4, background: swatch(d.kind) }} />{d.label}
           </button>
@@ -144,6 +151,14 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
         {def.siglas && (
           <div role="group" aria-label="Siglas" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {def.siglas.map((s) => <button key={s} type="button" aria-pressed={siglaAct === s} onClick={() => setSigla(s)} style={seg(siglaAct === s)}>{s}</button>)}
+          </div>
+        )}
+        {kind === "puente" && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: "1 1 100%" }}>
+            <input id="odo-material" aria-label="Material del puente" value={material} maxLength={8} onChange={(e) => setMaterial(e.target.value.toUpperCase())} placeholder="Material (ej. CMP)" style={{ ...fieldStyle, width: 170, height: 42 }} />
+            <span className="tnum" style={{ fontSize: 13, fontWeight: 700 }}>{puente.length ? `Piezas: ${puente.join(", ")}` : "Toca las piezas del puente"}</span>
+            <button type="button" disabled={puente.length < 2} style={btnPrimary(puente.length >= 2)} onClick={() => { const v = puenteValido(puente); if (!v.ok) return toast(v.error); add({ teeth: v.teeth, ...(material.trim() ? { sigla: material.trim() } : {}) }); setPuente([]); setMaterial(""); }}>Confirmar puente{puente.length >= 2 ? ` (${puente.length})` : ""}</button>
+            {puente.length > 0 && <button type="button" style={btnOutline} onClick={() => setPuente([])}>Limpiar</button>}
           </div>
         )}
         {(kind === "migracion" || kind === "giroversion") && (
@@ -178,8 +193,8 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <b style={{ fontSize: 16, flex: 1, minWidth: 160 }}>Odontograma · Norma Técnica</b>
         <div style={{ display: "flex", gap: 6 }}>
-          <button type="button" aria-pressed={which === "initial"} style={seg(which === "initial")} onClick={() => { setWhich("initial"); setSel(null); setPend(null); }}>Inicial{v2.initial.locked ? " (fijado)" : ""}</button>
-          <button type="button" aria-pressed={which === "evolution"} style={seg(which === "evolution")} onClick={() => { setWhich("evolution"); setSel(null); setPend(null); }}>Evolución del tratamiento</button>
+          <button type="button" aria-pressed={which === "initial"} style={seg(which === "initial")} onClick={() => { setWhich("initial"); setSel(null); setPend(null); setPuente([]); }}>Inicial{v2.initial.locked ? " (fijado)" : ""}</button>
+          <button type="button" aria-pressed={which === "evolution"} style={seg(which === "evolution")} onClick={() => { setWhich("evolution"); setSel(null); setPend(null); setPuente([]); }}>Evolución del tratamiento</button>
         </div>
       </div>
 
@@ -203,7 +218,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
       {!wide && vistaSel}
 
       <div style={{ overflowX: "auto", flexShrink: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", padding: wide ? 8 : 4, background: "#fff" }}>
-        <OdoChart items={chart.items} sel={sel} pend={pend} onTooth={onTooth} vista={wide ? "todo" : vista} />
+        <OdoChart items={chart.items} sel={sel} pend={pend} marked={puente} onTooth={onTooth} vista={wide ? "todo" : vista} />
       </div>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "var(--ink-500)" }}>
         <span><b style={{ color: COLOR_HEX.rojo }}>■ Rojo</b>: patología, tratamiento en mal estado o temporal</span>

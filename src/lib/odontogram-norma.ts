@@ -8,7 +8,7 @@ import { surfaceMap } from "./clinical";
  */
 export type Pt = [number, number];
 export type Estado = "bueno" | "malo";
-export type Modo = "forma" | "linea" | "diente" | "par" | "tramo" | "arco" | "flecha";
+export type Modo = "forma" | "linea" | "diente" | "par" | "tramo" | "arco" | "flecha" | "puente";
 
 export type Kind =
   | "caries" | "restauracion" | "restauracion_temporal" | "fractura"
@@ -16,7 +16,7 @@ export type Kind =
   | "ausente" | "desgaste" | "discromico" | "ectopico" | "impactacion" | "semi_impactacion" | "macrodoncia" | "microdoncia" | "movilidad"
   | "clavija" | "extruido" | "intruido" | "giroversion" | "migracion"
   | "supernumerario" | "diastema" | "geminacion" | "transposicion"
-  | "aparato_fijo" | "aparato_removible" | "protesis_removible" | "protesis_total" | "edentulo_total";
+  | "puente" | "aparato_fijo" | "aparato_removible" | "protesis_removible" | "protesis_total" | "edentulo_total";
 
 export interface KindDef {
   kind: Kind; label: string; grupo: "Patología" | "Tratamiento" | "Anomalía" | "Entre piezas / arco";
@@ -44,6 +44,7 @@ export const CATALOGO: KindDef[] = [
   { kind: "corona_temporal", label: "Corona temporal", grupo: "Tratamiento", modo: "diente", color: "fijo-rojo", ayuda: "Circunferencia roja que encierra la corona." },
   { kind: "tratamiento_pulpar", label: "Tratamiento pulpar", grupo: "Tratamiento", modo: "diente", color: "estado", siglas: [...PULPARES], ayuda: "Línea vertical en la raíz; siglas TC, PC o PP en el recuadro." },
   { kind: "implante", label: "Implante", grupo: "Tratamiento", modo: "diente", color: "estado", sigla: "IMP", ayuda: "IMP en el recuadro de la pieza reemplazada." },
+  { kind: "puente", label: "Puente", grupo: "Entre piezas / arco", modo: "puente", color: "estado", ayuda: "Toca todas las piezas del puente (dos o más, del mismo maxilar), escribe el material (por ejemplo CMP) y confirma. Una línea une las piezas y el material sale en el recuadro de cada una." },
   { kind: "aparato_fijo", label: "Aparato ortodóntico fijo", grupo: "Entre piezas / arco", modo: "tramo", color: "estado", ayuda: "Toca la pieza de un extremo y luego la del otro. Cuadrados con cruz unidos por una línea." },
   { kind: "aparato_removible", label: "Aparato ortodóntico removible", grupo: "Entre piezas / arco", modo: "tramo", color: "estado", ayuda: "Toca el primer y el último diente: zig-zag a la altura de los ápices." },
   { kind: "protesis_removible", label: "Prótesis removible", grupo: "Entre piezas / arco", modo: "tramo", color: "estado", ayuda: "Toca las piezas reemplazadas (primera y última): dos líneas paralelas a nivel de los ápices." },
@@ -173,9 +174,9 @@ const label = (k: Kind) => DEF(k).label.toLowerCase();
 
 export function textoHallazgo(f: Finding): string {
   const d = DEF(f.kind);
-  const piezas = f.teeth.length === 2 ? `${f.teeth[0]}–${f.teeth[1]}` : String(f.teeth[0]);
+  const piezas = d.modo === "puente" ? f.teeth.join(", ") : f.teeth.length === 2 ? `${f.teeth[0]}–${f.teeth[1]}` : String(f.teeth[0]);
   const est = d.color === "estado" ? (f.estado === "malo" ? " en mal estado" : " en buen estado") : "";
-  const sg = f.sigla && d.sigla === undefined && d.siglas ? ` (${f.sigla})` : "";
+  const sg = f.sigla && ((d.sigla === undefined && d.siglas) || d.modo === "puente") ? ` (${f.sigla})` : "";
   let med = "";
   if (f.shapes?.length && (f.kind === "caries" || f.kind === "restauracion" || f.kind === "restauracion_temporal")) {
     const m = medir(f.shapes, f.teeth[0]);
@@ -205,9 +206,12 @@ export function recuadros(items: Finding[]): Map<number, { sigla: string; color:
     const d = DEF(f.kind);
     const sg = f.sigla ?? d.sigla;
     if (!sg || d.modo === "par" || d.modo === "tramo") continue;
-    const arr = out.get(f.teeth[0]) ?? [];
-    arr.push({ sigla: sg, color: colorOf(f) });
-    out.set(f.teeth[0], arr);
+    // el material de un puente se anota en el recuadro de todas sus piezas
+    for (const n of d.modo === "puente" ? f.teeth : [f.teeth[0]]) {
+      const arr = out.get(n) ?? [];
+      arr.push({ sigla: sg, color: colorOf(f) });
+      out.set(n, arr);
+    }
   }
   return out;
 }
@@ -270,4 +274,12 @@ export function reiniciar(c: Chart, by?: string, ahora = new Date().toISOString(
 export function copiar(v: OdoV2, cual: "initial" | "evolution", motivo: string, by?: string, expedicion?: string, ahora = new Date().toISOString()): OdoV2 {
   const c: Copia = { id: nuevoId(), at: ahora, cual, motivo, chart: JSON.parse(JSON.stringify(v[cual])), ...(by ? { by } : {}), ...(expedicion ? { expedicion } : {}) };
   return { ...v, historial: [...(v.historial ?? []), c].slice(-60) };
+}
+
+/** Un puente lleva dos o más piezas del mismo maxilar; las devuelve en el orden del esquema (de derecha a izquierda del paciente). */
+export function puenteValido(teeth: number[]): { ok: true; teeth: number[] } | { ok: false; error: string } {
+  const u = [...new Set(teeth)].filter(validTooth);
+  if (u.length < 2) return { ok: false, error: "Un puente lleva dos o más piezas" };
+  if (new Set(u.map(isUpperTooth)).size > 1) return { ok: false, error: "Las piezas del puente deben ser del mismo maxilar" };
+  return { ok: true, teeth: u.sort((a, b) => columnOf(a) - columnOf(b)) };
 }

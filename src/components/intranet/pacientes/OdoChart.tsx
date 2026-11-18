@@ -83,6 +83,13 @@ function Overlays({ items }: { items: Finding[] }) {
       case "geminacion": els.push(<g key={key}><ellipse cx={(ga.cx * 2 + gb.cx) / 3} cy={ga.numY - 4} rx={17} ry={11} {...st} /><ellipse cx={(ga.cx + gb.cx * 2) / 3} cy={ga.numY - 4} rx={17} ry={11} {...st} /></g>); break;
       case "transposicion": { const y = ga.numY - 14; els.push(<g key={key}><path d={`M ${ga.cx} ${y + 8} Q ${(ga.cx + gb.cx) / 2} ${y - 12} ${gb.cx} ${y + 8}`} {...st} /><path d={`M ${gb.cx} ${y + 14} Q ${(ga.cx + gb.cx) / 2} ${y + 34} ${ga.cx} ${y + 14}`} {...st} /></g>); break; }
       case "supernumerario": { const x = (ga.cx + gb.cx) / 2, y = ga.apexY + (ga.up ? -2 : 2); els.push(<g key={key}><circle cx={x} cy={y} r={9} {...st} /><text x={x} y={y + 4} textAnchor="middle" fontSize={11} fontWeight={800} fill={col}>S</text></g>); break; }
+      case "puente": {
+        // una sola línea que une las piezas por el lado del plano oclusal, con extremos que bajan hasta la corona de la primera y la última
+        const ts = [...f.teeth].sort((x, y) => geo(x).cx - geo(y).cx), g0 = geo(ts[0]), g1 = geo(ts[ts.length - 1]);
+        const yL = g0.up ? g0.occY + 7 : g0.occY - 7;
+        els.push(<path key={key} d={`M ${g0.cx} ${g0.occY} L ${g0.cx} ${yL} L ${g1.cx} ${yL} L ${g1.cx} ${g1.occY}`} {...st} strokeWidth={2.2} strokeLinejoin="round" />);
+        break;
+      }
       case "aparato_fijo": case "aparato_removible": case "protesis_removible": {
         const [lo, hi] = [Math.min(ga.cx, gb.cx), Math.max(ga.cx, gb.cx)], y = ga.up ? ga.apexY - 4 : ga.apexY + 4;
         if (f.kind === "aparato_fijo") els.push(<g key={key}>{[lo, hi].map((x, i) => <g key={i}><rect x={x - 6} y={y - 6} width={12} height={12} {...st} /><path d={`M ${x - 3} ${y} H ${x + 3} M ${x} ${y - 3} V ${y + 3}`} {...st} strokeWidth={1.2} /></g>)}<line x1={lo + 6} y1={y} x2={hi - 6} y2={y} {...st} /></g>);
@@ -115,7 +122,7 @@ function viewBoxOf(v: Vista): string {
   return `${x0} ${up ? 0 : 229} ${x1 - x0} ${up ? 228 : TOTAL_H - 229}`;
 }
 
-export default function OdoChart({ items, sel, pend, onTooth, forPrint, vista = "todo" }: { items: Finding[]; sel?: number | null; pend?: number | null; onTooth?: (n: number) => void; forPrint?: boolean; vista?: Vista }) {
+export default function OdoChart({ items, sel, pend, marked, onTooth, forPrint, vista = "todo" }: { items: Finding[]; sel?: number | null; pend?: number | null; marked?: number[]; onTooth?: (n: number) => void; forPrint?: boolean; vista?: Vista }) {
   const rec = recuadros(items);
   const boxY = (n: number, idx: number): number | null => {
     const g = geo(n);
@@ -138,7 +145,7 @@ export default function OdoChart({ items, sel, pend, onTooth, forPrint, vista = 
             {/* recuadros (temporales: 1 fila; permanentes: 2) */}
             {(g.temp ? [0] : [0, 1]).map((i) => { const y = rowsY[i]; const it = list[i]; if (y === null || y === undefined) return null; return <g key={i}><rect x={g.x + 1} y={y} width={CW - 2} height={BOX} fill="#fff" stroke={INK} strokeWidth={1} />{it && <text x={g.cx} y={y + 14} textAnchor="middle" fontSize={it.sigla.length > 2 ? 9.5 : 11.5} fontWeight={800} fill={COLOR_HEX[it.color]}>{it.sigla}</text>}</g>; })}
             <text x={g.cx} y={g.numY} textAnchor="middle" fontSize={g.temp ? 10 : 11} fontWeight={800} fill={INK}>{n}</text>
-            <Tooth n={n} items={items} sel={sel === n || pend === n} />
+            <Tooth n={n} items={items} sel={sel === n || pend === n || !!marked?.includes(n)} />
             {onTooth && !forPrint && <rect x={g.x} y={Math.min(g.crownY, g.apexY) - 2} width={CW} height={g.S + g.rootLen + 4} fill="transparent" style={{ cursor: "pointer" }} tabIndex={0} role="button" aria-label={`Diente ${n}`} onClick={() => onTooth(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTooth(n); } }} />}
           </g>
         );

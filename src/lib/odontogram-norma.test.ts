@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { textoHallazgo } from "./odontogram-norma";
 import { CATALOGO, DEF, agregar, colorOf, columnOf, desdeAnterior, emptyChart, fijar, medir, quitar, recuadros, simplificar, zonaComoForma, zonaDe } from "./odontogram-norma";
 
 const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -134,5 +135,22 @@ describe("administrador y copias históricas", () => {
     for (let i = 0; i < 70; i++) w = copiar(w, "evolution", "Impresión", "Ana", "2026-11-19");
     expect(w.historial).toHaveLength(60);
     expect(w.historial!.at(-1)!.expedicion).toBe("2026-11-19");
+  });
+});
+
+import { puenteValido } from "./odontogram-norma";
+describe("puente", () => {
+  it("lleva dos o más piezas del mismo maxilar, ordenadas en el esquema", () => {
+    expect(puenteValido([33, 41, 43, 42, 31, 32])).toEqual({ ok: true, teeth: [43, 42, 41, 31, 32, 33] });
+    expect(puenteValido([43])).toMatchObject({ ok: false });
+    expect(puenteValido([13, 43])).toMatchObject({ ok: false });
+    expect(puenteValido([13, 13])).toMatchObject({ ok: false });
+  });
+  it("el material sale en el recuadro de cada pieza, con el color del estado, y en el texto", () => {
+    const f = { id: "p", kind: "puente" as const, teeth: [43, 42, 41], estado: "malo" as const, sigla: "CMP", at: "t" };
+    const r = recuadros([f]);
+    expect([43, 42, 41].map((n) => r.get(n)?.[0])).toEqual([{ sigla: "CMP", color: "rojo" }, { sigla: "CMP", color: "rojo" }, { sigla: "CMP", color: "rojo" }]);
+    expect(textoHallazgo(f)).toBe("43, 42, 41 · puente (CMP) en mal estado");
+    expect(colorOf({ kind: "puente", estado: "bueno" })).toBe("azul");
   });
 });
