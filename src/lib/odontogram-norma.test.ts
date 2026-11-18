@@ -64,8 +64,8 @@ describe("odontograma según la norma", () => {
       { id: "3", kind: "desgaste", teeth: [11], at: "" },
       { id: "4", kind: "diastema", teeth: [11, 21], at: "" },
     ]);
-    expect(r.get(16)).toEqual([{ sigla: "AM", color: "rojo" }, { sigla: "TC", color: "azul" }]);
-    expect(r.get(11)).toEqual([{ sigla: "DES", color: "azul" }]);
+    expect(r.get(16)).toEqual([{ sigla: "AM", color: "rojo", id: "1" }, { sigla: "TC", color: "azul", id: "2" }]);
+    expect(r.get(11)).toEqual([{ sigla: "DES", color: "azul", id: "3" }]);
     expect(r.has(21)).toBe(false);
   });
   it("convierte el odontograma anterior sin perder hallazgos", () => {
@@ -149,8 +149,37 @@ describe("puente", () => {
   it("el material sale en el recuadro de cada pieza, con el color del estado, y en el texto", () => {
     const f = { id: "p", kind: "puente" as const, teeth: [43, 42, 41], estado: "malo" as const, sigla: "CMP", at: "t" };
     const r = recuadros([f]);
-    expect([43, 42, 41].map((n) => r.get(n)?.[0])).toEqual([{ sigla: "CMP", color: "rojo" }, { sigla: "CMP", color: "rojo" }, { sigla: "CMP", color: "rojo" }]);
+    expect([43, 42, 41].map((n) => r.get(n)?.[0])).toEqual([0, 1, 2].map(() => ({ sigla: "CMP", color: "rojo", id: "p" })));
     expect(textoHallazgo(f)).toBe("43, 42, 41 · puente (CMP) en mal estado");
     expect(colorOf({ kind: "puente", estado: "bueno" })).toBe("azul");
+  });
+});
+
+import { editarCuadro, restablecerCuadro } from "./odontogram-norma";
+describe("sellante y texto libre en recuadros", () => {
+  it("el sellante lleva la letra S, azul si está bien y rojo si está mal", () => {
+    const ok = recuadros([{ id: "s", kind: "sellante", estado: "bueno", teeth: [16], at: "" }]);
+    expect(ok.get(16)).toEqual([{ sigla: "S", color: "azul", id: "s" }]);
+    const mal = recuadros([{ id: "s", kind: "sellante", estado: "malo", teeth: [16], at: "" }]);
+    expect(mal.get(16)![0].color).toBe("rojo");
+  });
+  it("texto libre: se escribe y se elige azul o rojo; también se puede editar el de cualquier hallazgo", () => {
+    let c = poner(emptyChart(), { id: "t", kind: "texto", teeth: [24], sigla: "Obs", estado: "malo", at: "t1" });
+    expect(recuadros(c.items).get(24)).toEqual([{ sigla: "Obs", color: "rojo", id: "t" }]);
+    c = editarCuadro(c, "t", "  Control en 3 meses largo  ", "azul", "Ana", "t2");
+    expect(recuadros(c.items).get(24)![0]).toMatchObject({ sigla: "Control en 3", color: "azul" });
+    c = poner(c, { id: "a", kind: "restauracion", estado: "bueno", sigla: "AM", teeth: [36], shapes: [], at: "t3" });
+    c = editarCuadro(c, "a", "R", "rojo", "Ana", "t4");
+    expect(recuadros(c.items).get(36)![0]).toMatchObject({ sigla: "R", color: "rojo" });
+    expect(c.items.find((i) => i.id === "a")!.sigla).toBe("AM");
+    c = restablecerCuadro(c, "a", "Ana", "t5");
+    expect(recuadros(c.items).get(36)![0]).toMatchObject({ sigla: "AM", color: "azul" });
+    expect(editarCuadro(fijar(c), "a", "X", "rojo").items).toEqual(fijar(c).items);
+  });
+});
+
+describe("texto libre: lista de hallazgos", () => {
+  it("dice el color escrito, no el estado", () => {
+    expect(textoHallazgo({ id: "t", kind: "texto", teeth: [24], sigla: "Obs", estado: "malo", at: "" })).toBe("24 · texto libre en recuadro «Obs» en rojo");
   });
 });

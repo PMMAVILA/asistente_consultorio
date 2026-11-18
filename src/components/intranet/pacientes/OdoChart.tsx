@@ -122,7 +122,7 @@ function viewBoxOf(v: Vista): string {
   return `${x0} ${up ? 0 : 229} ${x1 - x0} ${up ? 228 : TOTAL_H - 229}`;
 }
 
-export default function OdoChart({ items, sel, pend, marked, onTooth, forPrint, vista = "todo" }: { items: Finding[]; sel?: number | null; pend?: number | null; marked?: number[]; onTooth?: (n: number) => void; forPrint?: boolean; vista?: Vista }) {
+export default function OdoChart({ items, sel, pend, marked, onTooth, onBox, forPrint, vista = "todo" }: { items: Finding[]; sel?: number | null; pend?: number | null; marked?: number[]; onTooth?: (n: number) => void; onBox?: (n: number, row: number) => void; forPrint?: boolean; vista?: Vista }) {
   const rec = recuadros(items);
   const boxY = (n: number, idx: number): number | null => {
     const g = geo(n);
@@ -143,7 +143,7 @@ export default function OdoChart({ items, sel, pend, marked, onTooth, forPrint, 
         return (
           <g key={n}>
             {/* recuadros (temporales: 1 fila; permanentes: 2) */}
-            {(g.temp ? [0] : [0, 1]).map((i) => { const y = rowsY[i]; const it = list[i]; if (y === null || y === undefined) return null; return <g key={i}><rect x={g.x + 1} y={y} width={CW - 2} height={BOX} fill="#fff" stroke={INK} strokeWidth={1} />{it && <text x={g.cx} y={y + 14} textAnchor="middle" fontSize={it.sigla.length > 2 ? 9.5 : 11.5} fontWeight={800} fill={COLOR_HEX[it.color]}>{it.sigla}</text>}</g>; })}
+            {(g.temp ? [0] : [0, 1]).map((i) => { const y = rowsY[i]; const it = list[i]; if (y === null || y === undefined) return null; const fs = it ? Math.min(11.5, 38 / (Math.max(it.sigla.length, 1) * 0.66)) : 11.5; return <g key={i}><rect x={g.x + 1} y={y} width={CW - 2} height={BOX} fill="#fff" stroke={INK} strokeWidth={1} />{it && <text x={g.cx} y={y + 14} textAnchor="middle" fontSize={fs} fontWeight={800} fill={COLOR_HEX[it.color]}>{it.sigla}</text>}{onBox && !forPrint && <rect x={g.x + 1} y={y} width={CW - 2} height={BOX} fill="transparent" style={{ cursor: "text" }} tabIndex={0} role="button" aria-label={`Recuadro ${i + 1} de la pieza ${n}`} onClick={() => onBox(n, i)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onBox(n, i); } }} />}</g>; })}
             <text x={g.cx} y={g.numY} textAnchor="middle" fontSize={g.temp ? 10 : 11} fontWeight={800} fill={INK}>{n}</text>
             <Tooth n={n} items={items} sel={sel === n || pend === n || !!marked?.includes(n)} />
             {onTooth && !forPrint && <rect x={g.x} y={Math.min(g.crownY, g.apexY) - 2} width={CW} height={g.S + g.rootLen + 4} fill="transparent" style={{ cursor: "pointer" }} tabIndex={0} role="button" aria-label={`Diente ${n}`} onClick={() => onTooth(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTooth(n); } }} />}

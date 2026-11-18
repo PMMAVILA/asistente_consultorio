@@ -10,7 +10,7 @@ import { saveFileBlob, sizeLabel } from "@/lib/patient-files";
 import { labelShort, todayISO } from "@/lib/dates";
 import { useMod } from "@/lib/mod";
 import {
-  CATALOGO, COLOR_HEX, DEF, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, copiar, fijar, isUpperTooth, nuevoId, observar, poner, puenteValido, quitar, reabrir, reiniciar, textoHallazgo, validTooth,
+  CATALOGO, COLOR_HEX, DEF, editarCuadro, recuadros, restablecerCuadro, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, copiar, fijar, isUpperTooth, nuevoId, observar, poner, puenteValido, quitar, reabrir, reiniciar, textoHallazgo, validTooth,
 } from "@/lib/odontogram-norma";
 import type { Patient } from "@/lib/patients";
 import { currentUser, sessionStore } from "@/lib/session";
@@ -44,6 +44,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
   const [vista, setVista] = useState<Vista>("sd");
   const [herr, setHerr] = useState(false);
   const [puente, setPuente] = useState<number[]>([]);
+  const [cuadro, setCuadro] = useState<{ n: number; row: number; id?: string; text: string; color: "rojo" | "azul"; auto: boolean } | null>(null);
   const [material, setMaterial] = useState("");
   const chart: Chart = v2[which];
   const def = DEF(kind);
@@ -87,6 +88,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
     const m = def.modo;
     if (m === "forma" || m === "linea") { setSel(n); return; }
     setSel(null);
+    if (m === "texto") return abrirCuadro(n, (recuadros(chart.items).get(n) ?? []).length);
     if (m === "puente") {
       if (puente.length && isUpperTooth(puente[0]) !== isUpperTooth(n)) return toast("Las piezas del puente deben ser del mismo maxilar");
       setPuente((l) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n]));
@@ -103,6 +105,20 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
     setPend(null);
   }
 
+  /** Abre el editor de texto de un recuadro: escribe lo que necesites y elige azul o rojo. */
+  function abrirCuadro(n: number, row: number) {
+    if (locked) return toast("El odontograma inicial ya está fijado: registra los cambios en la evolución del tratamiento.");
+    const e = (recuadros(chart.items).get(n) ?? [])[row];
+    const f = e ? chart.items.find((x) => x.id === e.id) : undefined;
+    setCuadro({ n, row, ...(e ? { id: e.id } : {}), text: e?.sigla ?? "", color: e?.color ?? "azul", auto: !!f && (f.texto !== undefined || f.colorTxt !== undefined) });
+  }
+  function guardarCuadro() {
+    if (!cuadro) return;
+    const { n, id, text, color } = cuadro;
+    if (id) save(editarCuadro(chart, id, text, color, by));
+    else if (text.trim()) add({ teeth: [n], sigla: text.trim().slice(0, 12), estado: color === "rojo" ? "malo" : "bueno" });
+    setCuadro(null);
+  }
   const resumen = chart.items.map(textoHallazgo);
   function guardarHistoria() {
     if (!resumen.length) return toast("Marca al menos un hallazgo");
@@ -144,8 +160,8 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
         <span style={{ flex: 1, minWidth: wide ? 220 : 0, fontSize: 13, lineHeight: 1.5 }}><b>{def.label}.</b> {def.ayuda}</span>
         {def.color === "estado" && (
           <div role="group" aria-label="Estado" style={{ display: "flex", gap: 6 }}>
-            <button type="button" aria-pressed={estado === "bueno"} onClick={() => setEstado("bueno")} style={{ ...seg(estado === "bueno"), background: estado === "bueno" ? COLOR_HEX.azul : "var(--surface)" }}>Buen estado (azul)</button>
-            <button type="button" aria-pressed={estado === "malo"} onClick={() => setEstado("malo")} style={{ ...seg(estado === "malo"), background: estado === "malo" ? COLOR_HEX.rojo : "var(--surface)" }}>Mal estado (rojo)</button>
+            <button type="button" aria-pressed={estado === "bueno"} onClick={() => setEstado("bueno")} style={{ ...seg(estado === "bueno"), background: estado === "bueno" ? COLOR_HEX.azul : "var(--surface)" }}>{kind === "texto" ? "Azul" : "Buen estado (azul)"}</button>
+            <button type="button" aria-pressed={estado === "malo"} onClick={() => setEstado("malo")} style={{ ...seg(estado === "malo"), background: estado === "malo" ? COLOR_HEX.rojo : "var(--surface)" }}>{kind === "texto" ? "Rojo" : "Mal estado (rojo)"}</button>
           </div>
         )}
         {def.siglas && (
@@ -218,7 +234,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
       {!wide && vistaSel}
 
       <div style={{ overflowX: "auto", flexShrink: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", padding: wide ? 8 : 4, background: "#fff" }}>
-        <OdoChart items={chart.items} sel={sel} pend={pend} marked={puente} onTooth={onTooth} vista={wide ? "todo" : vista} />
+        <OdoChart items={chart.items} sel={sel} pend={pend} marked={puente} onTooth={onTooth} onBox={abrirCuadro} vista={wide ? "todo" : vista} />
       </div>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "var(--ink-500)" }}>
         <span><b style={{ color: COLOR_HEX.rojo }}>■ Rojo</b>: patología, tratamiento en mal estado o temporal</span>
@@ -312,6 +328,25 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
             ))}
           </div>
         </details>
+      )}
+
+      {cuadro && (
+        <Modal onClose={() => setCuadro(null)} width={420} label="Texto del recuadro" sheet={!wide}>
+          <div style={{ padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
+            <b style={{ fontSize: 18 }}>Recuadro de la pieza {cuadro.n}</b>
+            <span style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>Escribe lo que necesites (hasta 12 caracteres) y elige el color. {cuadro.id ? "Cambia el texto del hallazgo de este recuadro sin modificar el hallazgo." : "Se agrega como un texto libre de esta pieza."}</span>
+            <input id="odo-cuadro" aria-label="Texto del recuadro" autoFocus value={cuadro.text} maxLength={12} onChange={(e) => setCuadro({ ...cuadro, text: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") guardarCuadro(); }} style={{ ...fieldStyle, fontWeight: 800, color: COLOR_HEX[cuadro.color] }} />
+            <div role="group" aria-label="Color" style={{ display: "flex", gap: 6 }}>
+              <button type="button" aria-pressed={cuadro.color === "azul"} onClick={() => setCuadro({ ...cuadro, color: "azul" })} style={{ ...seg(cuadro.color === "azul"), flex: 1, justifyContent: "center", background: cuadro.color === "azul" ? COLOR_HEX.azul : "var(--surface)" }}>Azul</button>
+              <button type="button" aria-pressed={cuadro.color === "rojo"} onClick={() => setCuadro({ ...cuadro, color: "rojo" })} style={{ ...seg(cuadro.color === "rojo"), flex: 1, justifyContent: "center", background: cuadro.color === "rojo" ? COLOR_HEX.rojo : "var(--surface)" }}>Rojo</button>
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              {cuadro.id && cuadro.auto && <button type="button" style={btnOutline} onClick={() => { save(restablecerCuadro(chart, cuadro.id!, by)); setCuadro(null); }}>Restablecer</button>}
+              <button type="button" style={btnOutline} onClick={() => setCuadro(null)}>Cancelar</button>
+              <button type="button" disabled={!cuadro.id && !cuadro.text.trim()} style={btnPrimary(!!cuadro.id || !!cuadro.text.trim())} onClick={guardarCuadro}>Guardar</button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {print !== null && (

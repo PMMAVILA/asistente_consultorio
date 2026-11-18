@@ -8,7 +8,7 @@ import { surfaceMap } from "./clinical";
  */
 export type Pt = [number, number];
 export type Estado = "bueno" | "malo";
-export type Modo = "forma" | "linea" | "diente" | "par" | "tramo" | "arco" | "flecha" | "puente";
+export type Modo = "forma" | "linea" | "diente" | "par" | "tramo" | "arco" | "flecha" | "puente" | "texto";
 
 export type Kind =
   | "caries" | "restauracion" | "restauracion_temporal" | "fractura"
@@ -16,7 +16,7 @@ export type Kind =
   | "ausente" | "desgaste" | "discromico" | "ectopico" | "impactacion" | "semi_impactacion" | "macrodoncia" | "microdoncia" | "movilidad"
   | "clavija" | "extruido" | "intruido" | "giroversion" | "migracion"
   | "supernumerario" | "diastema" | "geminacion" | "transposicion"
-  | "puente" | "aparato_fijo" | "aparato_removible" | "protesis_removible" | "protesis_total" | "edentulo_total";
+  | "sellante" | "texto" | "puente" | "aparato_fijo" | "aparato_removible" | "protesis_removible" | "protesis_total" | "edentulo_total";
 
 export interface KindDef {
   kind: Kind; label: string; grupo: "Patología" | "Tratamiento" | "Anomalía" | "Entre piezas / arco";
@@ -40,6 +40,7 @@ export const CATALOGO: KindDef[] = [
   { kind: "remanente_radicular", label: "Remanente radicular", grupo: "Patología", modo: "diente", color: "fijo-rojo", sigla: "RR", ayuda: "RR en rojo sobre la raíz." },
   { kind: "restauracion", label: "Restauración", grupo: "Tratamiento", modo: "forma", color: "estado", siglas: [...MATERIALES], ayuda: "Dibuja la restauración con su forma. Azul si está en buen estado, rojo si está en mal estado. Material en el recuadro." },
   { kind: "restauracion_temporal", label: "Restauración temporal", grupo: "Tratamiento", modo: "forma", color: "fijo-rojo", ayuda: "Contorno de la restauración en rojo." },
+  { kind: "sellante", label: "Sellante", grupo: "Tratamiento", modo: "diente", color: "estado", sigla: "S", ayuda: "Letra S en el recuadro de la pieza: azul si está en buen estado, rojo si está en mal estado." },
   { kind: "corona_definitiva", label: "Corona definitiva", grupo: "Tratamiento", modo: "diente", color: "estado", siglas: [...CORONAS], ayuda: "Circunferencia que encierra la corona; siglas del tipo en el recuadro." },
   { kind: "corona_temporal", label: "Corona temporal", grupo: "Tratamiento", modo: "diente", color: "fijo-rojo", ayuda: "Circunferencia roja que encierra la corona." },
   { kind: "tratamiento_pulpar", label: "Tratamiento pulpar", grupo: "Tratamiento", modo: "diente", color: "estado", siglas: [...PULPARES], ayuda: "Línea vertical en la raíz; siglas TC, PC o PP en el recuadro." },
@@ -54,6 +55,7 @@ export const CATALOGO: KindDef[] = [
   { kind: "geminacion", label: "Geminación / fusión", grupo: "Entre piezas / arco", modo: "par", color: "fijo-azul", ayuda: "Toca las dos piezas: dos circunferencias que se cruzan." },
   { kind: "transposicion", label: "Transposición", grupo: "Entre piezas / arco", modo: "par", color: "fijo-azul", ayuda: "Toca las dos piezas: dos flechas curvas entrecruzadas." },
   { kind: "supernumerario", label: "Supernumerario", grupo: "Entre piezas / arco", modo: "par", color: "fijo-azul", sigla: "S", ayuda: "Toca las dos piezas vecinas: S dentro de una circunferencia entre los ápices." },
+  { kind: "texto", label: "Texto libre en recuadro", grupo: "Anomalía", modo: "texto", color: "estado", ayuda: "Toca la pieza y escribe lo que necesites en su recuadro, en azul o en rojo. También puedes tocar directamente un recuadro del esquema para escribir o corregir su texto." },
   { kind: "ausente", label: "Diente ausente", grupo: "Anomalía", modo: "diente", color: "fijo-azul", ayuda: "Aspa azul sobre la pieza." },
   { kind: "desgaste", label: "Desgaste oclusal/incisal", grupo: "Anomalía", modo: "diente", color: "fijo-azul", sigla: "DES", ayuda: "DES en azul en el recuadro." },
   { kind: "discromico", label: "Diente discrómico", grupo: "Anomalía", modo: "diente", color: "fijo-azul", sigla: "DIS", ayuda: "DIS en azul en el recuadro." },
@@ -79,6 +81,7 @@ export interface Finding {
   /** formas dibujadas (polígonos) o líneas, en el espacio del diente: x 0–100, corona y 0–100, raíz fuera de ese rango */
   shapes?: Pt[][]; lines?: Pt[][];
   /** sentido de una flecha: -1 izquierda/abajo, 1 derecha/arriba */ dir?: 1 | -1;
+  /** texto y color escritos a mano en el recuadro (reemplazan a la sigla automática) */ texto?: string; colorTxt?: "rojo" | "azul";
   at: string; by?: string;
 }
 /** Observación libre (hallazgos que el odontograma no describe): solo se agregan, con fecha y autor; también en el inicial ya fijado. */
@@ -175,8 +178,8 @@ const label = (k: Kind) => DEF(k).label.toLowerCase();
 export function textoHallazgo(f: Finding): string {
   const d = DEF(f.kind);
   const piezas = d.modo === "puente" ? f.teeth.join(", ") : f.teeth.length === 2 ? `${f.teeth[0]}–${f.teeth[1]}` : String(f.teeth[0]);
-  const est = d.color === "estado" ? (f.estado === "malo" ? " en mal estado" : " en buen estado") : "";
-  const sg = f.sigla && ((d.sigla === undefined && d.siglas) || d.modo === "puente") ? ` (${f.sigla})` : "";
+  const est = d.modo === "texto" ? ` en ${f.colorTxt ?? colorOf(f)}` : d.color === "estado" ? (f.estado === "malo" ? " en mal estado" : " en buen estado") : "";
+  const sg = d.modo === "texto" ? ` «${f.texto ?? f.sigla ?? ""}»` : f.sigla && ((d.sigla === undefined && d.siglas) || d.modo === "puente") ? ` (${f.texto ?? f.sigla})` : "";
   let med = "";
   if (f.shapes?.length && (f.kind === "caries" || f.kind === "restauracion" || f.kind === "restauracion_temporal")) {
     const m = medir(f.shapes, f.teeth[0]);
@@ -200,16 +203,16 @@ export function fijar(c: Chart, by?: string, ahora = new Date().toISOString()): 
 }
 
 /** Siglas que van en los recuadros de cada pieza: la primera en la fila junto al diente y las siguientes en la fila de afuera. */
-export function recuadros(items: Finding[]): Map<number, { sigla: string; color: "rojo" | "azul" }[]> {
-  const out = new Map<number, { sigla: string; color: "rojo" | "azul" }[]>();
+export function recuadros(items: Finding[]): Map<number, { sigla: string; color: "rojo" | "azul"; id: string }[]> {
+  const out = new Map<number, { sigla: string; color: "rojo" | "azul"; id: string }[]>();
   for (const f of items) {
     const d = DEF(f.kind);
-    const sg = f.sigla ?? d.sigla;
+    const sg = f.texto ?? f.sigla ?? d.sigla;
     if (!sg || d.modo === "par" || d.modo === "tramo") continue;
     // el material de un puente se anota en el recuadro de todas sus piezas
     for (const n of d.modo === "puente" ? f.teeth : [f.teeth[0]]) {
       const arr = out.get(n) ?? [];
-      arr.push({ sigla: sg, color: colorOf(f) });
+      arr.push({ sigla: sg, color: f.colorTxt ?? colorOf(f), id: f.id });
       out.set(n, arr);
     }
   }
@@ -282,4 +285,22 @@ export function puenteValido(teeth: number[]): { ok: true; teeth: number[] } | {
   if (u.length < 2) return { ok: false, error: "Un puente lleva dos o más piezas" };
   if (new Set(u.map(isUpperTooth)).size > 1) return { ok: false, error: "Las piezas del puente deben ser del mismo maxilar" };
   return { ok: true, teeth: u.sort((a, b) => columnOf(a) - columnOf(b)) };
+}
+
+/** Escribe a mano el texto y el color (azul o rojo) del recuadro de un hallazgo. Un texto vacío deja el recuadro en blanco. */
+export function editarCuadro(c: Chart, id: string, texto: string, color: "rojo" | "azul", by?: string, ahora = new Date().toISOString()): Chart {
+  if (c.locked) return c;
+  const f = c.items.find((x) => x.id === id);
+  if (!f) return c;
+  const t = texto.trim().slice(0, 12);
+  const nuevo: Finding = { ...f, texto: t, colorTxt: color };
+  return { ...c, items: c.items.map((x) => (x.id === id ? nuevo : x)), log: [...c.log, { at: ahora, by, text: `Se editó el recuadro de la pieza ${f.teeth[0]}: «${t}» en ${color}` }] };
+}
+/** Deja el recuadro como lo generó el sistema (quita el texto y el color escritos a mano). */
+export function restablecerCuadro(c: Chart, id: string, by?: string, ahora = new Date().toISOString()): Chart {
+  if (c.locked) return c;
+  const f = c.items.find((x) => x.id === id);
+  if (!f || (f.texto === undefined && f.colorTxt === undefined)) return c;
+  const { texto: _t, colorTxt: _c, ...rest } = f; void _t; void _c;
+  return { ...c, items: c.items.map((x) => (x.id === id ? rest : x)), log: [...c.log, { at: ahora, by, text: `Se restableció el recuadro de la pieza ${f.teeth[0]}` }] };
 }
