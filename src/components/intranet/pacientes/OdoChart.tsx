@@ -101,7 +101,21 @@ function Overlays({ items }: { items: Finding[] }) {
   return <>{els}</>;
 }
 
-export default function OdoChart({ items, sel, pend, onTooth, forPrint }: { items: Finding[]; sel?: number | null; pend?: number | null; onTooth?: (n: number) => void; forPrint?: boolean }) {
+/** Ventanas para pantallas pequeñas: el mismo esquema de la norma, recortado a un lado de un maxilar (8 piezas permanentes y sus temporales). */
+export type Vista = "todo" | "sd" | "si" | "id" | "ii";
+export const VISTAS: { k: Vista; t: string; r: string }[] = [
+  { k: "sd", t: "Superior derecha", r: "18–11" }, { k: "si", t: "Superior izquierda", r: "21–28" },
+  { k: "id", t: "Inferior derecha", r: "48–41" }, { k: "ii", t: "Inferior izquierda", r: "31–38" },
+];
+const MID = X0 + 8 * CW + GAP / 2;
+function viewBoxOf(v: Vista): string {
+  if (v === "todo") return `0 0 ${TOTAL_W} ${TOTAL_H}`;
+  const x0 = v === "sd" || v === "id" ? X0 - 4 : MID - 4, x1 = v === "sd" || v === "id" ? MID + 4 : TOTAL_W - X0 + 4;
+  const up = v === "sd" || v === "si";
+  return `${x0} ${up ? 0 : 229} ${x1 - x0} ${up ? 228 : TOTAL_H - 229}`;
+}
+
+export default function OdoChart({ items, sel, pend, onTooth, forPrint, vista = "todo" }: { items: Finding[]; sel?: number | null; pend?: number | null; onTooth?: (n: number) => void; forPrint?: boolean; vista?: Vista }) {
   const rec = recuadros(items);
   const boxY = (n: number, idx: number): number | null => {
     const g = geo(n);
@@ -111,7 +125,7 @@ export default function OdoChart({ items, sel, pend, onTooth, forPrint }: { item
   };
   const all = [...PERM_UP, ...PERM_LOW, ...TEMP_UP, ...TEMP_LOW];
   return (
-    <svg viewBox={`0 0 ${TOTAL_W} ${TOTAL_H}`} role="img" aria-label="Odontograma" style={{ width: "100%", minWidth: forPrint ? undefined : 620, height: "auto", display: "block", background: "#fff", borderRadius: 10, fontFamily: "Arial, sans-serif" }}>
+    <svg viewBox={viewBoxOf(vista)} role="img" aria-label="Odontograma" style={{ width: "100%", minWidth: forPrint || vista !== "todo" ? undefined : 620, height: "auto", display: "block", background: "#fff", borderRadius: 10, fontFamily: "Arial, sans-serif" }}>
       {/* línea media y separador de temporales */}
       <line x1={X0 + 8 * CW + GAP / 2} y1={64} x2={X0 + 8 * CW + GAP / 2} y2={392} stroke={INK} strokeWidth={2.4} />
       <line x1={X0 + 3 * CW} y1={226} x2={X0 + 13 * CW + GAP} y2={226} stroke={INK} strokeWidth={1} />

@@ -15,7 +15,7 @@ import {
 import type { Patient } from "@/lib/patients";
 import { currentUser, sessionStore } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import OdoChart from "./OdoChart";
+import OdoChart, { VISTAS, type Vista } from "./OdoChart";
 import OdoEditor from "./OdoEditor";
 
 const seg = (on: boolean): React.CSSProperties => ({ cursor: "pointer", minHeight: 42, display: "flex", alignItems: "center", padding: "0 14px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: 0, fontFamily: "inherit", background: on ? "var(--grad-btn)" : "var(--surface)", color: on ? "#fff" : "var(--ink-900)", boxShadow: on ? "none" : "inset 0 0 0 1px var(--line)" });
@@ -41,6 +41,8 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
   const [obsTooth, setObsTooth] = useState("");
   const [grupo, setGrupo] = useState<(typeof GRUPOS)[number]>("Patología");
   const wide = useMediaQuery("(min-width: 900px)");
+  const [vista, setVista] = useState<Vista>("sd");
+  const [herr, setHerr] = useState(false);
   const chart: Chart = v2[which];
   const def = DEF(kind);
   const locked = !!chart.locked;
@@ -115,21 +117,24 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
     void archivar(which, chart, "Impresión", expedicion);
   }
 
-  const palette = (
+  const catalog = (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div role="tablist" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {GRUPOS.map((g) => <button key={g} type="button" role="tab" aria-selected={grupo === g} onClick={() => setGrupo(g)} style={seg(grupo === g)}>{g}</button>)}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {CATALOGO.filter((d) => d.grupo === grupo).map((d) => (
-          <button key={d.kind} type="button" aria-pressed={kind === d.kind} onClick={() => { setKind(d.kind); setSel(null); setPend(null); setSigla(""); }}
+          <button key={d.kind} type="button" aria-pressed={kind === d.kind} onClick={() => { setKind(d.kind); setSel(null); setPend(null); setSigla(""); setHerr(false); }}
             style={{ cursor: "pointer", minHeight: 40, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: 0, fontFamily: "inherit", color: "var(--ink-900)", background: kind === d.kind ? "var(--brand-50)" : "var(--surface)", boxShadow: kind === d.kind ? "inset 0 0 0 2px var(--brand-500)" : "inset 0 0 0 1px var(--line)" }}>
             <span style={{ width: 14, height: 14, borderRadius: 4, background: swatch(d.kind) }} />{d.label}
           </button>
         ))}
       </div>
+    </div>
+  );
+  const options = (
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", borderRadius: 12, background: "var(--brand-50)" }}>
-        <span style={{ flex: 1, minWidth: 220, fontSize: 13, lineHeight: 1.5 }}><b>{def.label}.</b> {def.ayuda}</span>
+        <span style={{ flex: 1, minWidth: wide ? 220 : 0, fontSize: 13, lineHeight: 1.5 }}><b>{def.label}.</b> {def.ayuda}</span>
         {def.color === "estado" && (
           <div role="group" aria-label="Estado" style={{ display: "flex", gap: 6 }}>
             <button type="button" aria-pressed={estado === "bueno"} onClick={() => setEstado("bueno")} style={{ ...seg(estado === "bueno"), background: estado === "bueno" ? COLOR_HEX.azul : "var(--surface)" }}>Buen estado (azul)</button>
@@ -148,6 +153,23 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
           </div>
         )}
       </div>
+  );
+  const palette = <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{catalog}{options}</div>;
+  const herramienta = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <button type="button" onClick={() => setHerr(true)} style={{ ...btnOutline, justifyContent: "space-between", minHeight: 52, padding: "0 16px" }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ width: 14, height: 14, borderRadius: 4, background: swatch(kind) }} />Herramienta: <b>{def.label}</b></span><span style={{ color: "var(--brand-text)" }}>Cambiar</span>
+      </button>
+      {options}
+      {herr && <Modal onClose={() => setHerr(false)} width={560} label="Elegir herramienta" sheet><div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 12 }}><b style={{ fontSize: 18 }}>Elegir herramienta</b>{catalog}</div></Modal>}
+    </div>
+  );
+  const vistaSel = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div role="group" aria-label="Zona del odontograma" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+        {VISTAS.map((v) => <button key={v.k} type="button" aria-pressed={vista === v.k} onClick={() => setVista(v.k)} style={{ ...seg(vista === v.k), minHeight: 48, flexDirection: "column", justifyContent: "center", gap: 0, lineHeight: 1.2 }}><span>{v.t}</span><span style={{ fontSize: 11, fontWeight: 600, opacity: 0.85 }}>{v.r}</span></button>)}
+      </div>
+      <button type="button" aria-pressed={vista === "todo"} onClick={() => setVista(vista === "todo" ? "sd" : "todo")} style={{ ...seg(vista === "todo"), justifyContent: "center", minHeight: 40 }}>{vista === "todo" ? "Volver a ver por zonas" : "Ver todo el odontograma (desplaza de lado)"}</button>
     </div>
   );
 
@@ -176,10 +198,12 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
         </div>
       )}
 
-      {!locked && palette}
+      {!locked && wide && palette}
+      {!locked && !wide && herramienta}
+      {!wide && vistaSel}
 
-      <div style={{ overflowX: "auto", flexShrink: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", padding: 8, background: "#fff" }}>
-        <OdoChart items={chart.items} sel={sel} pend={pend} onTooth={onTooth} />
+      <div style={{ overflowX: "auto", flexShrink: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", padding: wide ? 8 : 4, background: "#fff" }}>
+        <OdoChart items={chart.items} sel={sel} pend={pend} onTooth={onTooth} vista={wide ? "todo" : vista} />
       </div>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "var(--ink-500)" }}>
         <span><b style={{ color: COLOR_HEX.rojo }}>■ Rojo</b>: patología, tratamiento en mal estado o temporal</span>
@@ -198,9 +222,9 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <b style={{ fontSize: 14 }}>Hallazgos · {chart.items.length}</b>
         {chart.items.map((f) => (
-          <div key={f.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+          <div key={f.id} style={{ display: "flex", gap: "2px 8px", alignItems: "center", flexWrap: "wrap", fontSize: wide ? 13 : 14, padding: wide ? 0 : "6px 0", borderBottom: wide ? "none" : "1px solid var(--line)" }}>
             <span style={{ width: 10, height: 10, borderRadius: 3, background: COLOR_HEX[colorOf(f)], flexShrink: 0 }} />
-            <span className="tnum" style={{ flex: 1 }}>{textoHallazgo(f)}</span>
+            <span className="tnum" style={{ flex: "1 1 200px", minWidth: 0 }}>{textoHallazgo(f)}</span>
             <span style={{ fontSize: 11, color: "var(--ink-500)" }}>{labelShort(f.at.slice(0, 10))}{f.by ? ` · ${f.by.split(" ")[0]}` : ""}</span>
             {!locked && <button type="button" aria-label={`Quitar ${textoHallazgo(f)}`} onClick={() => { save(quitar(chart, f.id, by)); }} style={{ cursor: "pointer", border: 0, background: "transparent", color: "var(--error-fg)", fontWeight: 700, fontSize: 16, minHeight: 32, fontFamily: "inherit" }}>×</button>}
           </div>
@@ -289,7 +313,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
         </Modal>
       )}
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", flexDirection: wide ? "row" : "column" }}>
         <button type="button" onClick={guardarHistoria} style={btnPrimary()}>Guardar resumen en la historia clínica</button>
         <button type="button" onClick={() => setPrint(todayISO())} style={btnOutline}>Imprimir</button>
         <button type="button" onClick={() => { void archivar(which, chart, "Copia manual"); }} style={btnOutline}>Guardar copia en el archivo del paciente</button>
