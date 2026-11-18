@@ -116,7 +116,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
     if (!cuadro) return;
     const { n, id, text, color } = cuadro;
     if (id) save(editarCuadro(chart, id, text, color, by));
-    else if (text.trim()) add({ teeth: [n], sigla: text.trim().slice(0, 12), estado: color === "rojo" ? "malo" : "bueno" });
+    else if (text.trim()) add({ kind: "texto", teeth: [n], sigla: text.trim().slice(0, 12), estado: color === "rojo" ? "malo" : "bueno" });
     setCuadro(null);
   }
   const resumen = chart.items.map(textoHallazgo);
