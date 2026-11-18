@@ -56,6 +56,7 @@ export function backupSheets(t: Record<string, Row[]>): SheetDef[] {
     for (const [cual, chart] of [["Odontograma inicial", o.v2?.initial], ["Evolución del tratamiento", o.v2?.evolution]] as const) {
       if (!chart) continue;
       for (const f of chart.items) odo.push({ paciente: who(r.patient_id), pieza: f.teeth.join("–"), hallazgos: textoHallazgo(f), nota: `${cual}${chart.locked ? " (fijado)" : ""} · ${String(f.at).slice(0, 10)}${f.by ? " · " + f.by : ""}` });
+      for (const x of chart.obs ?? []) odo.push({ paciente: who(r.patient_id), pieza: x.tooth ? String(x.tooth) : "", hallazgos: `Observación: ${x.text}`, nota: `${cual} · ${String(x.at).slice(0, 10)}${x.by ? " · " + x.by : ""}` });
       if (chart.spec?.trim()) odo.push({ paciente: who(r.patient_id), pieza: "", hallazgos: `Especificaciones: ${chart.spec.trim()}`, nota: cual });
     }
   }

@@ -91,3 +91,17 @@ describe("poner", () => {
     expect(c.items.filter((i) => i.kind === "caries")).toHaveLength(2);
   });
 });
+
+import { observar } from "./odontogram-norma";
+describe("observaciones", () => {
+  it("se agregan aunque el odontograma esté fijado, con pieza opcional, y no se pueden borrar", () => {
+    let c = fijar(emptyChart(), "u1");
+    c = observar(c, "  Torus palatino  ", "Ana", undefined, "t1");
+    c = observar(c, "Mancha blanquecina", "Ana", 36, "t2");
+    c = observar(c, "   ", "Ana");
+    c = observar(c, "Pieza inexistente", "Ana", 99, "t3");
+    expect(c.obs?.map((o) => [o.text, o.tooth])).toEqual([["Torus palatino", undefined], ["Mancha blanquecina", 36], ["Pieza inexistente", undefined]]);
+    expect(c.locked).toBeTruthy();
+    expect(c.log).toHaveLength(3);
+  });
+});

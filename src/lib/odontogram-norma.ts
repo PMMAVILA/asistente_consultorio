@@ -80,7 +80,9 @@ export interface Finding {
   /** sentido de una flecha: -1 izquierda/abajo, 1 derecha/arriba */ dir?: 1 | -1;
   at: string; by?: string;
 }
-export interface Chart { items: Finding[]; spec: string; log: { at: string; by?: string; text: string }[]; /** fijado: ya no se modifica (odontograma inicial) */ locked?: { at: string; by?: string } }
+/** Observación libre (hallazgos que el odontograma no describe): solo se agregan, con fecha y autor; también en el inicial ya fijado. */
+export interface Obs { id: string; text: string; at: string; by?: string; tooth?: number }
+export interface Chart { items: Finding[]; spec: string; obs?: Obs[]; log: { at: string; by?: string; text: string }[]; /** fijado: ya no se modifica (odontograma inicial) */ locked?: { at: string; by?: string } }
 export interface OdoV2 { initial: Chart; evolution: Chart }
 export const emptyChart = (): Chart => ({ items: [], spec: "", log: [] });
 export const emptyV2 = (): OdoV2 => ({ initial: emptyChart(), evolution: emptyChart() });
@@ -242,4 +244,12 @@ export function poner(c: Chart, f: Finding): Chart {
   const igual = c.items.find((x) => x.kind === f.kind && x.teeth.join() === f.teeth.join());
   if (!igual) return agregar(c, f);
   return { ...c, items: c.items.map((x) => (x === igual ? { ...f, id: igual.id } : x)), log: [...c.log, { at: f.at, by: f.by, text: `Se actualizó: ${textoHallazgo(f)}` }] };
+}
+
+/** Agrega una observación libre. Se permite aunque el odontograma esté fijado (no altera lo graficado); no se puede editar ni borrar. */
+export function observar(c: Chart, text: string, by?: string, tooth?: number, ahora = new Date().toISOString()): Chart {
+  const t = text.trim();
+  if (!t) return c;
+  const o: Obs = { id: nuevoId(), text: t, at: ahora, ...(by ? { by } : {}), ...(tooth !== undefined && validTooth(tooth) ? { tooth } : {}) };
+  return { ...c, obs: [...(c.obs ?? []), o], log: [...c.log, { at: ahora, by, text: `Observación${o.tooth ? ` (pieza ${o.tooth})` : ""}: ${t}` }] };
 }

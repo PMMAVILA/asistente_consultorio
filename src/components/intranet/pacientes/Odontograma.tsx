@@ -7,7 +7,7 @@ import { addNote, odontogramStore } from "@/lib/clinical";
 import { labelShort, todayISO } from "@/lib/dates";
 import { useMod } from "@/lib/mod";
 import {
-  CATALOGO, COLOR_HEX, DEF, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, fijar, isUpperTooth, nuevoId, poner, quitar, textoHallazgo, validTooth,
+  CATALOGO, COLOR_HEX, DEF, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, fijar, isUpperTooth, nuevoId, observar, poner, quitar, textoHallazgo, validTooth,
 } from "@/lib/odontogram-norma";
 import type { Patient } from "@/lib/patients";
 import { currentUser, sessionStore } from "@/lib/session";
@@ -34,6 +34,8 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
   const [sel, setSel] = useState<number | null>(null);
   const [pend, setPend] = useState<number | null>(null);
   const [confirmLock, setConfirmLock] = useState(false);
+  const [obsText, setObsText] = useState("");
+  const [obsTooth, setObsTooth] = useState("");
   const [grupo, setGrupo] = useState<(typeof GRUPOS)[number]>("Patología");
   const wide = useMediaQuery("(min-width: 900px)");
   const chart: Chart = v2[which];
@@ -69,7 +71,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
   const resumen = chart.items.map(textoHallazgo);
   function guardarHistoria() {
     if (!resumen.length) return toast("Marca al menos un hallazgo");
-    addNote(p.id, `Odontograma ${which === "initial" ? "inicial" : "(evolución)"} · ${resumen.join(" · ")}${chart.spec.trim() ? ` · Especificaciones: ${chart.spec.trim()}` : ""}`, todayISO(), { ...(session?.userId ? { author: session.userId } : {}) });
+    addNote(p.id, `Odontograma ${which === "initial" ? "inicial" : "(evolución)"} · ${resumen.join(" · ")}${chart.spec.trim() ? ` · Especificaciones: ${chart.spec.trim()}` : ""}${(chart.obs ?? []).length ? ` · Observaciones: ${(chart.obs ?? []).map((x) => (x.tooth ? `pieza ${x.tooth}: ` : "") + x.text).join("; ")}` : ""}`, todayISO(), { ...(session?.userId ? { author: session.userId } : {}) });
     onSaved();
     toast("Resumen guardado en la historia clínica");
   }
@@ -78,7 +80,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
     const w = window.open("", "_blank");
     if (!w) return toast("Permite ventanas emergentes para imprimir");
     const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
-    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Odontograma · ${esc(p.name)}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#111}h1{font-size:18px;margin:0}.s{color:#555;font-size:13px;margin:2px 0 12px}svg{width:100%;height:auto}li{font-size:13px;margin:2px 0}.f{display:flex;gap:40px;margin-top:36px;font-size:12px}.f div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body><h1>ODONTOGRAMA ${which === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}</h1><div class="s">${esc(p.name)}${p.dni ? " · DNI " + esc(p.dni) : ""}${chart.locked ? " · fijado el " + esc(labelShort(chart.locked.at.slice(0, 10))) : ""}</div>${svg}<p style="font-size:13px"><b>ESPECIFICACIONES:</b> ${esc(chart.spec) || "—"}</p><ul>${resumen.map((r) => `<li>${esc(r)}</li>`).join("")}</ul><div class="f"><div>Odontólogo responsable (firma y sello)</div><div>Fecha</div></div><script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`);
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Odontograma · ${esc(p.name)}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#111}h1{font-size:18px;margin:0}.s{color:#555;font-size:13px;margin:2px 0 12px}svg{width:100%;height:auto}li{font-size:13px;margin:2px 0}.f{display:flex;gap:40px;margin-top:36px;font-size:12px}.f div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body><h1>ODONTOGRAMA ${which === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}</h1><div class="s">${esc(p.name)}${p.dni ? " · DNI " + esc(p.dni) : ""}${chart.locked ? " · fijado el " + esc(labelShort(chart.locked.at.slice(0, 10))) : ""}</div>${svg}<p style="font-size:13px"><b>ESPECIFICACIONES:</b> ${esc(chart.spec) || "—"}</p><ul>${resumen.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>${(chart.obs ?? []).length ? `<p style="font-size:13px"><b>OBSERVACIONES:</b></p><ul>${(chart.obs ?? []).map((x) => `<li>${x.tooth ? "Pieza " + x.tooth + ": " : ""}${esc(x.text)} <small>(${esc(labelShort(x.at.slice(0, 10)))}${x.by ? " · " + esc(x.by) : ""})</small></li>`).join("")}</ul>` : ""}<div class="f"><div>Odontólogo responsable (firma y sello)</div><div>Fecha</div></div><script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`);
     w.document.close();
   }
 
@@ -178,6 +180,22 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
       <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 700 }}>Especificaciones
         <textarea value={chart.spec} disabled={locked} onChange={(e) => save({ ...chart, spec: e.target.value })} rows={3} placeholder="Hallazgos que no se pueden registrar gráficamente, piezas con más de una anomalía, tipo de aparatología o prótesis, color del metal de la corona, clasificación de movilidad…" style={{ ...fieldStyle, height: "auto", minHeight: 76, padding: "10px 14px", fontSize: 14, resize: "vertical", fontFamily: "inherit", fontWeight: 400 }} />
       </label>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)" }}>
+        <b style={{ fontSize: 14 }}>Observaciones</b>
+        <span style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5 }}>Anota cualquier hallazgo que el odontograma no describe. Cada observación queda con fecha y autor y no se puede borrar; puedes agregarlas también en el odontograma inicial ya fijado.</span>
+        {(chart.obs ?? []).map((o) => (
+          <div key={o.id} style={{ padding: "8px 10px", borderRadius: 10, background: "var(--surface-2, var(--brand-50))", fontSize: 14, lineHeight: 1.45 }}>
+            {o.tooth ? <b className="tnum">Pieza {o.tooth} · </b> : null}{o.text}
+            <div style={{ fontSize: 11, color: "var(--ink-500)" }}>{labelShort(o.at.slice(0, 10))}{o.by ? ` · ${o.by}` : ""}</div>
+          </div>
+        ))}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <textarea aria-label="Nueva observación" value={obsText} onChange={(e) => setObsText(e.target.value)} rows={2} placeholder="Ej. Torus palatino; mancha blanquecina en mucosa yugal; exostosis…" style={{ ...fieldStyle, flex: 1, minWidth: 220, height: "auto", minHeight: 64, padding: "10px 14px", fontSize: 14, resize: "vertical", fontFamily: "inherit" }} />
+          <input aria-label="Pieza (opcional)" value={obsTooth} inputMode="numeric" onChange={(e) => setObsTooth(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="Pieza (opcional)" style={{ ...fieldStyle, width: 130 }} />
+          <button type="button" disabled={!obsText.trim()} onClick={() => { const n = obsTooth ? Number(obsTooth) : undefined; if (n !== undefined && !validTooth(n)) return toast("La pieza no es válida (ej. 16, 36, 55)"); save(observar(chart, obsText, by, n)); setObsText(""); setObsTooth(""); toast("Observación agregada"); }} style={btnPrimary(!!obsText.trim())}>Agregar observación</button>
+        </div>
+      </div>
 
       {chart.log.length > 0 && (
         <details>
