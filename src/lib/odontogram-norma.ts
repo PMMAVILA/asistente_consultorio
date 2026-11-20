@@ -14,7 +14,7 @@ export type Kind =
   | "caries" | "restauracion" | "restauracion_temporal" | "fractura"
   | "corona_definitiva" | "corona_temporal" | "tratamiento_pulpar" | "remanente_radicular" | "implante"
   | "ausente" | "desgaste" | "discromico" | "ectopico" | "impactacion" | "semi_impactacion" | "macrodoncia" | "microdoncia" | "movilidad"
-  | "clavija" | "extruido" | "intruido" | "giroversion" | "migracion"
+  | "clavija" | "en_erupcion" | "extruido" | "intruido" | "giroversion" | "migracion"
   | "supernumerario" | "diastema" | "geminacion" | "transposicion"
   | "sellante" | "texto" | "puente" | "aparato_fijo" | "aparato_removible" | "protesis_removible" | "protesis_total" | "edentulo_total";
 
@@ -66,6 +66,7 @@ export const CATALOGO: KindDef[] = [
   { kind: "microdoncia", label: "Microdoncia", grupo: "Anomalía", modo: "diente", color: "fijo-azul", sigla: "MIC", ayuda: "MIC en azul en el recuadro." },
   { kind: "movilidad", label: "Movilidad patológica", grupo: "Anomalía", modo: "diente", color: "fijo-azul", siglas: ["M1", "M2", "M3"], ayuda: "M y el grado (1, 2, 3) en azul; anota la clasificación usada en especificaciones." },
   { kind: "clavija", label: "Diente en clavija", grupo: "Anomalía", modo: "diente", color: "fijo-azul", ayuda: "Triángulo azul alrededor del número." },
+  { kind: "en_erupcion", label: "Diente en erupción", grupo: "Anomalía", modo: "diente", color: "fijo-azul", ayuda: "Flecha azul en zig-zag que baja desde la raíz hasta la corona, con la punta de flecha hacia el plano oclusal." },
   { kind: "extruido", label: "Diente extruido", grupo: "Anomalía", modo: "flecha", color: "fijo-azul", ayuda: "Flecha azul hacia el plano oclusal." },
   { kind: "intruido", label: "Diente intruido", grupo: "Anomalía", modo: "flecha", color: "fijo-azul", ayuda: "Flecha azul hacia el ápice." },
   { kind: "giroversion", label: "Giroversión", grupo: "Anomalía", modo: "flecha", color: "fijo-azul", ayuda: "Flecha curva azul en el sentido de la giroversión." },

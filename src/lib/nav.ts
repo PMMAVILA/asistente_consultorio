@@ -10,6 +10,7 @@ export const NAV: NavItem[] = [
   { label: "Agenda", href: "/intranet/agenda", icon: "calendar-days", module: "Agenda" },
   { label: "Pacientes", href: "/intranet/pacientes", icon: "users", module: "Pacientes" },
   { label: "Planes de tratamiento", href: M + "planes", icon: "clipboard-list", module: "Planes de tratamiento" },
+  { label: "Proformas", href: M + "proformas", icon: "file-text", module: "Planes de tratamiento" },
   { label: "Inventario", href: M + "inventario", icon: "package", module: "Inventario" },
   { label: "Finanzas", href: M + "finanzas", icon: "wallet", module: "Finanzas" },
   { label: "Egresos", href: M + "egresos", icon: "receipt", module: "Finanzas" },

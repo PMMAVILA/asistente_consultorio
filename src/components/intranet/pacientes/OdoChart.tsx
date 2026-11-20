@@ -70,6 +70,13 @@ function Overlays({ items }: { items: Finding[] }) {
     const key = f.id;
     switch (f.kind) {
       case "clavija": els.push(<path key={key} d={`M ${ga.cx} ${ga.numY - 15} L ${ga.cx + 12} ${ga.numY + 5} L ${ga.cx - 12} ${ga.numY + 5} Z`} {...st} />); break;
+      case "en_erupcion": {
+        // zig-zag desde la raíz hasta la corona, con la flecha en la punta (hacia el plano oclusal)
+        const y0 = ga.up ? ga.apexY + 8 : ga.apexY - 8, y1 = ga.up ? ga.crownY + ga.S * 0.8 : ga.crownY + ga.S * 0.2, sg = y1 > y0 ? 1 : -1;
+        const n = 6, pts = Array.from({ length: n + 1 }, (_, i) => `${ga.cx + (i === n ? 0 : i % 2 ? 6 : -6)} ${y0 + ((y1 - y0) * i) / n}`);
+        els.push(<g key={key}><path d={`M ${pts.join(" L ")}`} {...st} strokeLinejoin="round" /><path d={`M ${ga.cx - 7} ${y1 - sg * 10} L ${ga.cx} ${y1} L ${ga.cx + 7} ${y1 - sg * 10}`} {...st} strokeWidth={2.4} /></g>);
+        break;
+      }
       case "extruido": case "intruido": {
         // la flecha va junto al plano oclusal: hacia él si está extruido, hacia el ápice si está intruido
         const sg = (f.kind === "extruido" ? 1 : -1) * (ga.up ? 1 : -1);

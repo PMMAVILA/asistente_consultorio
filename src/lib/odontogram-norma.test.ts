@@ -183,3 +183,12 @@ describe("texto libre: lista de hallazgos", () => {
     expect(textoHallazgo({ id: "t", kind: "texto", teeth: [24], sigla: "Obs", estado: "malo", at: "" })).toBe("24 · texto libre en recuadro «Obs» en rojo");
   });
 });
+
+describe("diente en erupción", () => {
+  it("está en el catálogo (anomalía, azul) y no lleva sigla", () => {
+    expect(DEF("en_erupcion")).toMatchObject({ grupo: "Anomalía", color: "fijo-azul", modo: "diente" });
+    expect(colorOf({ kind: "en_erupcion" })).toBe("azul");
+    expect(recuadros([{ id: "e", kind: "en_erupcion", teeth: [17], at: "" }]).has(17)).toBe(false);
+    expect(textoHallazgo({ id: "e", kind: "en_erupcion", teeth: [17], at: "" })).toBe("17 · diente en erupción");
+  });
+});

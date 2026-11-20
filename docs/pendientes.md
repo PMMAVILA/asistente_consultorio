@@ -60,3 +60,9 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Convierte el odontograma anterior (por superficie). Incluido en Excel y respaldos (patient_records).
 - Pendiente de validar con la odontóloga: dibujo de las raíces, impresión (la corona debe medir ≥1 cm²), reapertura excepcional del inicial, evolución que parta del inicial.
 - Odontograma: solo el administrador puede reabrir o eliminar el inicial fijado (también lo exige la base: trigger `guard_odontograma_inicial`); al imprimir se pide la fecha de expedición (va en el espacio inferior de la hoja); cada fijado, impresión y cambio del administrador deja una copia (histórico del odontograma + imagen PNG en los archivos del paciente).
+
+## Proformas (presupuestos) — primera versión
+- Módulo «Proformas» (permiso de Planes de tratamiento): paciente (registrado o nombre libre), fecha, uno o varios planes (Plan A, B…) con piezas, tratamiento (sugiere los servicios) y precio unitario; totales automáticos; notas; hoja para imprimir/PDF con logo, dirección y celular de la clínica; duplicar plan; pasar un plan al plan de tratamiento del paciente (1 sesión por tratamiento).
+- Se guarda en el documento de módulos (`mod.proformas`): entra en los respaldos.
+- Pendiente: numeración correlativa de proformas, vigencia, enviar por WhatsApp, marcar «aceptada».
+- Odontograma: nuevo hallazgo «Diente en erupción» (zig-zag azul con flecha hacia el plano oclusal).

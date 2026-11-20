@@ -1,4 +1,5 @@
 "use client";
+import type { Proforma } from "./proformas";
 import { useMemo } from "react";
 import { isRemote } from "./backend/config";
 import { withMatCodes } from "./bulk-materials";
@@ -37,6 +38,8 @@ export interface ModData {
   sent: number;
   /** liquidaciones de materiales por atención (más reciente primero) */
   mats?: MatUse[];
+  /** proformas (presupuestos) con uno o varios planes */
+  proformas?: Proforma[];
 }
 
 export const seedMod = (): ModData => ({

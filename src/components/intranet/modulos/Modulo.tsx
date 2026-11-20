@@ -10,11 +10,13 @@ import { Finanzas } from "./Finanzas";
 import { Inventario } from "./Inventario";
 import { Mensajes } from "./Mensajes";
 import { Planes } from "./Planes";
+import { Proformas } from "./Proformas";
 import { Reportes } from "./Reportes";
 import { Servicios } from "./Servicios";
 
 export const MODULES: Record<string, { perm: string; View: React.ComponentType }> = {
   planes: { perm: "Planes de tratamiento", View: Planes },
+  proformas: { perm: "Planes de tratamiento", View: Proformas },
   inventario: { perm: "Inventario", View: Inventario },
   finanzas: { perm: "Finanzas", View: Finanzas },
   egresos: { perm: "Finanzas", View: Egresos },
