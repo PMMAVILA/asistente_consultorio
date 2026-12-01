@@ -1,4 +1,5 @@
 "use client";
+import { hasRole } from "@/lib/roles";
 import ItemPayments from "../ItemPayments";
 import PaymentFix from "../PaymentFix";
 import { useCanFixPayments } from "@/lib/payment-perms";
@@ -113,7 +114,7 @@ export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean 
   const pays = payments.filter((x) => samePatientName(x.patient, p.name));
   const rows = historyRows(notes[p.id] ?? [], pays);
   const total = historyTotal(rows);
-  const canEdit = (n: ClinicalNote) => me?.rol === "Administrador" || (!!n.author && n.author === me?.id);
+  const canEdit = (n: ClinicalNote) => hasRole(me, "Administrador") || (!!n.author && n.author === me?.id);
   type Item = { ord: string; icon: IconName; t: string; d: string };
   const movements: Item[] = [
     ...pays.map((x): Item => ({ ord: (isISODate(x.date) ? x.date : x.at.slice(0, 10)) + String(x.id).padStart(16, "0"), icon: "banknote", t: `Pago registrado · ${money(x.amount)} (${x.method})${x.voided ? " · anulado" : ""}`, d: payLabel(x.date) })),

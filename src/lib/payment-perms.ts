@@ -1,4 +1,5 @@
 "use client";
+import { hasRole } from "@/lib/roles";
 import { useMod } from "./mod";
 import { currentUser, sessionStore } from "./session";
 
@@ -6,5 +7,5 @@ import { currentUser, sessionStore } from "./session";
 export function useCanFixPayments(): boolean {
   const [s] = sessionStore.useStore();
   const { data } = useMod();
-  return currentUser(s, data)?.rol === "Administrador";
+  return hasRole(currentUser(s, data), "Administrador");
 }

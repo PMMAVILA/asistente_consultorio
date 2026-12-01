@@ -1,4 +1,5 @@
 "use client";
+import { hasRole } from "@/lib/roles";
 import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Modal, btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
@@ -52,7 +53,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
   const siglaAct = def.siglas ? (def.siglas.includes(sigla) ? sigla : def.siglas[0]) : def.sigla;
   const hasLegacy = !rec?.v2 && !!rec && Object.keys(rec.t ?? {}).length > 0;
   const by = me?.nom;
-  const isAdmin = me?.rol === "Administrador";
+  const isAdmin = hasRole(me, "Administrador");
   const [adminAct, setAdminAct] = useState<null | "reabrir" | "eliminar">(null);
   const [print, setPrint] = useState<string | null>(null);
   const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");

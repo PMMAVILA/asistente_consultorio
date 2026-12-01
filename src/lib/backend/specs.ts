@@ -1,3 +1,4 @@
+import { normalizeRoles, rolesOf } from "../roles";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AgendaState } from "../agenda";
 import type { Anamnesis, ClinicalNote, Odontogram, PatientFile, TreatmentPlan } from "../clinical";
@@ -91,8 +92,8 @@ function recordSpec<V>(name: string, kind: "anamnesis" | "odontogram" | "plan") 
   });
 }
 
-const staffToRow = (c: string, u: StaffUser): Row => ({ id: u.id, clinic_id: c, nom: u.nom, dni: u.dni, cmp: u.cmp, mail: u.mail, tel: u.tel, rol: u.rol, active: u.on, agenda_id: u.agenda ?? null, titulo: u.titulo ?? null });
-const rowToStaff = (r: Row): StaffUser => ({ id: r.id as string, nom: r.nom as string, dni: r.dni as string, cmp: (r.cmp as string) ?? "", mail: r.mail as string, tel: (r.tel as string) ?? "", rol: r.rol as StaffUser["rol"], on: !!r.active, ...(r.agenda_id != null ? { agenda: Number(r.agenda_id) } : {}), ...(r.titulo ? { titulo: r.titulo as string } : {}) });
+const staffToRow = (c: string, u: StaffUser): Row => ({ id: u.id, clinic_id: c, nom: u.nom, dni: u.dni, cmp: u.cmp, mail: u.mail, tel: u.tel, rol: u.rol, roles: rolesOf(u), active: u.on, agenda_id: u.agenda ?? null, titulo: u.titulo ?? null });
+const rowToStaff = (r: Row): StaffUser => ({ id: r.id as string, nom: r.nom as string, dni: r.dni as string, cmp: (r.cmp as string) ?? "", mail: r.mail as string, tel: (r.tel as string) ?? "", rol: r.rol as StaffUser["rol"], ...(Array.isArray(r.roles) && (r.roles as string[]).length > 1 ? { roles: normalizeRoles(r.roles as StaffUser["rol"][]) } : {}), on: !!r.active, ...(r.agenda_id != null ? { agenda: Number(r.agenda_id) } : {}), ...(r.titulo ? { titulo: r.titulo as string } : {}) });
 
 let registered = false;
 /** Registra todos los adaptadores (una sola vez). */

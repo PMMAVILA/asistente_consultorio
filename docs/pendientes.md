@@ -66,3 +66,8 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Se guarda en el documento de módulos (`mod.proformas`): entra en los respaldos.
 - Pendiente: numeración correlativa de proformas, vigencia, enviar por WhatsApp, marcar «aceptada».
 - Odontograma: nuevo hallazgo «Diente en erupción» (zig-zag azul con flecha hacia el plano oclusal).
+
+## Perfiles múltiples por usuario — hecho
+- Un usuario puede tener varios perfiles (ej. el dueño: Administrador + Doctor). Configuración > Roles y permisos > fila de cada persona («Perfiles por usuario»), y también al invitar/editar un usuario. Los accesos se suman.
+- `staff.rol` = perfil principal (Administrador > Doctor > Asistente > Contable) y `staff.roles` = todos. La base sigue usando `rol` para sus permisos; el doctor adicional recibe número de agenda y sale en la reserva (migración 20261201100000).
+- Contable solo es de solo lectura si es su único perfil.

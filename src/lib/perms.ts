@@ -23,7 +23,13 @@ export const permsStore = defineStore<PermRow[]>("da-perms-v1", seedPerms, { rem
 
 const COL: Record<Exclude<Role, "Contable">, 1 | 2 | 3> = { Administrador: 1, Doctor: 2, Asistente: 3 };
 
-export function canAccess(perms: PermRow[], role: Role | undefined, module: string): boolean {
+/** Acceso a un módulo: con varios perfiles se suman los accesos de todos. */
+export function canAccess(perms: PermRow[], roleOrRoles: Role | readonly Role[] | undefined, module: string): boolean {
+  const roles = Array.isArray(roleOrRoles) ? (roleOrRoles as readonly Role[]) : roleOrRoles ? [roleOrRoles as Role] : [];
+  return roles.some((r) => canAccessOne(perms, r, module));
+}
+
+function canAccessOne(perms: PermRow[], role: Role | undefined, module: string): boolean {
   if (!role) return false;
   if (role === "Administrador") return true;
   if (role === "Contable") {

@@ -1,4 +1,5 @@
 "use client";
+import { hasRole } from "@/lib/roles";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Icon from "@/components/ui/Icon";
@@ -36,7 +37,7 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
   const group = sessionGroup(a.id, payments, [a]);
   const patient = patientOf(patients, a);
   const openPatient = (inAttention = true) => router.push(`/intranet/pacientes?id=${patient!.id}${inAttention ? `&atencion=${a.id}` : ""}`);
-  const isAdmin = currentUser(session, mod)?.rol === "Administrador";
+  const isAdmin = hasRole(currentUser(session, mod), "Administrador");
 
   const running = inProgress(a);
   const canStart = !a.t0 && !isClosed(a);

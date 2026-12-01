@@ -1,4 +1,5 @@
 "use client";
+import { hasRole } from "@/lib/roles";
 import { type StaffUser, modStore } from "./mod";
 import { type Doctor, type Media, resolveMedia, useMedia } from "./media";
 import { defineStore } from "./store";
@@ -22,7 +23,7 @@ export const displayName = (nom: string, title?: string) => [title?.trim(), shor
  * viene de Medios de marca, enlazado por el número de agenda. Un doctor sin número (datos antiguos) toma el siguiente libre.
  */
 export function resolveDoctors(users: StaffUser[], media: Media, pub: PublicDoctor[] = []): Doctor[] {
-  const docs = users.filter((u) => u.rol === "Doctor" && u.on);
+  const docs = users.filter((u) => hasRole(u, "Doctor") && u.on);
   if (!docs.length) return pub.map((p) => toDoctor(p.id, p.nom, p.cmp, media, p.titulo));
   const used = new Set(docs.map((u) => u.agenda).filter((n): n is number => !!n));
   let next = 1;

@@ -1,4 +1,5 @@
 "use client";
+import { rolesOf } from "@/lib/roles";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { modStore } from "@/lib/mod";
@@ -12,7 +13,7 @@ export default function Guard({ perm, children }: { perm: string; children: Reac
   const [mod] = modStore.useStore();
   const [perms] = permsStore.useStore();
   const user = currentUser(session, mod);
-  const allowed = canAccess(perms, user?.rol, perm);
+  const allowed = canAccess(perms, rolesOf(user), perm);
   useEffect(() => {
     if (user && !allowed) router.replace("/intranet/inicio");
   }, [user, allowed, router]);

@@ -1,4 +1,5 @@
 "use client";
+import { hasRole, rolesOf } from "@/lib/roles";
 import { paymentsInRange, sumLive } from "@/lib/finance";
 import { paymentsStore } from "@/lib/payments";
 import { periodRange } from "@/lib/reports";
@@ -41,7 +42,7 @@ export default function Inicio() {
   const docs = useDoctors();
   const brand = useBrand();
   const [silent, setSilent] = useState<{ name: string; ms: number }[]>([]);
-  const isAdmin = user?.rol === "Administrador";
+  const isAdmin = hasRole(user, "Administrador");
   useEffect(() => {
     if (!isRemote || !isAdmin) return;
     let alive = true;
@@ -60,7 +61,7 @@ export default function Inicio() {
   const occAvg = occ.length ? Math.round(occ.reduce((n, o) => n + o.pct, 0) / occ.length) : 0;
   const paid = today ? sumLive(paymentsInRange(payments, periodRange(today, 1))) : 0;
   const owedCount = owed?.count ?? 0, pendTotal = owed?.total ?? 0;
-  const can = (m: string) => canAccess(perms, user?.rol, m);
+  const can = (m: string) => canAccess(perms, rolesOf(user), m);
   const M = "/intranet/modulos/";
 
   const shortcuts: { t: string; h: string; icon: IconName; primary?: boolean; show: boolean }[] = [

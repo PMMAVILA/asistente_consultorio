@@ -17,7 +17,7 @@ export type MsgStatus = "activa" | "pausada" | "borrador";
 export interface MsgSeg { t: "Todos" | "Inactivos" | "Edad" | "Inconclusos" | "Citas"; a: number; b: number }
 export interface Msg { id: string; n: string; seg?: MsgSeg; aud: string; link?: string; lp?: string; txt: string; st: MsgStatus; sent: number }
 export type Role = "Administrador" | "Doctor" | "Asistente" | "Contable";
-export interface StaffUser { id: string; nom: string; dni: string; cmp: string; mail: string; tel: string; rol: Role; on: boolean; /** tratamiento del doctor: "Dr." o "Dra." */ titulo?: string; /** número de agenda del doctor (columna de la agenda y de la reserva) */ agenda?: number }
+export interface StaffUser { id: string; nom: string; dni: string; cmp: string; mail: string; tel: string; rol: Role; /** todos sus perfiles (incluido el principal `rol`); si falta, solo tiene `rol` */ roles?: Role[]; on: boolean; /** tratamiento del doctor: "Dr." o "Dra." */ titulo?: string; /** número de agenda del doctor (columna de la agenda y de la reserva) */ agenda?: number }
 export interface Sede { id: string; n: string; dir: string; h: string }
 export interface NotifPrefs { wa24: boolean; wa2: boolean; mail: boolean; resumen: boolean }
 export interface DiscountCode { id: string; code: string; type: "%" | "S/"; val: number; max: number; used: number; on: boolean }

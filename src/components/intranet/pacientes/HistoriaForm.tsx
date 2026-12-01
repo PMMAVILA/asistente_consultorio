@@ -1,4 +1,5 @@
 "use client";
+import { hasRole } from "@/lib/roles";
 import { useState } from "react";
 import { btnOutline, btnPrimary, fieldStyle, labelStyle } from "@/components/ui/kit";
 import { type Appt, STATUS_LABEL, hm } from "@/lib/agenda";
@@ -28,7 +29,7 @@ export default function HistoriaForm({ p, appt, autoFocus, onDone }: { p: Patien
   const me = currentUser(session, mod);
   const recent = appts.filter((a) => samePatientName(a.p, p.name) && !["cancelada", "bloqueo", "no-show", "reprogramada"].includes(a.st)).sort((x, y) => y.date.localeCompare(x.date) || y.slot - x.slot).slice(0, 10);
   const firstAppt = appt ?? recent.find((a) => a.date === todayISO()) ?? null;
-  const docOf = (a: Appt | null) => doctors.find((d) => d.id === a?.doc)?.full ?? (me?.rol === "Doctor" ? doctors.find((d) => d.id === me.agenda)?.full : undefined) ?? "";
+  const docOf = (a: Appt | null) => doctors.find((d) => d.id === a?.doc)?.full ?? (hasRole(me, "Doctor") ? doctors.find((d) => d.id === me?.agenda)?.full : undefined) ?? "";
   const [date, setDate] = useState(firstAppt?.date ?? todayISO());
   const [doc, setDoc] = useState(docOf(firstAppt));
   const [apptId, setApptId] = useState(firstAppt ? String(firstAppt.id) : "");

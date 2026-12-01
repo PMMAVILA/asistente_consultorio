@@ -1,4 +1,5 @@
 "use client";
+import { rolesLabel, rolesOf } from "@/lib/roles";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -68,7 +69,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
 
   if (!mounted || !user) return null;
 
-  const items = NAV.filter((n) => !n.module || canAccess(perms, user.rol, n.module));
+  const items = NAV.filter((n) => !n.module || canAccess(perms, rolesOf(user), n.module));
   const current = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const low = stockLow(mod);
   const owedCount = owed?.count ?? 0;
@@ -122,7 +123,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
             <Icon name="bell" />
             {notices.length > 0 && <span className={s.dot} aria-hidden="true" />}
           </button>
-          <button type="button" className={s.avatar} aria-label="Perfil" title={`${user.nom} · ${user.rol}`} onClick={() => setPop(pop?.kind === "perfil" ? null : { kind: "perfil", mode: "rail" })}>{ini}</button>
+          <button type="button" className={s.avatar} aria-label="Perfil" title={`${user.nom} · ${rolesLabel(user)}`} onClick={() => setPop(pop?.kind === "perfil" ? null : { kind: "perfil", mode: "rail" })}>{ini}</button>
         </div>
       </aside>
 
@@ -140,7 +141,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
       <main className={s.main}>{children}</main>
 
       <nav className={s.tabs} aria-label="Navegación principal">
-        {MOBILE_TABS.filter((n) => !n.module || canAccess(perms, user.rol, n.module)).map((n) => (
+        {MOBILE_TABS.filter((n) => !n.module || canAccess(perms, rolesOf(user), n.module)).map((n) => (
           <Link key={n.href} href={n.href} className={s.tab} aria-current={current(n.href) ? "page" : undefined}>
             <Icon name={n.mobileIcon ?? n.icon} />
             {n.label}
@@ -174,7 +175,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
                 <span className={s.avatar} style={{ width: 44, height: 44, margin: 0, cursor: "default" }}>{ini}</span>
                 <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                   <b style={{ fontSize: 14 }}>{user.nom}</b>
-                  <span style={{ fontSize: 12, color: "var(--ink-500)" }}>{user.rol} · DNI {user.dni}</span>
+                  <span style={{ fontSize: 12, color: "var(--ink-500)" }}>{rolesLabel(user)} · DNI {user.dni}</span>
                 </span>
               </div>
               <button type="button" className={s.drawerLink} style={{ background: "transparent", border: 0, cursor: "pointer", color: "var(--error-fg)", fontFamily: "inherit" }} onClick={logout}>
@@ -204,7 +205,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
                   <span className={s.avatar} style={{ width: 44, height: 44, margin: 0, cursor: "default" }}>{ini}</span>
                   <span style={{ display: "flex", flexDirection: "column" }}>
                     <b>{user.nom}</b>
-                    <span style={{ fontSize: 12, color: "var(--ink-500)" }}>{user.rol} · DNI {user.dni}</span>
+                    <span style={{ fontSize: 12, color: "var(--ink-500)" }}>{rolesLabel(user)} · DNI {user.dni}</span>
                   </span>
                 </div>
                 <button type="button" className={s.popRow} onClick={() => { setPop(null); setPwd(true); }} style={{ fontWeight: 600 }}><Icon name="key-round" />Cambiar contraseña</button>

@@ -1,4 +1,5 @@
 "use client";
+import { isReadOnlyUser } from "./roles";
 import type { Role } from "./mod";
 import { useMod } from "./mod";
 import { currentUser, sessionStore } from "./session";
@@ -12,7 +13,7 @@ export const isReadOnlyRole = (rol: Role | undefined) => rol === "Contable";
 export function useReadOnly(): boolean {
   const [s] = sessionStore.useStore();
   const { data } = useMod();
-  return isReadOnlyRole(currentUser(s, data)?.rol);
+  return isReadOnlyUser(currentUser(s, data));
 }
 
 /** Acciones que no modifican nada y siguen disponibles en solo lectura. */
