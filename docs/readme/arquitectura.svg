@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="338" viewBox="0 0 1200 338" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0e5a8a"/></marker></defs>
+<rect width="1200" height="338" rx="20" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="153" y="46" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">PACIENTES</text>
+<rect x="32" y="70" width="242" height="62" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="32" y="84" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="50" y="97" font-size="15" font-weight="700" fill="#0f172a">Sitio público</text>
+<text x="50" y="116" font-size="12.5" fill="#64748b">marca de cada consultorio</text>
+<rect x="32" y="146" width="242" height="62" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="32" y="160" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="50" y="173" font-size="15" font-weight="700" fill="#0f172a">Reserva en línea</text>
+<text x="50" y="192" font-size="12.5" fill="#64748b">/reserva</text>
+<rect x="32" y="222" width="242" height="62" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="32" y="236" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="50" y="249" font-size="15" font-weight="700" fill="#0f172a">Mi cita</text>
+<text x="50" y="268" font-size="12.5" fill="#64748b">confirmar o reprogramar</text>
+<text x="451" y="46" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">DENTASSIST</text>
+<rect x="330" y="70" width="242" height="62" rx="12" fill="#0e5a8a" stroke="#0e5a8a"/>
+<rect x="330" y="84" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="348" y="97" font-size="15" font-weight="700" fill="#ffffff">Agenda</text>
+<text x="348" y="116" font-size="12.5" fill="#ffffffcc">escritorio y móvil</text>
+<rect x="330" y="146" width="242" height="62" rx="12" fill="#0e5a8a" stroke="#0e5a8a"/>
+<rect x="330" y="160" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="348" y="173" font-size="15" font-weight="700" fill="#ffffff">Pacientes e historia</text>
+<text x="348" y="192" font-size="12.5" fill="#ffffffcc">historia clínica dental</text>
+<rect x="330" y="222" width="242" height="62" rx="12" fill="#0e5a8a" stroke="#0e5a8a"/>
+<rect x="330" y="236" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="348" y="249" font-size="15" font-weight="700" fill="#ffffff">Módulos</text>
+<text x="348" y="268" font-size="12.5" fill="#ffffffcc">inventario, finanzas, campañas</text>
+<text x="749" y="46" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">PERSONAL</text>
+<rect x="628" y="108" width="242" height="62" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="628" y="122" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="646" y="135" font-size="15" font-weight="700" fill="#0f172a">Intranet</text>
+<text x="646" y="154" font-size="12.5" fill="#64748b">acceso con código</text>
+<rect x="628" y="184" width="242" height="62" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="628" y="198" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="646" y="211" font-size="15" font-weight="700" fill="#0f172a">Marca y medios</text>
+<text x="646" y="230" font-size="12.5" fill="#64748b">color, logo, doctores</text>
+<text x="1047" y="46" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">DATOS</text>
+<rect x="926" y="70" width="242" height="62" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="926" y="84" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="944" y="97" font-size="15" font-weight="700" fill="#0f172a">Modo demo</text>
+<text x="944" y="116" font-size="12.5" fill="#64748b">localStorage, misma API</text>
+<rect x="926" y="146" width="242" height="62" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="926" y="160" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="944" y="173" font-size="15" font-weight="700" fill="#0f172a">Supabase</text>
+<text x="944" y="192" font-size="12.5" fill="#64748b">Postgres + Auth (siguiente)</text>
+<rect x="926" y="222" width="242" height="62" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="926" y="236" width="4" height="34" rx="2" fill="#7dd3fc"/>
+<text x="944" y="249" font-size="15" font-weight="700" fill="#0f172a">WhatsApp · Mapas</text>
+<text x="944" y="268" font-size="12.5" fill="#64748b">integraciones previstas</text>
+<path d="M280,177 L324,177" stroke="#0e5a8a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M578,177 L622,177" stroke="#0e5a8a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M876,177 L920,177" stroke="#0e5a8a" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+</svg>

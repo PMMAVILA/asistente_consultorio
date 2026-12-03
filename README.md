@@ -1,6 +1,34 @@
+<p align="center"><img src="docs/readme/banner.svg" alt="DentAssist" width="100%"></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white" alt="Next.js 16">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Tailwind-3-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind">
+  <img src="https://img.shields.io/badge/Supabase-Postgres-3ECF8E?logo=supabase&logoColor=white" alt="Supabase">
+  <img src="https://img.shields.io/badge/Vercel-deploy-000000?logo=vercel&logoColor=white" alt="Vercel">
+  <img src="https://img.shields.io/badge/PWA-instalable-5A0FC8?logo=pwa&logoColor=white" alt="PWA">
+</p>
+
 # DentAssist
 
 Plataforma web (SaaS) para consultorios de odontología, ortodoncia y medicina: agenda, pacientes e historia clínica, inventario, finanzas, campañas y sitio público white-label por empresa. Ver [`PLAN.md`](PLAN.md) para la visión y la hoja de ruta.
+
+## ✨ Bondades
+
+- **Sitio público con la marca de cada consultorio** (white-label): color, logo, textos, fotos, doctores y servicios salen de la configuración de la empresa.
+- **Reserva en línea y "Mi cita"**: el paciente agenda, confirma o revisa su cita sin llamar.
+- **Agenda pensada para el día a día**, en escritorio y en el celular.
+- **Pacientes e historia clínica** dental en un solo lugar.
+- **Módulos de gestión**: inventario, finanzas y campañas.
+- **Intranet para el personal** con acceso por código.
+- **Funciona ya en modo demo**: los datos viven en `localStorage` con la misma API que tendrá Supabase, así que cambiar de almacén no toca las pantallas.
+- **Diseño cuidado**: tokens de marca 50–950, estados y modo oscuro; prototipo navegable en [`design/prototipo/`](design/prototipo/).
+
+## 🧭 Cómo funciona
+
+<p align="center"><img src="docs/readme/arquitectura.svg" alt="Cómo funciona DentAssist" width="100%"></p>
+
+---
 
 ## Stack
 Next.js 16 (App Router) · TypeScript · Tailwind 3 (preset de marca por variables CSS) · Supabase · Vercel.
