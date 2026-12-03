@@ -24,6 +24,20 @@ Plataforma web (SaaS) para consultorios de odontología, ortodoncia y medicina: 
 - **Funciona ya en modo demo**: los datos viven en `localStorage` con la misma API que tendrá Supabase, así que cambiar de almacén no toca las pantallas.
 - **Diseño cuidado**: tokens de marca 50–950, estados y modo oscuro; prototipo navegable en [`design/prototipo/`](design/prototipo/).
 
+## 📸 Capturas
+
+> Capturas tomadas con **datos de demostración inventados**; no hay información real de clientes ni de asesores.
+
+<p align="center"><img src="docs/readme/landing.png" alt="Sitio público white-label" width="100%"></p>
+
+<table>
+<tr><td align="center" width="50%"><img src="docs/readme/inicio.png" alt="Inicio del día: citas, ingresos y alertas"><br><sub>Inicio del día: citas, ingresos y alertas</sub></td><td align="center" width="50%"><img src="docs/readme/agenda.png" alt="Agenda por doctor con estados de cita"><br><sub>Agenda por doctor con estados de cita</sub></td></tr>
+<tr><td align="center" width="50%"><img src="docs/readme/pacientes.png" alt="Paciente con historia clínica y alertas"><br><sub>Paciente con historia clínica y alertas</sub></td><td align="center" width="50%"><img src="docs/readme/marca.png" alt="Configuración de marca con vista previa"><br><sub>Configuración de marca con vista previa</sub></td></tr>
+<tr><td align="center" width="50%"><img src="docs/readme/inventario.png" alt="Inventario con stock bajo y por vencer"><br><sub>Inventario con stock bajo y por vencer</sub></td><td align="center" width="50%"><img src="docs/readme/reserva.png" alt="Reserva en línea paso a paso"><br><sub>Reserva en línea paso a paso</sub></td></tr>
+</table>
+
+<p align="center"><img src="docs/readme/agenda_movil.png" alt="Agenda en el celular" width="300"><br><sub>La agenda también en el celular</sub></p>
+
 ## 🧭 Cómo funciona
 
 <p align="center"><img src="docs/readme/arquitectura.svg" alt="Cómo funciona DentAssist" width="100%"></p>
