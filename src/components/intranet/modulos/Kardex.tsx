@@ -5,6 +5,7 @@ import { useBrand } from "@/lib/brand";
 import { MONTHS_LONG, labelShort } from "@/lib/dates";
 import { useToday } from "@/lib/hooks";
 import { type CabeceraSunat, FORMATO_NOMBRE, type FormatoSunat, cabeceraProducto, registroHtml, registroSunat, replay, valorizado } from "@/lib/kardex";
+import { kardexTomar } from "@/lib/kardex-nav";
 import { TABLA12 } from "@/lib/sunat-inventario";
 import { useMod } from "@/lib/mod";
 import { limaDateOf } from "@/lib/reports";
@@ -29,7 +30,7 @@ export function Kardex() {
   const today = useToday();
   const [view, setView] = useState<"prod" | "val">("prod");
   const [fmt, setFmt] = useState<FormatoSunat>("13.1");
-  const [pid, setPid] = useState("");
+  const [pid, setPid] = useState(() => kardexTomar());
   const [per, setPer] = useState<(typeof PERIODS)[number]>("Este mes");
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [q, setQ] = useState("");

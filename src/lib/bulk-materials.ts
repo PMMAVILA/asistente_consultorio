@@ -9,6 +9,7 @@ export interface BulkMatRow {
   min?: number;
   venc?: string;
   cost?: number;
+  /** tipo de existencia (Tabla 5 de SUNAT) si la hoja lo trae */ tipo?: "01" | "03" | "05" | "99";
   notes: string[];
   action: "nuevo" | "actualizar";
   targetId?: string;
@@ -18,7 +19,7 @@ export interface BulkMatResult { rows: BulkMatRow[]; errors: string[] }
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-type Field = "code" | "name" | "unit" | "qty" | "min" | "venc" | "cost";
+type Field = "code" | "name" | "unit" | "qty" | "min" | "venc" | "cost" | "tipo";
 const HEAD: [Field, RegExp][] = [
   ["code", /^(codigo|cod\b|code)/],
   ["name", /^(producto|material|insumo|articulo|nombre|descripcion)/],
@@ -27,7 +28,21 @@ const HEAD: [Field, RegExp][] = [
   ["min", /^(minimo|stock minimo|stock min|reposicion)/],
   ["venc", /^(venc|caduc|fecha de venc)/],
   ["cost", /^(costo|precio|valor)/],
+  ["tipo", /^tipo/],
 ];
+
+/** Tipo de existencia de la hoja: código (1, 01, 3, 5, 99) o nombre (mercadería, materiales, suministros, otros). */
+export function parseTipo(v: unknown): "01" | "03" | "05" | "99" | undefined {
+  const t = norm(text(v));
+  if (!t) return undefined;
+  const code = /^\d+/.exec(t)?.[0];
+  if (code) { const c = code.padStart(2, "0"); return c === "01" || c === "03" || c === "05" || c === "99" ? c : undefined; }
+  if (/mercader/.test(t)) return "01";
+  if (/material|materia/.test(t)) return "03";
+  if (/suministro/.test(t)) return "05";
+  if (/otro/.test(t)) return "99";
+  return undefined;
+}
 
 /** Número con coma o punto decimal; null si no es un número válido (≥ 0). */
 export function parseQty(v: unknown): number | null {
@@ -63,7 +78,7 @@ export function parseMaterialSheet(sheet: unknown[][], current: InvItem[]): Bulk
   sheet[hi].forEach((c, i) => {
     const h = norm(text(c));
     // «stock mínimo» debe ir a la columna de mínimo, no a la de cantidad
-    const order: Field[] = ["code", "name", "unit", "min", "qty", "venc", "cost"];
+    const order: Field[] = ["tipo", "code", "name", "unit", "min", "qty", "venc", "cost"];
     for (const f of order) { const re = HEAD.find((x) => x[0] === f)![1]; if (col[f] === undefined && re.test(h)) { col[f] = i; break; } }
   });
   if (col.qty === undefined) errors.push("No encontré la columna «Cantidad»: los productos nuevos empiezan en 0.");
@@ -86,13 +101,16 @@ export function parseMaterialSheet(sheet: unknown[][], current: InvItem[]): Bulk
     const min = parseQty(mRaw);
     if (min === null && text(mRaw)) notes.push(`Mínimo «${text(mRaw)}» no es un número: se ignora`);
     const cost = parseQty(get("cost")) ?? undefined;
+    const tRaw = get("tipo");
+    const tipo = parseTipo(tRaw);
+    if (tipo === undefined && text(tRaw)) notes.push(`Tipo de existencia «${text(tRaw)}» no se entiende (usa 01, 03, 05 o 99): se ignora`);
     const vRaw = get("venc");
     const venc = parseVenc(vRaw);
     if (venc === null && text(vRaw) && !(vRaw instanceof Date)) notes.push(`Vencimiento «${text(vRaw)}» no se entiende (usa AAAA-MM-DD o DD/MM/AAAA)`);
     const code = text(get("code")).toUpperCase();
     const target = (code && byCode.get(code)) || byName.get(norm(name));
     const key = target ? "id" + target.id : "n" + norm(name);
-    const row: BulkMatRow = { line: i + 1, code, name, unit: text(get("unit")) || "unid.", qty, ...(min !== null ? { min } : {}), ...(venc ? { venc } : {}), ...(cost ? { cost } : {}), notes, action: target ? "actualizar" : "nuevo", ...(target ? { targetId: target.id } : {}) };
+    const row: BulkMatRow = { line: i + 1, code, name, unit: text(get("unit")) || "unid.", qty, ...(min !== null ? { min } : {}), ...(venc ? { venc } : {}), ...(cost ? { cost } : {}), ...(tipo ? { tipo } : {}), notes, action: target ? "actualizar" : "nuevo", ...(target ? { targetId: target.id } : {}) };
     if (seen.has(key)) { rows[seen.get(key)!] = row; errors.push(`«${name}» aparece repetido (fila ${i + 1}): se usa la última.`); continue; }
     seen.set(key, rows.length);
     rows.push(row);
@@ -113,12 +131,13 @@ export function applyMaterials(current: InvItem[], rows: BulkMatRow[], mode: "su
       if (r.min !== undefined) it.min = r.min;
       if (r.venc) it.venc = r.venc;
       if (r.cost) it.cost = r.cost;
+      if (r.tipo) it.tipo = r.tipo;
       if (r.unit && r.unit !== "unid.") it.u = r.unit;
       if (!it.code) it.code = r.code || nextMatCode(inv);
       updated++;
     } else {
       const taken = inv.some((x) => x.code?.toUpperCase() === r.code);
-      inv.unshift({ id: newId(), code: r.code && !taken ? r.code : nextMatCode(inv), n: r.name, u: r.unit, qty: r.qty, min: r.min ?? 5, venc: r.venc ?? "", ...(r.cost ? { cost: r.cost } : {}) });
+      inv.unshift({ id: newId(), code: r.code && !taken ? r.code : nextMatCode(inv), n: r.name, u: r.unit, qty: r.qty, min: r.min ?? 5, venc: r.venc ?? "", ...(r.cost ? { cost: r.cost } : {}), ...(r.tipo ? { tipo: r.tipo } : {}) });
       created++;
     }
   }
@@ -126,8 +145,8 @@ export function applyMaterials(current: InvItem[], rows: BulkMatRow[], mode: "su
 }
 
 export const MAT_TEMPLATE: { head: string[]; rows: (string | number)[][] } = {
-  head: ["Código (opcional)", "Producto", "Unidad", "Cantidad", "Stock mínimo (opcional)", "Vencimiento (opcional)", "Costo por unidad S/ (opcional)"],
-  rows: [["", "Resina A2", "g", 30, 10, "", 4.5], ["", "Anestesia lidocaína", "ml", 50, 20, "2027-06-30", 0.8]],
+  head: ["Código (opcional)", "Producto", "Unidad", "Cantidad", "Stock mínimo (opcional)", "Vencimiento (opcional)", "Costo por unidad S/ (opcional)", "Tipo de existencia (opcional: 01, 03, 05, 99)"],
+  rows: [["", "Resina A2", "g", 30, 10, "", 4.5, "05"], ["", "Anestesia lidocaína", "ml", 50, 20, "2027-06-30", 0.8, "05"]],
 };
 
 /** Asigna código MAT-### a los productos que aún no lo tienen (en el orden del inventario). */
