@@ -58,6 +58,7 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Estado bueno (azul) / malo (rojo) en los tratamientos; patologías en rojo; anomalías en azul. Los 33 hallazgos de la norma están en el catálogo.
 - Odontograma inicial (se fija y queda inalterable) + odontograma de evolución con registro de cambios (quién y cuándo).
 - Convierte el odontograma anterior (por superficie). Incluido en Excel y respaldos (patient_records).
+- Decidido: el sellante queda como letra S en el recuadro de la pieza (estado azul o rojo); no se dibuja.
 - Pendiente de validar con la odontóloga: dibujo de las raíces, impresión (la corona debe medir ≥1 cm²), reapertura excepcional del inicial, evolución que parta del inicial.
 - Odontograma: solo el administrador puede reabrir o eliminar el inicial fijado (también lo exige la base: trigger `guard_odontograma_inicial`); al imprimir se pide la fecha de expedición (va en el espacio inferior de la hoja); cada fijado, impresión y cambio del administrador deja una copia (histórico del odontograma + imagen PNG en los archivos del paciente).
 
