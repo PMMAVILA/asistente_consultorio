@@ -40,10 +40,10 @@ export async function POST(req: Request) {
   const { date, time } = limaNow();
   const comp = { type: body.type, serie, numero, date, time, customer: body.customer, items: body.items };
   const key = { clinic_id: body.clinicId, serie, numero };
-  const base = { ...key, doc_type: body.type, payment_no: body.paymentNo ?? null, customer_doc: body.customer.docNo, customer_name: body.customer.name, env: cfg.cred.env, created_by: u.user.id };
+  const base = { ...key, doc_type: body.type, payment_no: body.paymentNo ?? null, customer_doc: body.customer.docNo, customer_name: body.customer.name, customer_doc_type: body.customer.docType, issued_on: date, issued_time: time, items: body.items, env: cfg.cred.env, created_by: u.user.id };
   try {
     const r = await emitir(cfg.issuer, comp, cfg.cred);
-    await db.from("sunat_documents").insert({ ...base, total: r.totals.total, status: r.cdr.accepted ? "aceptado" : "rechazado", cdr_code: r.cdr.code, cdr_description: r.cdr.description, xml: r.xml, cdr_xml: r.cdr.xml });
+    await db.from("sunat_documents").insert({ ...base, total: r.totals.total, igv: r.totals.igv, digest: r.digest, status: r.cdr.accepted ? "aceptado" : "rechazado", cdr_code: r.cdr.code, cdr_description: r.cdr.description, xml: r.xml, cdr_xml: r.cdr.xml });
     return json({ serie, numero, accepted: r.cdr.accepted, description: r.cdr.description, totals: r.totals, digest: r.digest });
   } catch (e) {
     if (e instanceof SunatError) {

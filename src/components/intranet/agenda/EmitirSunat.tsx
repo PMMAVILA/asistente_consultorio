@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import type { SessionGroup } from "@/lib/receipts";
-import { emitirComprobante } from "@/lib/sunat/client";
+import { abrirComprobante, emitirComprobante } from "@/lib/sunat/client";
 import type { CustomerDocType } from "@/lib/sunat/types";
 import { toast } from "@/lib/toast";
 
@@ -13,11 +13,17 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
+  const [ref, setRef] = useState<{ serie: string; numero: number } | null>(null);
   const [kind, setKind] = useState<"03" | "01">("03");
   const [docNo, setDocNo] = useState("");
   const [name, setName] = useState(defaultName);
   if (!isRemote || !group.lines.length) return null;
-  if (done) return <div role="note" style={{ fontSize: 13, padding: "8px 12px", borderRadius: 10, background: "var(--success-bg)", color: "var(--success-fg)", fontWeight: 700 }}>Comprobante electrónico {done}</div>;
+  if (done) return (
+    <div role="note" style={{ fontSize: 13, padding: "8px 12px", borderRadius: 10, background: "var(--success-bg)", color: "var(--success-fg)", fontWeight: 700 }}>
+      Comprobante electrónico {done}
+      {ref && <button type="button" onClick={() => void abrirComprobante(ref.serie, ref.numero).then((ok) => { if (!ok) toast("Permite ventanas emergentes para ver el comprobante"); }).catch((e) => toast((e as Error).message))} style={{ display: "block", marginTop: 4, cursor: "pointer", background: "transparent", border: 0, padding: 0, color: "inherit", textDecoration: "underline", fontWeight: 700, fontSize: 13, fontFamily: "inherit" }}>Ver e imprimir (con QR)</button>}
+    </div>
+  );
   if (!open) return <button type="button" onClick={() => setOpen(true)} style={{ cursor: "pointer", border: 0, padding: 13, minHeight: 48, borderRadius: 12, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Emitir boleta / factura electrónica</button>;
 
   const docType: CustomerDocType = kind === "01" ? "6" : docNo.length === 8 ? "1" : docNo ? "4" : "0";
@@ -25,6 +31,7 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
     setBusy(true);
     try {
       const r = await emitirComprobante(group, kind, { docType, docNo: docNo || "-", name: name.trim() || "CLIENTES VARIOS" });
+      setRef({ serie: r.serie, numero: r.numero });
       setDone(`${r.serie}-${r.numero} · ${r.accepted ? "aceptado por SUNAT" : "rechazado: " + r.description}`);
       toast(r.accepted ? "Comprobante aceptado por SUNAT" : "SUNAT rechazó el comprobante");
     } catch (e) {

@@ -13,6 +13,8 @@ export interface Issuer {
   ruc: string;
   razonSocial: string;
   nombreComercial?: string;
+  /** dirección fiscal, solo para la representación impresa */
+  direccion?: string;
   /** código de establecimiento anexo SUNAT (0000 = domicilio fiscal) */
   codLocal?: string;
 }
