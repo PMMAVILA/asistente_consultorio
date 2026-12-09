@@ -28,6 +28,11 @@ export async function POST(req: Request) {
   const { data: u } = await db.auth.getUser(token);
   if (!u.user) return json({ error: "Sesión inválida" }, 401);
 
+  if (body.paymentNo) {
+    const { data: prev } = await db.from("sunat_documents").select("serie, numero").eq("clinic_id", body.clinicId).eq("payment_no", body.paymentNo).eq("status", "aceptado").limit(1);
+    if (prev?.length) return json({ error: `Esta cita ya tiene el comprobante ${prev[0].serie}-${prev[0].numero}` }, 409);
+  }
+
   const serie = body.type === "01" ? "F001" : "B001";
   const { data: numero, error: nerr } = await db.rpc("sunat_next_number", { p_clinic: body.clinicId, p_serie: serie });
   if (nerr || typeof numero !== "number") return json({ error: "No se pudo reservar el correlativo" }, 403);
