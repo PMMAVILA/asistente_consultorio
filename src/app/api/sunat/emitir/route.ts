@@ -1,0 +1,51 @@
+import { createClient } from "@supabase/supabase-js";
+import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
+import { sunatConfig } from "@/lib/sunat/config";
+import { type Customer, type Item, SunatError, emitir } from "@/lib/sunat";
+
+export const runtime = "nodejs";
+
+interface Body { clinicId: string; type: "01" | "03"; paymentNo?: string; customer: Customer; items: Item[] }
+
+/** Hora de Lima (UTC-5, sin horario de verano). */
+function limaNow() {
+  const d = new Date(Date.now() - 5 * 3600_000).toISOString();
+  return { date: d.slice(0, 10), time: d.slice(11, 19) };
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+export async function POST(req: Request) {
+  const cfg = sunatConfig();
+  if (!cfg) return json({ error: "Facturación electrónica sin configurar en el servidor" }, 503);
+  const token = req.headers.get("authorization")?.replace(/^Bearer /i, "");
+  if (!token) return json({ error: "Sin sesión" }, 401);
+  let body: Body;
+  try { body = await req.json(); } catch { return json({ error: "JSON inválido" }, 400); }
+
+  // Todo corre con la sesión del usuario: las políticas RLS garantizan que solo emita para su clínica.
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
+  const { data: u } = await db.auth.getUser(token);
+  if (!u.user) return json({ error: "Sesión inválida" }, 401);
+
+  const serie = body.type === "01" ? "F001" : "B001";
+  const { data: numero, error: nerr } = await db.rpc("sunat_next_number", { p_clinic: body.clinicId, p_serie: serie });
+  if (nerr || typeof numero !== "number") return json({ error: "No se pudo reservar el correlativo" }, 403);
+
+  const { date, time } = limaNow();
+  const comp = { type: body.type, serie, numero, date, time, customer: body.customer, items: body.items };
+  const key = { clinic_id: body.clinicId, serie, numero };
+  const base = { ...key, doc_type: body.type, payment_no: body.paymentNo ?? null, customer_doc: body.customer.docNo, customer_name: body.customer.name, env: cfg.cred.env, created_by: u.user.id };
+  try {
+    const r = await emitir(cfg.issuer, comp, cfg.cred);
+    await db.from("sunat_documents").insert({ ...base, total: r.totals.total, status: r.cdr.accepted ? "aceptado" : "rechazado", cdr_code: r.cdr.code, cdr_description: r.cdr.description, xml: r.xml, cdr_xml: r.cdr.xml });
+    return json({ serie, numero, accepted: r.cdr.accepted, description: r.cdr.description, totals: r.totals, digest: r.digest });
+  } catch (e) {
+    if (e instanceof SunatError) {
+      if (e.code === "VALIDATION") return json({ error: e.message }, 400);
+      await db.from("sunat_documents").insert({ ...base, total: 0, status: "rechazado", cdr_code: e.code, cdr_description: e.message });
+      return json({ error: e.message, code: e.code }, 422);
+    }
+    return json({ error: "No se pudo contactar a SUNAT; el correlativo quedó reservado, reintenta" }, 502);
+  }
+}
