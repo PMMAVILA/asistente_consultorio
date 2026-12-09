@@ -1,4 +1,5 @@
 "use client";
+import { withKardex } from "@/lib/kardex";
 import { useRef, useState } from "react";
 import { type BulkMatResult, MAT_TEMPLATE, applyMaterials, parseMaterialSheet } from "@/lib/bulk-materials";
 import { modStore, saveMod, uid } from "@/lib/mod";
@@ -47,7 +48,7 @@ export function BulkMaterials({ onDone }: { onDone: () => void }) {
     if (!rows.length) return;
     const prev = modStore.get();
     const out = applyMaterials(prev.inv, rows, mode === "Sumar al stock" ? "sumar" : "reemplazar", uid);
-    saveMod({ ...prev, inv: out.inv }, `${out.created} productos creados · ${out.updated} actualizados`, prev);
+    saveMod(withKardex(prev, { ...prev, inv: out.inv }, { motivo: mode === "Sumar al stock" ? "Carga masiva (entrada)" : "Conteo de stock (carga masiva)" }), `${out.created} productos creados · ${out.updated} actualizados`, prev);
     onDone();
   }
 

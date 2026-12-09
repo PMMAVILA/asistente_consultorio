@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { withKardex } from "@/lib/kardex";
+import { TABLA5, type TipoExistencia, TIPOS_EXISTENCIA, TIPO_EXISTENCIA_DEFECTO } from "@/lib/sunat-inventario";
 import { type InvItem, modStore, saveMod, uid, useMod } from "@/lib/mod";
 import { diffDays } from "@/lib/dates";
 import { useToday } from "@/lib/hooks";
@@ -7,7 +9,7 @@ import { enqueue } from "@/lib/outbox";
 import { toast } from "@/lib/toast";
 import { nextMatCode } from "@/lib/bulk-materials";
 import { BulkMaterials } from "./BulkMaterials";
-import { Actions, ChipField, E, G, ModuleLayout, type Row, TextField, SheetSub, W } from "./kit";
+import { Actions, ChipField, E, Field, G, ModuleLayout, type Row, TextField, SheetSub, W } from "./kit";
 
 const UNITS = ["unid.", "cajas", "paquetes", "frascos", "pares", "g", "kg", "ml", "L"] as const;
 const FILTERS = ["Todos", "Stock bajo", "Por vencer"];
@@ -53,7 +55,7 @@ function NewProduct({ onDone }: { onDone: () => void }) {
       <Actions items={[{ t: "Guardar producto", kind: "p", icon: "check", run: () => {
         if (!f.n.trim()) return toast("Indica el nombre");
         const prev = modStore.get();
-        saveMod({ ...prev, inv: [{ id: uid(), code: nextMatCode(prev.inv), n: f.n.trim(), u: f.u, qty: Number(f.qty) || 0, min: Number(f.min) || 5, venc: f.venc, ...(Number(f.cost) > 0 ? { cost: Number(f.cost) } : {}) }, ...prev.inv] }, "Producto agregado", prev);
+        saveMod(withKardex(prev, { ...prev, inv: [{ id: uid(), code: nextMatCode(prev.inv), n: f.n.trim(), u: f.u, qty: Number(f.qty) || 0, min: Number(f.min) || 5, venc: f.venc, ...(Number(f.cost) > 0 ? { cost: Number(f.cost) } : {}) }, ...prev.inv] }, { motivo: "Stock inicial del producto" }), "Producto agregado", prev);
         onDone();
       } }]} />
     </>
@@ -61,17 +63,17 @@ function NewProduct({ onDone }: { onDone: () => void }) {
 }
 
 function Product({ rec, soonFn, onDone }: { rec: InvItem; soonFn: (v: string) => boolean; onDone: () => void }) {
-  const [f, setF] = useState({ delta: "1", min: String(rec.min), u: rec.u as (typeof UNITS)[number], cost: rec.cost ? String(rec.cost) : "" });
+  const [f, setF] = useState({ delta: "1", min: String(rec.min), u: rec.u as (typeof UNITS)[number], cost: rec.cost ? String(rec.cost) : "", tipo: (rec.tipo ?? TIPO_EXISTENCIA_DEFECTO) as TipoExistencia });
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const dl = Math.max(1, Number(f.delta) || 1);
   const low = rec.qty < rec.min, soon = soonFn(rec.venc);
   const uses = (modStore.get().mats ?? []).filter((m) => m.lines.some((l) => l.invId === rec.id));
-  const patch = (p: Partial<InvItem>, msg: string) => {
+  const patch = (p: Partial<InvItem>, msg: string, motivo = "Ajuste manual") => {
     const prev = modStore.get();
-    saveMod({ ...prev, inv: prev.inv.map((i) => (i.id === rec.id ? { ...i, ...p } : i)) }, msg, prev);
+    saveMod(withKardex(prev, { ...prev, inv: prev.inv.map((i) => (i.id === rec.id ? { ...i, ...p } : i)) }, { motivo }), msg, prev);
     onDone();
   };
-  const base = { min: Number(f.min) || rec.min, u: f.u, cost: Number(f.cost) > 0 ? Number(f.cost) : undefined };
+  const base = { min: Number(f.min) || rec.min, u: f.u, cost: Number(f.cost) > 0 ? Number(f.cost) : undefined, tipo: f.tipo };
   return (
     <>
       <SheetSub sub={`Stock ${rec.qty} ${rec.u} · mínimo ${rec.min} ${rec.u}${rec.venc ? ` · vence ${rec.venc}` : ""}`} badge={low ? "Bajo" : soon ? "Por vencer" : "OK"} tone={low ? E : soon ? W : G} />
@@ -85,9 +87,14 @@ function Product({ rec, soonFn, onDone }: { rec: InvItem; soonFn: (v: string) =>
       <TextField label={`Stock mínimo (${f.u})`} value={f.min} num onChange={(v) => set({ min: v })} />
       <ChipField label="Unidad de medida" value={f.u} options={UNITS} onChange={(u) => set({ u })} />
       <TextField label="Costo por unidad (S/, opcional)" value={f.cost} num onChange={(v) => set({ cost: v })} />
+      <Field label="Tipo de existencia (Tabla 5 de SUNAT, para el kardex)">
+        <select aria-label="Tipo de existencia" value={f.tipo} onChange={(e) => set({ tipo: e.target.value as TipoExistencia })} style={{ height: 46, borderRadius: 12, border: "1px solid var(--line)", padding: "0 12px", fontSize: 15, background: "var(--surface)", color: "inherit", fontFamily: "inherit" }}>
+          {TIPOS_EXISTENCIA.map((c) => <option key={c} value={c}>{c} · {TABLA5[c]}</option>)}
+        </select>
+      </Field>
       <Actions items={[
-        { t: `Registrar entrada (+${dl})`, kind: "p", icon: "arrow-down-to-line", run: () => patch({ ...base, qty: rec.qty + dl }, `Entrada registrada · stock ${rec.qty + dl} ${f.u}`) },
-        { t: `Registrar salida (−${dl})`, icon: "arrow-up-from-line", run: () => (dl > rec.qty ? toast(`No hay tanto stock (${rec.qty})`) : patch({ ...base, qty: rec.qty - dl }, `Salida registrada · stock ${rec.qty - dl} ${f.u}`)) },
+        { t: `Registrar entrada (+${dl})`, kind: "p", icon: "arrow-down-to-line", run: () => patch({ ...base, qty: rec.qty + dl }, `Entrada registrada · stock ${rec.qty + dl} ${f.u}`, "Entrada manual") },
+        { t: `Registrar salida (−${dl})`, icon: "arrow-up-from-line", run: () => (dl > rec.qty ? toast(`No hay tanto stock (${rec.qty})`) : patch({ ...base, qty: rec.qty - dl }, `Salida registrada · stock ${rec.qty - dl} ${f.u}`, "Salida manual")) },
         { t: "Guardar mínimo, unidad y costo", icon: "save", run: () => patch(base, "Producto actualizado") },
         { t: "Pedir a proveedor", icon: "send", run: () => { enqueue({ kind: "pedido", channel: "whatsapp", patient: "Proveedor", text: `Pedido de reposición: ${rec.n}` }); onDone(); toast(`Pedido de ${rec.n} en cola · se enviará por WhatsApp al conectar la integración`); } },
         { t: "Eliminar producto", kind: "x", icon: "trash-2", run: () => { const prev = modStore.get(); saveMod({ ...prev, inv: prev.inv.filter((i) => i.id !== rec.id) }, "Producto eliminado", prev); onDone(); } },

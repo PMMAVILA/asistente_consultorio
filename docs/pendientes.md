@@ -71,3 +71,10 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Un usuario puede tener varios perfiles (ej. el dueño: Administrador + Doctor). Configuración > Roles y permisos > fila de cada persona («Perfiles por usuario»), y también al invitar/editar un usuario. Los accesos se suman.
 - `staff.rol` = perfil principal (Administrador > Doctor > Asistente > Contable) y `staff.roles` = todos. La base sigue usando `rol` para sus permisos; el doctor adicional recibe número de agenda y sale en la reserva (migración 20261201100000).
 - Contable solo es de solo lectura si es su único perfil.
+
+## Kardex oficial de SUNAT — primera versión
+- Módulo «Kardex» (permiso de Inventario): Registro de Inventario Permanente en los formatos oficiales **13.1 (valorizado)** y **12.1 (unidades físicas)**, por producto y periodo (mes, año, todo, rango), con la cabecera del formato (periodo, RUC, razón social, establecimiento, código y tipo de existencia Tabla 5, descripción, unidad Tabla 6, método de valuación **promedio ponderado**), columnas de documento (fecha, tipo Tabla 10, serie, número), tipo de operación (Tabla 12), entradas, salidas y saldo final, y totales. Imprime/PDF y Excel (de un producto o de todos). Además, «Inventario valorizado».
+- Cada cambio de stock deja un movimiento en el documento de módulos (`mod.kardex`): compras (con tipo/serie/número del comprobante), consumo en atención, entradas/salidas manuales, cargas masivas, stock inicial, anulaciones. El saldo inicial del periodo va en la columna de entradas con tipo de operación 16.
+- Catálogos oficiales (R.S. 234-2006/SUNAT): `src/lib/sunat-inventario.ts`. Criterios a confirmar con la contadora: consumo en atención = operación 10 (salida a producción); entradas/salidas manuales y ajustes = 99 (otros); tipo de existencia por defecto 05 (suministros diversos, editable por producto).
+- Datos nuevos: RUC y razón social (Configuración → Marca y contacto). Falta completarlos para la cabecera.
+- Pendiente: archivo PLE (TXT) del libro 12.1/13.1 si la empresa está obligada; lotes y vencimientos por lote; documentos de traslado (guías) en las transferencias.

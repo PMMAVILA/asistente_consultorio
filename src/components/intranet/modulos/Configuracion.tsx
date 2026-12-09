@@ -33,7 +33,7 @@ const CTA = isRemote ? [...BASE_CTA, "Descargar respaldo"] : BASE_CTA;
 const TAB_SUB = isRemote ? [...BASE_SUB, "Copia de tus datos para guardarla"] : BASE_SUB;
 const ROLES: readonly Role[] = ["Administrador", "Doctor", "Asistente", "Contable"];
 const BRAND_FIELDS: [keyof BrandConfig, string, boolean?][] = [
-  ["name", "Nombre comercial"], ["slogan", "Eslogan"], ["whatsapp", "WhatsApp"], ["phone", "Teléfono"], ["address", "Dirección", true], ["instagram", "Instagram"],
+  ["name", "Nombre comercial"], ["slogan", "Eslogan"], ["whatsapp", "WhatsApp"], ["phone", "Teléfono"], ["address", "Dirección", true], ["ruc", "RUC (para los registros SUNAT)"], ["razonSocial", "Razón social (para los registros SUNAT)"], ["instagram", "Instagram"],
 ];
 const NOTIF: [keyof ReturnType<typeof seedMod>["notif"], string, string][] = [
   ["wa24", "WhatsApp 24 h antes", "Recordatorio de cita"], ["wa2", "WhatsApp 2 h antes", "Recordatorio el mismo día"], ["mail", "Correo de confirmación", "Al reservar"], ["resumen", "Resumen diario al doctor", "Cada mañana 7:00"],
