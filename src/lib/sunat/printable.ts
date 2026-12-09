@@ -1,14 +1,14 @@
 import QRCode from "qrcode";
 import { computeTotals } from "./amount";
-import type { DocType, Issuer, Item } from "./types";
+import type { AnyDocType, Issuer, Item } from "./types";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const money = (n: number) => "S/ " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const TITLE: Record<DocType, string> = { "01": "FACTURA ELECTRÓNICA", "03": "BOLETA DE VENTA ELECTRÓNICA" };
+const TITLE: Record<AnyDocType, string> = { "01": "FACTURA ELECTRÓNICA", "03": "BOLETA DE VENTA ELECTRÓNICA", "07": "NOTA DE CRÉDITO ELECTRÓNICA" };
 
 export interface StoredDoc {
-  doc_type: DocType; serie: string; numero: number; issued_on: string; issued_time: string; total: number; igv: number;
-  digest: string; customer_doc_type: string; customer_doc: string; customer_name: string; items: Item[]; status: string; env: string;
+  doc_type: AnyDocType; serie: string; numero: number; issued_on: string; issued_time: string; total: number; igv: number;
+  digest: string; customer_doc_type: string; customer_doc: string; customer_name: string; items: Item[]; status: string; env: string; ref_serie?: string | null; ref_numero?: number | null;
 }
 
 /** Cadena del QR según SUNAT: RUC|tipo|serie|número|IGV|total|fecha|tipo doc cliente|doc cliente| */
@@ -29,7 +29,7 @@ export async function comprobanteHtml(issuer: Issuer, d: StoredDoc): Promise<str
 ${test}${rejected}
 <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start"><div><h2 style="margin:0">${esc(issuer.nombreComercial ?? issuer.razonSocial)}</h2><div>${esc(issuer.razonSocial)}</div>${issuer.direccion ? `<div>${esc(issuer.direccion)}</div>` : ""}</div>
 <div style="border:2px solid #10241B;padding:10px 16px;text-align:center"><div>R.U.C. ${issuer.ruc}</div><b>${TITLE[d.doc_type]}</b><div>${d.serie}-${String(d.numero).padStart(8, "0")}</div></div></div>
-<p><b>Fecha de emisión:</b> ${d.issued_on} ${esc(d.issued_time)}<br><b>Cliente:</b> ${esc(d.customer_name)}${d.customer_doc && d.customer_doc !== "-" ? ` · ${d.customer_doc_type === "6" ? "RUC" : "DNI/Doc."} ${esc(d.customer_doc)}` : ""}</p>
+${d.doc_type === "07" && d.ref_serie ? `<p><b>Documento que modifica:</b> ${esc(d.ref_serie)}-${d.ref_numero} · anulación de la operación</p>` : ""}<p><b>Fecha de emisión:</b> ${d.issued_on} ${esc(d.issued_time)}<br><b>Cliente:</b> ${esc(d.customer_name)}${d.customer_doc && d.customer_doc !== "-" ? ` · ${d.customer_doc_type === "6" ? "RUC" : "DNI/Doc."} ${esc(d.customer_doc)}` : ""}</p>
 <table style="width:100%"><thead><tr><th style="text-align:center">Cant.</th><th>Descripción</th><th style="text-align:right">P. unit.</th><th style="text-align:right">Importe</th></tr></thead><tbody>${rows}</tbody></table>
 <table style="margin-left:auto;margin-top:8px"><tr><td>Op. gravada</td><td style="text-align:right">${money(totals.gravado)}</td></tr>${totals.exonerado ? `<tr><td>Op. exonerada</td><td style="text-align:right">${money(totals.exonerado)}</td></tr>` : ""}<tr><td>IGV 18%</td><td style="text-align:right">${money(totals.igv)}</td></tr><tr><td><b>Total</b></td><td style="text-align:right"><b>${money(totals.total)}</b></td></tr></table>
 <div style="display:flex;gap:14px;align-items:center;margin-top:18px">${qr}<div style="font-size:12px;color:#555;word-break:break-all">Representación impresa de la ${TITLE[d.doc_type].toLowerCase()}.<br>Hash: ${esc(d.digest)}<br>Consulte su comprobante en sunat.gob.pe</div></div></body>`;

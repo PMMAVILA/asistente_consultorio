@@ -36,3 +36,24 @@ export async function abrirComprobante(serie: string, numero: number): Promise<b
   w.document.close();
   return true;
 }
+
+export interface EmittedDoc { serie: string; numero: number; doc_type: string; status: string; ref_serie?: string | null; ref_numero?: number | null }
+
+/** Comprobantes (y notas) ya emitidos para una cita, del más antiguo al más reciente. */
+export async function documentosDe(paymentNo: string): Promise<EmittedDoc[]> {
+  const ctx = getCtx();
+  if (!ctx) return [];
+  const { data } = await getClient().from("sunat_documents").select("serie, numero, doc_type, status, ref_serie, ref_numero").eq("clinic_id", ctx.clinicId).eq("payment_no", paymentNo).order("created_at");
+  return (data ?? []) as EmittedDoc[];
+}
+
+/** Anula un comprobante aceptado con una nota de crédito. */
+export async function anularComprobante(serie: string, numero: number, description?: string): Promise<EmitResponse> {
+  const ctx = getCtx();
+  const { data } = await getClient().auth.getSession();
+  if (!ctx || !data.session) throw new Error("Inicia sesión para anular comprobantes");
+  const res = await fetch("/api/sunat/anular", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify({ clinicId: ctx.clinicId, serie, numero, description }) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error ?? "No se pudo anular el comprobante");
+  return body as EmitResponse;
+}

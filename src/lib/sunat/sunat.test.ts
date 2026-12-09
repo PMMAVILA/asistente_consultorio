@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { amountInWords, buildInvoiceXml, computeTotals, emitir, type Comprobante, type Credentials, type Issuer } from "./index";
+import { amountInWords, buildInvoiceXml, computeTotals, emitir, emitirNota, type Comprobante, type Credentials, type Issuer } from "./index";
+import { buildCreditNoteXml } from "./xml";
 import { parseResponse } from "./soap";
 import { zipSync } from "fflate";
 
@@ -82,4 +83,21 @@ describe.skipIf(!process.env.SUNAT_BETA)("beta SUNAT", () => {
     console.log("FACTURA", r.cdr.code, r.cdr.description);
     expect(r.cdr.accepted).toBe(true);
   }, 60_000);
+  it("acepta nota de crédito de una boleta y de una factura", async () => {
+    const m = n + 1;
+    const fac = { ...boleta, type: "01" as const, serie: "F001", numero: m, customer: { docType: "6" as const, docNo: "20100070970", name: "CLIENTE SAC" } };
+    await emitir(issuer, { ...boleta, numero: m }, cred);
+    await emitir(issuer, fac, cred);
+    const rb = await emitirNota(issuer, { serie: "BC01", numero: m, date: boleta.date, time: boleta.time, customer: boleta.customer, items: boleta.items, ref: { type: "03", serie: "B001", numero: m } }, cred);
+    console.log("NC BOLETA", rb.cdr.code, rb.cdr.description);
+    const rf = await emitirNota(issuer, { serie: "FC01", numero: m, date: boleta.date, time: boleta.time, customer: fac.customer, items: fac.items, ref: { type: "01", serie: "F001", numero: m } }, cred);
+    console.log("NC FACTURA", rf.cdr.code, rf.cdr.description);
+    expect(rb.cdr.accepted && rf.cdr.accepted).toBe(true);
+  }, 90_000);
+});
+
+describe("nota de crédito", () => {
+  it("exige serie coherente con el comprobante afectado", () => {
+    expect(() => buildCreditNoteXml(issuer, { serie: "B001", numero: 1, date: "2026-12-09", time: "10:00:00", customer: boleta.customer, items: boleta.items, ref: { type: "01", serie: "F001", numero: 1 } })).toThrow(/F###/);
+  });
 });

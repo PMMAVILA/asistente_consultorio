@@ -3,6 +3,9 @@
 /** 01 factura · 03 boleta */
 export type DocType = "01" | "03";
 
+/** Documentos que SUNAT recibe: comprobantes y nota de crédito (07) */
+export type AnyDocType = DocType | "07";
+
 /** Tipo de documento del cliente: 1 DNI · 6 RUC · 0 sin documento (boletas hasta S/ 700) · 4 carné de extranjería · 7 pasaporte */
 export type CustomerDocType = "0" | "1" | "4" | "6" | "7";
 
@@ -48,6 +51,22 @@ export interface Comprobante {
   customer: Customer;
   items: Item[];
   /** tasa IGV en % (18 por defecto) */
+  igvRate?: number;
+}
+
+/** Nota de crédito que anula (motivo 01) o devuelve en su totalidad (06) un comprobante ya aceptado. */
+export interface CreditNote {
+  /** FC## si el comprobante afectado es factura, BC## si es boleta */
+  serie: string;
+  numero: number;
+  date: string;
+  time: string;
+  customer: Customer;
+  items: Item[];
+  ref: { type: DocType; serie: string; numero: number };
+  /** catálogo 09: 01 anulación de la operación · 06 devolución total */
+  reason?: "01" | "06";
+  description?: string;
   igvRate?: number;
 }
 

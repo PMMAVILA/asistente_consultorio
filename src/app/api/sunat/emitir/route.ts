@@ -29,8 +29,11 @@ export async function POST(req: Request) {
   if (!u.user) return json({ error: "Sesión inválida" }, 401);
 
   if (body.paymentNo) {
-    const { data: prev } = await db.from("sunat_documents").select("serie, numero").eq("clinic_id", body.clinicId).eq("payment_no", body.paymentNo).eq("status", "aceptado").limit(1);
-    if (prev?.length) return json({ error: `Esta cita ya tiene el comprobante ${prev[0].serie}-${prev[0].numero}` }, 409);
+    // Bloquea solo si hay un comprobante vigente: aceptado y sin nota de crédito aceptada que lo anule.
+    const { data: prev } = await db.from("sunat_documents").select("serie, numero, doc_type, ref_serie, ref_numero").eq("clinic_id", body.clinicId).eq("payment_no", body.paymentNo).eq("status", "aceptado");
+    const voided = new Set((prev ?? []).filter((d) => d.doc_type === "07").map((d) => `${d.ref_serie}-${d.ref_numero}`));
+    const live = (prev ?? []).find((d) => d.doc_type !== "07" && !voided.has(`${d.serie}-${d.numero}`));
+    if (live) return json({ error: `Esta cita ya tiene el comprobante ${live.serie}-${live.numero}` }, 409);
   }
 
   const serie = body.type === "01" ? "F001" : "B001";
