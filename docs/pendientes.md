@@ -79,3 +79,8 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Datos nuevos: RUC y razón social (Configuración → Marca y contacto). Falta completarlos para la cabecera.
 - Pendiente: archivo PLE (TXT) del libro 12.1/13.1 si la empresa está obligada; lotes y vencimientos por lote; documentos de traslado (guías) en las transferencias.
 - Kardex ↔ Inventario: el producto nuevo y la carga masiva (columna «Tipo de existencia») admiten el tipo de existencia; la entrada manual admite costo unitario y comprobante (se registra como compra, operación 02); el producto tiene «Ver kardex»; la lista muestra costo promedio y valor, y el valor total del inventario.
+
+## SIRE compras → Egresos — primera versión (importación de archivo)
+- Egresos → «Importar SIRE»: se sube el archivo de la propuesta del RCE descargado de SOL (SIRE › Compras › Propuesta). Estructura oficial: Anexo 8 de la RS 112-2021/SUNAT (mod. RS 040-2022), campos separados por «|»; se leen por encabezado y, sin encabezado, por posición. Lógica en `src/lib/sire-compras.ts` (+ pruebas); hoja en `modulos/ImportSire.tsx`.
+- Vista previa con casillas, omite lo ya registrado (por CAR o por RUC + serie-número), notas de crédito (se registran a mano) y tipos no admitidos; convierte dólares con el tipo de cambio del archivo. Las compras entran como «servicio o tercero» con categoría elegida y concepto «por clasificar». Columna nueva `expenses.car`.
+- Falta probar con un archivo real de la contadora (no tuve muestra oficial). Pendiente: conexión directa por API (necesita client_id/secret de SUNAT y usuario SOL secundario; nunca por chat), ventas (RVIE) y conciliación.

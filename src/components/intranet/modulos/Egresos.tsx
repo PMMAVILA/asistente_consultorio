@@ -9,9 +9,10 @@ import { useCanFixPayments } from "@/lib/payment-perms";
 import { periodRange } from "@/lib/reports";
 import { currentUser, sessionStore } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { ImportSire } from "./ImportSire";
 import { Actions, ChipField, G, ListField, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
 
-type Sel = null | { mode: "new" } | { id: number };
+type Sel = null | { mode: "new" | "sire" } | { id: number };
 const FILTERS = ["Hoy", "Semana", "Mes", "Año"];
 const KINDS = ["Suministro (inventario)", "Servicio o tercero"] as const;
 const fmtDate = (iso: string) => labelShort(iso);
@@ -26,6 +27,9 @@ export function Egresos() {
   const [chip, setChip] = useState(2);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Sel>(null);
+  const { data: md } = useMod();
+  const [ses] = sessionStore.useStore();
+  const user = currentUser(ses, md);
 
   const range = !today ? null : chip === 0 ? { from: today, to: today } : periodRange(today, ([0, 0, 1, 2] as const)[chip] ?? 1);
   const inPeriod = list.filter((e) => !range || (e.date >= range.from && e.date <= range.to));
@@ -42,10 +46,10 @@ export function Egresos() {
   return (
     <ModuleLayout title="Egresos" sub={`${label} · ${live.length} ${live.length === 1 ? "compra" : "compras"}`}
       kpis={[{ l: "Egresos del periodo", v: money0(sumExpenses(live)), c: "var(--error-fg)" }, { l: "Suministros", v: money0(supplies) }, { l: "Servicios y terceros", v: money0(services) }]}
-      chips={FILTERS} chip={chip} onChip={setChip} query={q} onQuery={setQ} cta="Registrar compra" onCta={() => setSel({ mode: "new" })} rows={rows}
+      chips={FILTERS} chip={chip} onChip={setChip} query={q} onQuery={setQ} cta="Registrar compra" onCta={() => setSel({ mode: "new" })} extra={{ label: "Importar SIRE", icon: "upload", onClick: () => setSel({ mode: "sire" }) }} rows={rows}
       emptyHint="Aún no hay egresos en este periodo. Registra una compra: si es un suministro, el stock del inventario sube solo."
-      onOpen={(id) => setSel({ id: Number(id) })} onClose={() => setSel(null)} panelTitle={sel && "mode" in sel ? "Registrar compra" : cur ? `${cur.supplier}` : ""}
-      panel={sel && "mode" in sel ? <NewExpense onDone={() => setSel(null)} /> : cur ? <ExpenseDetail key={cur.id + String(cur.voided)} e={cur} /> : null} />
+      onOpen={(id) => setSel({ id: Number(id) })} onClose={() => setSel(null)} panelTitle={sel && "mode" in sel ? (sel.mode === "sire" ? "Importar compras del SIRE" : "Registrar compra") : cur ? `${cur.supplier}` : ""}
+      panel={sel && "mode" in sel ? (sel.mode === "sire" ? <ImportSire onDone={() => setSel(null)} by={user?.nom} /> : <NewExpense onDone={() => setSel(null)} />) : cur ? <ExpenseDetail key={cur.id + String(cur.voided)} e={cur} /> : null} />
   );
 }
 
