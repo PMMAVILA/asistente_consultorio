@@ -47,4 +47,4 @@ function circlePng([r, g, b], size = 32) {
   ]);
 }
 
-module.exports = { onlinePng: () => circlePng([34, 160, 90]), offlinePng: () => circlePng([210, 60, 50]) };
+module.exports = { circlePng, onlinePng: () => circlePng([34, 160, 90]), offlinePng: () => circlePng([210, 60, 50]) };

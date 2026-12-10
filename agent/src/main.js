@@ -3,6 +3,7 @@ const { app, Tray, Menu, Notification, nativeImage, shell } = require("electron"
 const path = require("node:path");
 const { APP_URL, PING_URL, INTERVAL_MS, TIMEOUT_MS, FAILS_TO_DROP, LOCAL_PORT, LOCAL_URL, WARM_PATHS } = require("./config");
 const { createProxy } = require("./proxy");
+const { autoUpdater } = require("electron-updater");
 const { probe } = require("./probe");
 const { createMonitor } = require("./monitor");
 const { onlinePng, offlinePng } = require("./icons");
@@ -43,6 +44,18 @@ function notify(title, body) {
   n.show();
 }
 
+// Autoactualización: busca una versión nueva al iniciar y cada 4 h (solo con internet y ya instalado). Se instala al cerrar el agente.
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("update-downloaded", (info) => notify("DentAssist Agente: actualización lista", `La versión ${info.version} se instalará al reiniciar el equipo o al cerrar el agente.`));
+  autoUpdater.on("error", () => {}); // sin internet o sin publicación: se reintenta después
+  const check = () => monitor.isOnline() && autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 30_000);
+  setInterval(check, 4 * 60 * 60_000);
+}
+
 app.whenReady().then(async () => {
   // Arranca con Windows, sin ventana.
   app.setLoginItemSettings({ openAtLogin: true });
@@ -71,6 +84,7 @@ app.whenReady().then(async () => {
   refreshTray();
   monitor.start();
   warm();
+  setupUpdates();
 });
 
 // Aplicación sin ventanas: no se cierra al no haber ventanas.
