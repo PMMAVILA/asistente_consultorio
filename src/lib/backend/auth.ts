@@ -4,9 +4,9 @@ import { useSyncExternalStore } from "react";
 import { sessionStore } from "../session";
 import { getClient } from "./client";
 import { CLINIC_SLUG, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
-import { releaseReceiptPool, startReceiptPool, stopReceiptPool } from "./receipts";
+import { releaseReceiptPool, startReceiptPool, stopReceiptPool, restoreStoredReceiptPool } from "./receipts";
 import { clearSnapshots, isNetworkError, isOffline, loadSnapshot, onReconnect, saveSnapshotMeta, setOffline, startConnectivityWatch } from "./offline";
-import { hydrateAll, loadPublic, refreshAll, refreshIfStale, resetAll, setCtx, startRealtime, stopRealtime } from "./sync";
+import { flushQueue, hydrateAll, loadPublic, refreshAll, refreshIfStale, resetAll, setCtx, setQueueUser, startRealtime, stopRealtime } from "./sync";
 import { registerSpecs } from "./specs";
 import { registerOfflineShell } from "./shell";
 
@@ -39,6 +39,7 @@ async function enter(session: SbSession | null) {
     readyFor = null;
     stopRealtime(db);
     setCtx(null);
+    setQueueUser(null);
     stopReceiptPool();
     resetAll();
     sessionStore.set(null);
@@ -56,6 +57,8 @@ async function enter(session: SbSession | null) {
     const snap = await loadSnapshot(session.user.id);
     if (!snap) { setOffline(true); set({ status: "nodata", email: session.user.email }); return; }
     registerSpecs();
+    setQueueUser(session.user.id);
+    restoreStoredReceiptPool(session.user.id);
     hydrateAll(snap.data);
     sessionStore.set({ userId: snap.meta.staffId, email: snap.meta.email });
     setOffline(true, snap.meta.savedAt);
@@ -73,6 +76,8 @@ async function enter(session: SbSession | null) {
   }
   const ctx = { db, clinicId: row.clinic_id };
   setCtx(ctx);
+  setQueueUser(session.user.id);
+  await flushQueue(); // primero se envía lo hecho sin conexión; después se actualiza desde el servidor
   await refreshAll();
   sessionStore.set({ userId: row.id, email: session.user.email ?? "" });
   void saveSnapshotMeta({ userId: session.user.id, staffId: row.id, clinicId: row.clinic_id, email: session.user.email ?? "" });
@@ -92,7 +97,7 @@ export function initBackend() {
   void registerOfflineShell();
   // Al volver la conexión: si se cayó con la sesión abierta solo se actualizan los datos; si se abrió sin conexión se entra de nuevo.
   onReconnect(() => {
-    if (readyFor) { void refreshAll(); return; }
+    if (readyFor) { void flushQueue().then(() => refreshAll()); return; }
     void db.auth.getSession().then(({ data }) => { if (data.session) entering = (entering ?? Promise.resolve()).then(() => enter(data.session)).catch(() => set({ status: "anon" })); });
   });
   // Al volver a la pestaña se actualiza lo que haya cambiado mientras tanto.
@@ -109,7 +114,12 @@ export function initBackend() {
 }
 
 export const signInWithPassword = async (email: string, password: string) => (await getClient().auth.signInWithPassword({ email, password })).error;
-export const signOutRemote = async () => { await releaseReceiptPool(getClient()); await clearSnapshots(); void (await getClient().auth.signOut()); };
+export const signOutRemote = async () => {
+  if (!isOffline()) await flushQueue(); // no se cierra sesión dejando cambios sin enviar si hay conexión
+  if (!isOffline()) await releaseReceiptPool(getClient());
+  await clearSnapshots();
+  void (await getClient().auth.signOut());
+};
 export const sendReset = async (email: string) => (await getClient().auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + "/intranet/nueva-clave" })).error;
 export const updatePassword = async (password: string) => (await getClient().auth.updateUser({ password })).error;
 export const signUp = async (email: string, password: string) => {

@@ -5,7 +5,7 @@ import { defineSpec, queueSave, refresh, registerStore, setCtx } from "./sync";
 
 const memKV = (): KV & { data: Map<string, unknown> } => {
   const data = new Map<string, unknown>();
-  return { data, get: async (k) => data.get(k), set: async (k, v) => void data.set(k, v), keys: async () => [...data.keys()], clear: async () => data.clear() };
+  return { data, get: async (k) => data.get(k), set: async (k, v) => void data.set(k, v), keys: async () => [...data.keys()], del: async (k) => void data.delete(k), clear: async () => data.clear() };
 };
 afterEach(() => { setOffline(false); onReconnect(null); setCtx(null); vi.useRealTimers(); });
 
@@ -31,7 +31,7 @@ describe("copia local", () => {
     expect(await s.load("u1")).toBeNull();
   });
   it("un fallo del almacenamiento no rompe la app", async () => {
-    const bad: KV = { get: async () => { throw new Error("x"); }, set: async () => { throw new Error("x"); }, keys: async () => { throw new Error("x"); }, clear: async () => { throw new Error("x"); } };
+    const bad: KV = { get: async () => { throw new Error("x"); }, set: async () => { throw new Error("x"); }, keys: async () => { throw new Error("x"); }, del: async () => { throw new Error("x"); }, clear: async () => { throw new Error("x"); } };
     const s = createSnapshots(() => bad);
     expect(await s.load("u")).toBeNull();
     await expect(s.saveMeta({ userId: "u", staffId: "1", clinicId: "c", email: "e" })).resolves.toBeUndefined();

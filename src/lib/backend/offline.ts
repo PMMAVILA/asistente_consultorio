@@ -5,8 +5,8 @@ import { useSyncExternalStore } from "react";
  * Modo sin internet (etapas 1 y 2): detecta si hay conexión real, guarda en el dispositivo una copia de lo último cargado
  * (IndexedDB) y la devuelve al abrir la app sin conexión. La copia se borra al cerrar sesión.
  */
-export interface OfflineState { offline: boolean; /** instante de la copia que se está mostrando (solo sin conexión) */ savedAt: string | null; /** true unos segundos tras recuperar la conexión */ back: boolean }
-let state: OfflineState = { offline: false, savedAt: null, back: false };
+export interface OfflineState { offline: boolean; /** instante de la copia que se está mostrando (solo sin conexión) */ savedAt: string | null; /** true unos segundos tras recuperar la conexión */ back: boolean; /** cambios hechos sin conexión que aún no se enviaron */ queued: number; /** de esos, los que el servidor rechazó y esperan revisión */ failed: number }
+let state: OfflineState = { offline: false, savedAt: null, back: false, queued: 0, failed: 0 };
 const listeners = new Set<() => void>();
 const set = (s: OfflineState) => { state = s; listeners.forEach((l) => l()); };
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => void listeners.delete(cb); };
@@ -18,10 +18,12 @@ let reconnect: (() => void) | null = null;
 /** Qué hacer al volver la conexión (la define la capa de sesión). */
 export const onReconnect = (fn: (() => void) | null) => { reconnect = fn; };
 
+export function setQueueCounts(queued: number, failed: number) { if (state.queued !== queued || state.failed !== failed) set({ ...state, queued, failed }); }
+
 export function setOffline(offline: boolean, savedAt: string | null = state.savedAt) {
   const was = state.offline;
   if (was === offline && savedAt === state.savedAt) return;
-  set({ offline, savedAt: offline ? savedAt : null, back: was && !offline });
+  set({ ...state, offline, savedAt: offline ? savedAt : null, back: was && !offline });
   if (was && !offline) {
     reconnect?.();
     setTimeout(() => { if (!state.offline) set({ ...state, back: false }); }, 4000);
@@ -65,6 +67,7 @@ export interface KV {
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown): Promise<void>;
   keys(): Promise<string[]>;
+  del(key: string): Promise<void>;
   clear(): Promise<void>;
 }
 
@@ -84,6 +87,7 @@ function idbKV(): KV {
     get: (k) => run("readonly", (s) => s.get(k)),
     set: async (k, v) => { await run("readwrite", (s) => s.put(v, k)); },
     keys: async () => (await run("readonly", (s) => s.getAllKeys())).map(String),
+    del: async (k) => { await run("readwrite", (s) => s.delete(k)); },
     clear: async () => { await run("readwrite", (s) => s.clear()); },
   };
 }
@@ -110,13 +114,14 @@ export function createSnapshots(kv: () => KV) {
       for (const k of await kv().keys()) if (k.startsWith("s:")) data[k.slice(2)] = await kv().get(k);
       return Object.keys(data).length ? { meta, data } : null;
     }, null),
-    /** Borra todo (al cerrar sesión). */
-    clear() { pending.forEach((t) => clearTimeout(t)); pending.clear(); return safe(() => kv().clear(), undefined); },
+    /** Borra la copia (al cerrar sesión). Los cambios sin enviar (`q:`) se conservan: son trabajo que aún no llegó al servidor. */
+    clear() { pending.forEach((t) => clearTimeout(t)); pending.clear(); return safe(async () => { for (const k of await kv().keys()) if (!k.startsWith("q:")) await kv().del(k); }, undefined); },
   };
 }
 
-const snapshots = createSnapshots(() => idbKV());
+export const defaultKV = (() => { let k: KV | undefined; return () => (k ??= idbKV()); })();
+const snapshots = createSnapshots(defaultKV);
 export const saveSnapshotMeta = snapshots.saveMeta;
-export const saveStoreSnapshot = (name: string, value: unknown) => { if (typeof indexedDB !== "undefined") snapshots.saveStore(name, value); };
+export const saveStoreSnapshot = (name: string, value: unknown, wait?: number) => { if (typeof indexedDB !== "undefined") snapshots.saveStore(name, value, wait); };
 export const loadSnapshot = snapshots.load;
 export const clearSnapshots = () => (typeof indexedDB === "undefined" ? Promise.resolve() : snapshots.clear());
