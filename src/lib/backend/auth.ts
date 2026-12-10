@@ -5,11 +5,13 @@ import { sessionStore } from "../session";
 import { getClient } from "./client";
 import { CLINIC_SLUG, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
 import { releaseReceiptPool, startReceiptPool, stopReceiptPool } from "./receipts";
-import { loadPublic, refreshAll, refreshIfStale, resetAll, setCtx, startRealtime, stopRealtime } from "./sync";
+import { clearSnapshots, isNetworkError, isOffline, loadSnapshot, onReconnect, saveSnapshotMeta, setOffline, startConnectivityWatch } from "./offline";
+import { hydrateAll, loadPublic, refreshAll, refreshIfStale, resetAll, setCtx, startRealtime, stopRealtime } from "./sync";
 import { registerSpecs } from "./specs";
+import { registerOfflineShell } from "./shell";
 
 /** loading: comprobando · anon: sin sesión · denied: con cuenta pero sin ficha de personal · ready: datos cargados */
-export type AuthStatus = "off" | "loading" | "anon" | "denied" | "ready";
+export type AuthStatus = "off" | "loading" | "anon" | "denied" | "ready" | "nodata";
 export interface AuthState { status: AuthStatus; email?: string }
 
 let state: AuthState = { status: isRemote ? "loading" : "off" };
@@ -40,14 +42,26 @@ async function enter(session: SbSession | null) {
     stopReceiptPool();
     resetAll();
     sessionStore.set(null);
+    void clearSnapshots();
     set({ status: "anon" });
-    await loadPublic(db, CLINIC_SLUG);
+    if (!isOffline()) await loadPublic(db, CLINIC_SLUG);
     return;
   }
   if (readyFor === session.user.id) return;
   set({ status: "loading", email: session.user.email });
   const { data, error } = await db.from("staff").select("id, clinic_id").eq("user_id", session.user.id).eq("active", true).limit(1);
   const row = data?.[0] as { id: string; clinic_id: string } | undefined;
+  if (error && (isNetworkError(error) || isOffline())) {
+    // Sin conexión: se abre con la copia local de la última vez, solo para consultar.
+    const snap = await loadSnapshot(session.user.id);
+    if (!snap) { setOffline(true); set({ status: "nodata", email: session.user.email }); return; }
+    registerSpecs();
+    hydrateAll(snap.data);
+    sessionStore.set({ userId: snap.meta.staffId, email: snap.meta.email });
+    setOffline(true, snap.meta.savedAt);
+    set({ status: "ready", email: session.user.email });
+    return;
+  }
   if (error || !row) {
     setCtx(null);
     stopReceiptPool();
@@ -61,6 +75,7 @@ async function enter(session: SbSession | null) {
   setCtx(ctx);
   await refreshAll();
   sessionStore.set({ userId: row.id, email: session.user.email ?? "" });
+  void saveSnapshotMeta({ userId: session.user.id, staffId: row.id, clinicId: row.clinic_id, email: session.user.email ?? "" });
   readyFor = session.user.id;
   startRealtime(ctx);
   startReceiptPool(db, session.user.id);
@@ -73,6 +88,13 @@ export function initBackend() {
   started = true;
   registerSpecs();
   const db = getClient();
+  startConnectivityWatch();
+  void registerOfflineShell();
+  // Al volver la conexión: si se cayó con la sesión abierta solo se actualizan los datos; si se abrió sin conexión se entra de nuevo.
+  onReconnect(() => {
+    if (readyFor) { void refreshAll(); return; }
+    void db.auth.getSession().then(({ data }) => { if (data.session) entering = (entering ?? Promise.resolve()).then(() => enter(data.session)).catch(() => set({ status: "anon" })); });
+  });
   // Al volver a la pestaña se actualiza lo que haya cambiado mientras tanto.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void refreshIfStale(10000);
@@ -87,7 +109,7 @@ export function initBackend() {
 }
 
 export const signInWithPassword = async (email: string, password: string) => (await getClient().auth.signInWithPassword({ email, password })).error;
-export const signOutRemote = async () => { await releaseReceiptPool(getClient()); void (await getClient().auth.signOut()); };
+export const signOutRemote = async () => { await releaseReceiptPool(getClient()); await clearSnapshots(); void (await getClient().auth.signOut()); };
 export const sendReset = async (email: string) => (await getClient().auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + "/intranet/nueva-clave" })).error;
 export const updatePassword = async (password: string) => (await getClient().auth.updateUser({ password })).error;
 export const signUp = async (email: string, password: string) => {

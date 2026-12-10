@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "../toast";
 import { errText } from "./client";
+import { isNetworkError, isOffline, saveStoreSnapshot, setOffline } from "./offline";
 
 export interface Ctx { db: SupabaseClient; clinicId: string }
 export interface PublicSite { clinic?: { id: string; name: string; slug: string }; brand?: unknown; media?: unknown; doctors?: unknown }
@@ -70,14 +71,20 @@ export const getCtx = () => ctx;
 export async function refresh(name: string): Promise<void> {
   const spec = specs.get(name);
   const store = stores.get(name);
-  if (!spec || !store || !ctx) return;
+  if (!spec || !store || !ctx || isOffline()) return;
   const v0 = version.get(name) ?? 0;
   try {
     const value = await spec.load(ctx);
-    if ((pending.get(name) ?? 0) === 0 && (version.get(name) ?? 0) === v0) store.hydrate(value);
+    if ((pending.get(name) ?? 0) === 0 && (version.get(name) ?? 0) === v0) { store.hydrate(value); saveStoreSnapshot(name, value); }
   } catch (e) {
-    toast("No se pudo actualizar: " + errText(e));
+    if (isNetworkError(e)) setOffline(true);
+    else toast("No se pudo actualizar: " + errText(e));
   }
+}
+
+/** Pone en los stores los datos de la copia local (arranque sin conexión). */
+export function hydrateAll(data: Record<string, unknown>) {
+  for (const [name, value] of Object.entries(data)) stores.get(name)?.hydrate(value);
 }
 
 let lastAll = 0;
@@ -98,6 +105,12 @@ export const resetAll = () => stores.forEach((s, name) => {
 /** Encola el guardado de un cambio (en orden por store). Si falla, avisa y vuelve al estado del servidor. */
 export function queueSave(name: string, prev: unknown, next: unknown) {
   const spec = specs.get(name);
+  if (isOffline()) {
+    // Etapa 2: sin conexión solo se consulta. El cambio se deshace para que no parezca guardado.
+    stores.get(name)?.hydrate(prev);
+    toast("Sin conexión: por ahora solo puedes consultar. Este cambio no se guardó.");
+    return;
+  }
   if (!spec || !ctx) {
     toast("Sin sesión: el cambio no se guardó");
     void refresh(name);
@@ -110,7 +123,8 @@ export function queueSave(name: string, prev: unknown, next: unknown) {
     try {
       await spec.save(prev, next, c);
     } catch (e) {
-      toast(errText(e));
+      if (isNetworkError(e)) setOffline(true);
+      toast(isNetworkError(e) ? "Se perdió la conexión: el cambio no se guardó. Vuelve a intentarlo cuando regrese." : errText(e));
       version.set(name, (version.get(name) ?? 0) + 1);
     }
   });

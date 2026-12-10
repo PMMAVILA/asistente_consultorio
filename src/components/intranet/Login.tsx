@@ -94,6 +94,7 @@ export default function Login() {
               <button type="button" style={link} onClick={() => { setF({ ...f, rec: f.email }); setView("recover"); }}>Recuperar contraseña</button>
             </div>
             {error && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{error}</div>}
+            {isRemote && auth.status === "nodata" && <div role="alert" style={{ fontSize: 13, color: "var(--warning-fg)", fontWeight: 600 }}>Sin conexión a internet y sin copia guardada en este equipo. Conéctate al menos una vez para poder trabajar sin internet después.</div>}
             {isRemote && auth.status === "denied" && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>Tu cuenta aún no está asociada a una clínica. Pide a tu administrador que te registre con este correo. Si eres quien configura la clínica por primera vez, <Link href="/intranet/registro" style={{ color: "var(--brand-text)" }}>crea la clínica aquí</Link>.</div>}
             <button type="submit" disabled={busy} style={{ ...primary, opacity: busy ? 0.7 : 1 }}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
             <button type="button" onClick={google} style={{ ...primary, background: "var(--surface)", color: "inherit", boxShadow: "inset 0 0 0 1px var(--line)", fontWeight: 600, gap: 8 }}>

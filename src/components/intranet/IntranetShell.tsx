@@ -1,6 +1,7 @@
 "use client";
 import { rolesLabel, rolesOf } from "@/lib/roles";
 import Link from "next/link";
+import OfflineBanner from "./OfflineBanner";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import BrandMark from "@/components/BrandMark";
@@ -42,7 +43,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const user = currentUser(session, mod);
 
   useEffect(() => {
-    const settled = auth.status === "off" || auth.status === "ready" || auth.status === "anon" || auth.status === "denied";
+    const settled = auth.status === "off" || auth.status === "ready" || auth.status === "anon" || auth.status === "denied" || auth.status === "nodata";
     if (mounted && settled && !user) router.replace("/intranet");
   }, [mounted, user, router, auth.status]);
 
@@ -138,7 +139,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
         <button type="button" className={s.avatar} style={{ width: 36, height: 36, margin: "0 6px 0 0" }} aria-label="Perfil" onClick={() => setPop(pop?.kind === "perfil" ? null : { kind: "perfil", mode: "top" })}>{ini}</button>
       </header>
 
-      <main className={s.main}>{children}</main>
+      <main className={s.main}><OfflineBanner />{children}</main>
 
       <nav className={s.tabs} aria-label="Navegación principal">
         {MOBILE_TABS.filter((n) => !n.module || canAccess(perms, rolesOf(user), n.module)).map((n) => (
