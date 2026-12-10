@@ -51,8 +51,12 @@ Un **agente instalado en cada PC** (Windows 10/11, arranca con Windows, ícono e
 - Pruebas reales en las PCs de la clínica las hace el usuario; aquí solo se prueba con simulación.
 - Si dos PCs emiten cobros sin internet, la reconciliación ocurre al sincronizar.
 
+## Decisiones del usuario
+1. Las 3 PCs usan **Windows 10 y 11** (el instalador debe soportar ambos).
+2. Los **documentos de pacientes sí deben verse sin internet**: el agente copia archivos al disco de cada PC (política de qué copiar pendiente según volumen) y los archivos nuevos subidos offline van en cola hacia Backblaze.
+3. Etapa 6 (réplica entre PCs): **pendiente de decidir**; recomendación: construir 1–5 y evaluar tras usarlas.
+4. **Instalador sin firma de código aceptado** (aviso de SmartScreen).
+
 ## Preguntas abiertas
-1. ¿Windows 10 u 11 en las 3 PCs?
-2. ¿Documentos de pacientes necesarios sin internet? (por defecto: no)
-3. ¿Se acepta que las 3 PCs no se vean entre sí sin internet (etapas 1–5), o se necesita la etapa 6 desde el inicio?
-4. ¿Se acepta instalador sin firma de código (con aviso de SmartScreen)?
+- Volumen real de documentos (GB y cantidad) para decidir: copiar todo vs. solo pacientes con cita próxima + últimos abiertos.
+- ¿Etapa 6 desde el inicio o después?
