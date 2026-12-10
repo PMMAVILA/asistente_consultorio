@@ -47,7 +47,7 @@ export default function Login() {
       setBusy(true);
       const err = await signInWithPassword(f.email.trim(), f.pass);
       setBusy(false);
-      if (err) setError(/not confirmed/i.test(err.message) ? "Confirma tu correo con el enlace que te enviamos" : "Correo o contraseña incorrectos");
+      if (err) setError(err.message.startsWith("OFFLINE:") ? err.message.slice(8) : /not confirmed/i.test(err.message) ? "Confirma tu correo con el enlace que te enviamos" : "Correo o contraseña incorrectos");
       return; // al iniciar sesión se cargan los datos y esta pantalla redirige sola
     }
     signIn(f.email);
