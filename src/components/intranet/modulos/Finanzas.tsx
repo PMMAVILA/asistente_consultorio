@@ -21,11 +21,10 @@ import { itemBalance, planItems, plansStore, suggestedPayment } from "@/lib/clin
 import { type ReceivableLine, limaDateOf, periodRange } from "@/lib/reports";
 import { useReceivables } from "@/lib/receivables";
 import { toast } from "@/lib/toast";
-import { ConciliarSire } from "./ConciliarSire";
 import { DiscountFields, DiscountSummary, useDiscount } from "./common";
 import { Actions, ChipField, E, G, ListField, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
 
-type Sel = null | { mode: "sire" } | { mode: "new"; pid?: number; itemId?: string } | { id: string };
+type Sel = null | { mode: "new"; pid?: number; itemId?: string } | { id: string };
 const FILTERS = ["Hoy", "Semana", "Mes", "Año", "Por cobrar"];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const split = (c: string) => { const [a, ...r] = c.split(" · "); return { pac: a, con: r.join(" · ") || c }; };
@@ -84,10 +83,10 @@ export function Finanzas() {
   return (
     <ModuleLayout title="Finanzas" sub={`${label}${chip === 4 ? "" : ` · ${new Set(inPeriod.filter((p) => !p.voided).map((p) => p.no)).size} comprobantes${methods.length ? ` · ${methods.map(([m, v]) => `${m} ${money0(v)}`).join(" · ")}` : ""}`}${disc ? ` · descuentos ${money0(disc)}` : ""}`}
       kpis={[{ l: chip === 4 ? "Cobrado este mes" : "Cobrado en el periodo", v: money0(chip === 4 && today ? sumLive(paymentsInRange(payments, periodRange(today, 1))) : collected) }, { l: "Por cobrar", v: money0(rec?.total ?? 0), c: "var(--warning-fg)" }]}
-      chips={FILTERS} chip={chip} onChip={setChip} query={q} onQuery={setQ} cta="Registrar cobro" onCta={() => setSel({ mode: "new" })} extra={{ label: "Conciliar SIRE", icon: "check", onClick: () => setSel({ mode: "sire" }) }} rows={rows}
+      chips={FILTERS} chip={chip} onChip={setChip} query={q} onQuery={setQ} cta="Registrar cobro" onCta={() => setSel({ mode: "new" })} rows={rows}
       emptyHint={chip === 4 ? "No hay cuentas por cobrar: todos los tratamientos están al día." : "Aún no hay cobros en este periodo. Los cobros de la agenda, las fichas y los planes aparecen aquí con su fecha."}
-      onOpen={(id) => setSel({ id })} onClose={() => setSel(null)} panelTitle={sel && "mode" in sel ? (sel.mode === "sire" ? "Conciliar con el SIRE" : "Registrar cobro") : curOwed ? `${curOwed.name} · ${curOwed.item.name}` : curPay ? `${curPay.patient} · Comprobante ${curPay.no}` : (curFin?.c ?? "")}
-      panel={sel && "mode" in sel ? (sel.mode === "sire" ? <ConciliarSire /> : <NewCharge key={`${sel.pid ?? ""}:${sel.itemId ?? ""}`} initial={sel.pid !== undefined ? { pid: sel.pid, itemId: sel.itemId } : undefined} onDone={() => setSel(null)} />) : curOwed ? <OwedDetail l={curOwed} onCharge={() => setSel({ mode: "new", pid: curOwed.pid, itemId: curOwed.item.id })} /> : curPay ? <PaymentDetail key={curPay.no + payments.filter((x) => x.no === curPay.no).map((x) => x.voided ? 1 : 0).join("")} p={curPay} onDone={() => setSel(null)} /> : curFin ? <Charge key={curFin.id + curFin.st} rec={curFin} onDone={() => setSel(null)} /> : null} />
+      onOpen={(id) => setSel({ id })} onClose={() => setSel(null)} panelTitle={sel && "mode" in sel ? "Registrar cobro" : curOwed ? `${curOwed.name} · ${curOwed.item.name}` : curPay ? `${curPay.patient} · Comprobante ${curPay.no}` : (curFin?.c ?? "")}
+      panel={sel && "mode" in sel ? <NewCharge key={`${sel.pid ?? ""}:${sel.itemId ?? ""}`} initial={sel.pid !== undefined ? { pid: sel.pid, itemId: sel.itemId } : undefined} onDone={() => setSel(null)} /> : curOwed ? <OwedDetail l={curOwed} onCharge={() => setSel({ mode: "new", pid: curOwed.pid, itemId: curOwed.item.id })} /> : curPay ? <PaymentDetail key={curPay.no + payments.filter((x) => x.no === curPay.no).map((x) => x.voided ? 1 : 0).join("")} p={curPay} onDone={() => setSel(null)} /> : curFin ? <Charge key={curFin.id + curFin.st} rec={curFin} onDone={() => setSel(null)} /> : null} />
   );
 }
 
