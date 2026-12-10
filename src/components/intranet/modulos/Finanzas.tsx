@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { limaHM } from "@/lib/attention";
+import { usePendingMarks } from "@/lib/backend/offline";
 import { consumeCode } from "@/lib/discounts";
 import { useBrand } from "@/lib/brand";
 import { MONTHS_LONG, labelLong, labelShort, todayISO } from "@/lib/dates";
@@ -51,12 +52,13 @@ export function Finanzas() {
   const byNo = new Map<string, Payment[]>();
   for (const p of inPeriod) byNo.set(p.no, [...(byNo.get(p.no) ?? []), p]);
   const receipts = [...byNo.values()].filter((l) => match(l.map((p) => `${p.patient} ${p.concept} ${p.no} ${p.method} ${p.apptId ? apptCode(p.apptId) : ""}`).join(" ")));
+  const mark = usePendingMarks();
   const payRows: Row[] = receipts.map((l) => {
     const f = l[0], live = l.filter((p) => !p.voided), allVoid = live.length === 0, total = sumLive(l);
     const concepts = [...new Set(l.map((p) => p.concept))];
     return {
       id: `p:${f.id}`, t: `${f.patient} · ${concepts.length > 2 ? `${concepts.slice(0, 2).join(", ")} +${concepts.length - 2}` : concepts.join(", ")}`, badge: allVoid ? "Anulado" : money0(total), tone: allVoid ? N : G,
-      sub: `${labelShort(limaDateOf(f.at))} · ${limaHM(f.at)} · ${f.no}${f.apptId ? ` · ${apptCode(f.apptId)}` : ""} · ${[...new Set(l.map((p) => p.method))].join(" + ")}${l.length > 1 ? ` · ${l.length} tratamientos` : ""}${allVoid ? ` · ${money0(l.reduce((n, p) => n + p.amount, 0))}` : ""}`,
+      sub: `${l.some((p) => mark("payments", p.id) === "failed") ? "⚠ No se pudo enviar · " : l.some((p) => mark("payments", p.id)) ? "⏳ Pendiente de enviar · " : ""}${labelShort(limaDateOf(f.at))} · ${limaHM(f.at)} · ${f.no}${f.apptId ? ` · ${apptCode(f.apptId)}` : ""} · ${[...new Set(l.map((p) => p.method))].join(" + ")}${l.length > 1 ? ` · ${l.length} tratamientos` : ""}${allVoid ? ` · ${money0(l.reduce((n, p) => n + p.amount, 0))}` : ""}`,
     };
   });
   const owedRows: Row[] = chip !== 4 || !rec ? [] : rec.lines.filter((l) => match(`${l.name} ${l.dni} ${l.item.name}`)).map((l) => ({

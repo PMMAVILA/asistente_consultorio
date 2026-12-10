@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type KV, getOffline, setOffline } from "./offline";
-import { createQueue } from "./queue";
+import { applyIds, changedIds, createQueue, splitIds } from "./queue";
 import { defineSpec, discardFailed, flushQueue, queueSave, registerStore, setCtx, setQueueUser, useQueueStorage } from "./sync";
 
 const memKV = (): KV & { data: Map<string, unknown> } => {
@@ -34,7 +34,7 @@ describe("escritura sin conexión", () => {
   const db = {} as SupabaseClient;
   let kv: ReturnType<typeof memKV>;
   const stores: Record<string, unknown> = {};
-  const save = { payments: vi.fn(async (_p: unknown, _n: unknown) => undefined), mod: vi.fn(async () => undefined) };
+  const save = { payments: vi.fn(async () => undefined), mod: vi.fn(async () => undefined) };
   beforeEach(() => {
     kv = memKV(); useQueueStorage(() => kv);
     for (const n of ["payments", "mod"] as const) {
@@ -94,5 +94,49 @@ describe("escritura sin conexión", () => {
     await tick();
     expect(getOffline()).toMatchObject({ offline: true, queued: 1 });
     expect(stores.payments).toEqual(["viejo"]);
+  });
+});
+
+describe("registros pendientes", () => {
+  it("encuentra los ids que cambiaron en listas, citas y notas por paciente", () => {
+    expect(changedIds([{ id: 1, a: 1 }, { id: 2, a: 1 }], [{ id: 1, a: 1 }, { id: 2, a: 2 }, { id: 3 }])).toEqual(["2", "3"]);
+    expect(changedIds({ appts: [{ id: 5, st: "x" }], nid: 0 }, { appts: [{ id: 5, st: "y" }], nid: 9 })).toEqual(["5"]);
+    expect(changedIds({ 1: [{ id: 10 }] }, { 1: [{ id: 10 }, { id: 11 }], 2: [{ id: 20 }] }).sort()).toEqual(["11", "20"]);
+    expect(changedIds([{ id: 1 }, { id: 2 }], [{ id: 1 }])).toEqual(["2"]);
+    expect(changedIds([{ id: 1 }], [{ id: 1 }])).toEqual([]);
+  });
+  it("aplica solo algunos cambios a la partida", () => {
+    const base = [{ id: 1, v: "a" }], latest = [{ id: 1, v: "b" }, { id: 2, v: "n" }];
+    expect(applyIds(base, latest, ["2"])).toEqual([{ id: 1, v: "a" }, { id: 2, v: "n" }]);
+    expect(applyIds({ appts: base, nid: 1 }, { appts: latest, nid: 1 }, ["1"])).toEqual({ appts: [{ id: 1, v: "b" }], nid: 1 });
+    expect(splitIds({ 1: [] }, { 1: [] })).toBeNull();
+    expect(splitIds(base, latest)).toEqual(["1", "2"]);
+  });
+});
+
+describe("un cambio rechazado no frena a los demás", () => {
+  const db = {} as SupabaseClient;
+  it("envía los buenos, deja el rechazado marcado y lo marca en pantalla", async () => {
+    const kv = memKV(); useQueueStorage(() => kv);
+    const sent: unknown[] = [];
+    const saveFn = vi.fn(async (_p: unknown, next: unknown) => {
+      const ids = (next as { id: number }[]).map((x) => x.id);
+      if (ids.includes(2) && ids.length === 3) throw { message: "appointments_no_overlap", code: "23P01" }; // todo junto falla
+      if (ids.includes(2)) throw { message: "appointments_no_overlap", code: "23P01" };
+      sent.push(ids);
+    });
+    let local: unknown = [];
+    defineSpec("payments", { tables: ["payments"], load: async () => [], save: saveFn as never });
+    registerStore("payments", { hydrate: (v) => { local = v; }, reset: () => undefined });
+    setCtx({ db, clinicId: "c" }); setQueueUser("u1"); setOffline(true);
+    queueSave("payments", [{ id: 1 }], [{ id: 1 }, { id: 2 }, { id: 3 }]);
+    await tick(); setOffline(false);
+    await flushQueue();
+    expect(sent).toContainEqual([1, 3]);
+    expect(getOffline()).toMatchObject({ queued: 1, failed: 1 });
+    const [rest] = await createQueue(() => kv).all();
+    expect(changedIds(rest.base, rest.latest)).toEqual(["2"]);
+    expect(rest.error).toMatch(/horario/i);
+    void local; setCtx(null); setQueueUser(null);
   });
 });

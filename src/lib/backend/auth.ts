@@ -5,7 +5,7 @@ import { sessionStore } from "../session";
 import { getClient } from "./client";
 import { CLINIC_SLUG, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
 import { releaseReceiptPool, startReceiptPool, stopReceiptPool, restoreStoredReceiptPool } from "./receipts";
-import { clearSnapshots, isNetworkError, isOffline, loadSnapshot, onReconnect, saveSnapshotMeta, setOffline, startConnectivityWatch } from "./offline";
+import { clearSnapshots, getOffline, isNetworkError, isOffline, loadSnapshot, onReconnect, saveSnapshotMeta, setOffline, startConnectivityWatch } from "./offline";
 import { flushQueue, hydrateAll, loadPublic, refreshAll, refreshIfStale, resetAll, setCtx, setQueueUser, startRealtime, stopRealtime } from "./sync";
 import { registerSpecs } from "./specs";
 import { registerOfflineShell } from "./shell";
@@ -95,6 +95,8 @@ export function initBackend() {
   const db = getClient();
   startConnectivityWatch();
   void registerOfflineShell();
+  // Reintento automático: si quedó algo por enviar y hay conexión, se vuelve a intentar cada 30 s (lo rechazado por el servidor espera la revisión manual).
+  setInterval(() => { const o = getOffline(); if (!o.offline && o.queued - o.failed > 0) void flushQueue(); }, 30000);
   // Al volver la conexión: si se cayó con la sesión abierta solo se actualizan los datos; si se abrió sin conexión se entra de nuevo.
   onReconnect(() => {
     if (readyFor) { void flushQueue().then(() => refreshAll()); return; }

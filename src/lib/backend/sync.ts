@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "../toast";
 import { errText } from "./client";
-import { defaultKV, isNetworkError, isOffline, saveStoreSnapshot, setOffline, setQueueCounts } from "./offline";
-import { OFFLINE_WRITABLE, createQueue } from "./queue";
+import { defaultKV, isNetworkError, isOffline, saveStoreSnapshot, setMarks, setOffline, setQueueCounts } from "./offline";
+import { OFFLINE_WRITABLE, applyIds, changedIds, createQueue, splitIds } from "./queue";
 
 export interface Ctx { db: SupabaseClient; clinicId: string }
 export interface PublicSite { clinic?: { id: string; name: string; slug: string }; brand?: unknown; media?: unknown; doctors?: unknown }
@@ -34,6 +34,9 @@ export const setQueueUser = (id: string | null) => { qUser = id; void updateQueu
 export async function updateQueueCounts() {
   const c = qUser ? await queue.counts(qUser) : { queued: 0, failed: 0 };
   setQueueCounts(c.queued, c.failed);
+  const pending = new Set<string>(), failed = new Set<string>();
+  if (qUser) for (const e of (await queue.all()).filter((x) => x.userId === qUser)) for (const id of changedIds(e.base, e.latest)) { pending.add(`${e.name}:${id}`); if (e.error) failed.add(`${e.name}:${id}`); }
+  setMarks(pending, failed);
 }
 async function enqueueChange(name: string, prev: unknown, next: unknown) {
   if (!qUser) return false;
@@ -120,8 +123,19 @@ export function flushQueue(): Promise<void> {
         await queue.remove(e.name);
       } catch (err) {
         if (isNetworkError(err)) { setOffline(true); break; }
-        await queue.setError(e.name, errText(err));
-        toast(`No se pudo enviar un cambio hecho sin conexión: ${errText(err)}`);
+        // El servidor rechazó algo: en las listas se prueba registro por registro para que uno malo no frene a los demás.
+        const ids = splitIds(e.base, e.latest);
+        if (!ids || ids.length < 2) { await queue.setError(e.name, errText(err)); toast(`No se pudo enviar un cambio hecho sin conexión: ${errText(err)}`); continue; }
+        const ok: string[] = []; let why = ""; let lost = false;
+        for (const id of ids) {
+          try { await spec.save(e.base, applyIds(e.base, e.latest, [id]), ctx); ok.push(id); } catch (e2) {
+            if (isNetworkError(e2)) { lost = true; break; }
+            why ||= errText(e2);
+          }
+        }
+        if (ok.length === ids.length) await queue.remove(e.name);
+        else { await queue.rebase(e.name, applyIds(e.base, e.latest, ok), lost ? undefined : why); if (!lost) toast(`${ids.length - ok.length} de ${ids.length} cambios hechos sin conexión no se pudieron enviar: ${why}`); }
+        if (lost) { setOffline(true); break; }
       }
     }
     await updateQueueCounts();

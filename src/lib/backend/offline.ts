@@ -18,6 +18,18 @@ let reconnect: (() => void) | null = null;
 /** Qué hacer al volver la conexión (la define la capa de sesión). */
 export const onReconnect = (fn: (() => void) | null) => { reconnect = fn; };
 
+// ───────── Registros pendientes de enviar (para marcarlos en pantalla) ─────────
+interface Marks { pending: ReadonlySet<string>; failed: ReadonlySet<string> }
+let marks: Marks = { pending: new Set(), failed: new Set() };
+const markListeners = new Set<() => void>();
+export function setMarks(pending: Set<string>, failed: Set<string>) { marks = { pending, failed }; markListeners.forEach((l) => l()); }
+const markSub = (cb: () => void) => { markListeners.add(cb); return () => void markListeners.delete(cb); };
+/** Función que dice si un registro (`store`, `id`) está pendiente de enviar o fue rechazado. */
+export function usePendingMarks(): (store: string, id: number | string) => "" | "pending" | "failed" {
+  const m = useSyncExternalStore(markSub, () => marks, () => marks);
+  return (store, id) => (m.failed.has(`${store}:${id}`) ? "failed" : m.pending.has(`${store}:${id}`) ? "pending" : "");
+}
+
 export function setQueueCounts(queued: number, failed: number) { if (state.queued !== queued || state.failed !== failed) set({ ...state, queued, failed }); }
 
 export function setOffline(offline: boolean, savedAt: string | null = state.savedAt) {

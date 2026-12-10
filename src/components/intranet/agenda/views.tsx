@@ -1,4 +1,5 @@
 "use client";
+import PendingTag from "@/components/intranet/PendingTag";
 import { useState } from "react";
 import Icon from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/kit";
@@ -126,7 +127,7 @@ export function AgendaDesktop({ ctx }: { ctx: AgendaCtx }) {
                   onKeyDown={(e) => onKey(e, a)}
                   onClick={(e) => { e.stopPropagation(); ctx.setSel(a.id); }}
                   style={{ position: "absolute", left: 6, right: 6, top: HEAD_H + (a.slot - ctx.view.from) * SLOT_H, height: dur * SLOT_H - 2, borderRadius: 10, padding: "6px 10px", boxSizing: "border-box", background: `var(--st-${a.st}-bg)`, ...(a.st === "bloqueo" ? { backgroundImage: BLOCKED_BG, border: "1px dashed var(--ink-300)" } : {}), color: `var(--st-${a.st}-fg)`, fontSize: 13, overflow: "hidden", cursor: "grab", boxShadow: selId === a.id ? "0 0 0 2px var(--brand-500)" : "none", opacity: a.st === "cancelada" ? 0.6 : 1 }}>
-                  <b>{a.p}</b>
+                  <b>{a.p}</b><PendingTag store="agenda" id={a.id} dark />
                   <div className="tnum" style={{ opacity: 0.85, fontSize: 12 }}>{live ? "● En atención · " : ""}{hm(a.slot)}–{hm(a.slot + dur)}{a.st === "bloqueo" ? "" : ` · ${a.s}${a.web ? " · Web" : ""}`}</div>
                   <div role="separator" aria-orientation="horizontal" aria-label={`Cambiar duración de ${a.p}`} draggable={false} onPointerDown={(e) => startResize(e, a)} onClick={(e) => e.stopPropagation()} className="da-resize" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 8, cursor: "ns-resize", touchAction: "none" }} />
                 </div>
@@ -188,7 +189,7 @@ export function AgendaMobile({ ctx }: { ctx: AgendaCtx }) {
           <button key={a.id} type="button" onClick={() => { ctx.setSel(a.id); setDetail(true); }} style={{ cursor: "pointer", display: "flex", gap: 12, alignItems: "center", background: "var(--surface)", border: 0, borderRadius: 14, padding: 12, boxShadow: selId === a.id ? "0 0 0 2px var(--brand-500)" : "var(--shadow-md)", minHeight: 58, textAlign: "left", color: "inherit", fontFamily: "inherit", opacity: a.st === "cancelada" ? 0.6 : 1 }}>
             <span className="tnum" style={{ width: 48, fontWeight: 700, fontSize: 14 }}>{hm(a.slot)}</span>
             <span style={{ flex: 1, fontSize: 14, minWidth: 0 }}>
-              <b>{a.p}</b>
+              <b>{a.p}</b><PendingTag store="agenda" id={a.id} />
               <span style={{ display: "block", color: "var(--ink-500)", fontSize: 12 }}>{a.s}{a.web ? " · Web" : ""} · {short(docs.find((d) => d.id === a.doc)?.name ?? "")}</span>
             </span>
             <span style={{ whiteSpace: "nowrap", padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: `var(--st-${a.st}-bg)`, color: `var(--st-${a.st}-fg)` }}>{STATUS_LABEL[a.st]}</span>
