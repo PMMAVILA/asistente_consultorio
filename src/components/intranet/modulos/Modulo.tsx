@@ -9,6 +9,7 @@ import { Configuracion } from "./Configuracion";
 import { Egresos } from "./Egresos";
 import { Finanzas } from "./Finanzas";
 import { Inventario } from "./Inventario";
+import { Kardex } from "./Kardex";
 import { Mensajes } from "./Mensajes";
 import { Planes } from "./Planes";
 import { Proformas } from "./Proformas";
@@ -19,6 +20,7 @@ export const MODULES: Record<string, { perm: string; View: React.ComponentType }
   planes: { perm: "Planes de tratamiento", View: Planes },
   proformas: { perm: "Planes de tratamiento", View: Proformas },
   inventario: { perm: "Inventario", View: Inventario },
+  kardex: { perm: "Inventario", View: Kardex },
   finanzas: { perm: "Finanzas", View: Finanzas },
   egresos: { perm: "Finanzas", View: Egresos },
   servicios: { perm: "Servicios", View: Servicios },

@@ -49,3 +49,19 @@ describe("códigos del inventario existente", () => {
     expect(out.find((i) => i.id === "c")!.code).toBe("MAT-003");
   });
 });
+
+import { applyMaterials as _apply, parseMaterialSheet as _parse, parseTipo } from "./bulk-materials";
+describe("tipo de existencia en la carga masiva", () => {
+  it("entiende códigos y nombres", () => {
+    expect([parseTipo("5"), parseTipo("05"), parseTipo("03"), parseTipo("Mercadería"), parseTipo("materiales"), parseTipo("Suministros diversos"), parseTipo("otros"), parseTipo("77"), parseTipo("")]).toEqual(["05", "05", "03", "01", "03", "05", "99", undefined, undefined]);
+  });
+  it("lee la columna y la aplica a productos nuevos y existentes", () => {
+    const sheet = [["Producto", "Unidad", "Cantidad", "Tipo de existencia"], ["Resina A2", "g", 5, "03"], ["Gasas", "paquetes", 10, "1"]];
+    const cur = [{ id: "a", code: "MAT-001", n: "Resina A2", u: "g", qty: 3, min: 1, venc: "" }];
+    const res = _parse(sheet, cur);
+    expect(res.rows.map((r) => r.tipo)).toEqual(["03", "01"]);
+    const out = _apply(cur, res.rows, "sumar", () => "n1");
+    expect(out.inv.find((i) => i.id === "a")!.tipo).toBe("03");
+    expect(out.inv.find((i) => i.id === "n1")!.tipo).toBe("01");
+  });
+});

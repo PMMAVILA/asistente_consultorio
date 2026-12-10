@@ -17,6 +17,9 @@ export interface BrandConfig {
   servicesTitle: string;
   teamTitle: string;
   address: string;
+  /** RUC y razón social de la empresa (cabecera de los registros SUNAT) */
+  ruc: string;
+  razonSocial: string;
   phone: string;
   whatsapp: string;
   email: string;
@@ -38,6 +41,8 @@ export const DEFAULT_BRAND: BrandConfig = {
   servicesTitle: "Nuestros servicios",
   teamTitle: "Nuestro equipo",
   address: "Av. Larco 345, Miraflores, Lima",
+  ruc: "",
+  razonSocial: "",
   phone: "+51 1 555 0123",
   whatsapp: "+51 987 654 321",
   email: "hola@clinicademo.pe",
@@ -50,7 +55,7 @@ const HEAD_FONTS = ["'Plus Jakarta Sans',sans-serif", "'Lora',serif", "'Source S
 const BODY_FONTS = ["'Plus Jakarta Sans',sans-serif", "'Inter',sans-serif", "'DM Sans',sans-serif"];
 
 /** En modo remoto (clínica real) nada de contacto ni de ubicación viene de ejemplo: solo se muestra lo que la clínica configure. */
-export const REMOTE_BRAND: BrandConfig = { ...DEFAULT_BRAND, name: "", kicker: "", address: "", phone: "", whatsapp: "", email: "", instagram: "", facebook: "", hours: "" };
+export const REMOTE_BRAND: BrandConfig = { ...DEFAULT_BRAND, name: "", kicker: "", address: "", ruc: "", razonSocial: "", phone: "", whatsapp: "", email: "", instagram: "", facebook: "", hours: "" };
 
 export const brandStore = defineStore<Partial<BrandConfig>>("da-brand-v1", () => ({}), { remote: { name: "brand", empty: () => ({}) } });
 

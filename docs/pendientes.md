@@ -58,6 +58,7 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Estado bueno (azul) / malo (rojo) en los tratamientos; patologías en rojo; anomalías en azul. Los 33 hallazgos de la norma están en el catálogo.
 - Odontograma inicial (se fija y queda inalterable) + odontograma de evolución con registro de cambios (quién y cuándo).
 - Convierte el odontograma anterior (por superficie). Incluido en Excel y respaldos (patient_records).
+- Decidido: el sellante queda como letra S en el recuadro de la pieza (estado azul o rojo); no se dibuja.
 - Pendiente de validar con la odontóloga: dibujo de las raíces, impresión (la corona debe medir ≥1 cm²), reapertura excepcional del inicial, evolución que parta del inicial.
 - Odontograma: solo el administrador puede reabrir o eliminar el inicial fijado (también lo exige la base: trigger `guard_odontograma_inicial`); al imprimir se pide la fecha de expedición (va en el espacio inferior de la hoja); cada fijado, impresión y cambio del administrador deja una copia (histórico del odontograma + imagen PNG en los archivos del paciente).
 
@@ -71,3 +72,17 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Un usuario puede tener varios perfiles (ej. el dueño: Administrador + Doctor). Configuración > Roles y permisos > fila de cada persona («Perfiles por usuario»), y también al invitar/editar un usuario. Los accesos se suman.
 - `staff.rol` = perfil principal (Administrador > Doctor > Asistente > Contable) y `staff.roles` = todos. La base sigue usando `rol` para sus permisos; el doctor adicional recibe número de agenda y sale en la reserva (migración 20261201100000).
 - Contable solo es de solo lectura si es su único perfil.
+
+## Kardex oficial de SUNAT — primera versión
+- Módulo «Kardex» (permiso de Inventario): Registro de Inventario Permanente en los formatos oficiales **13.1 (valorizado)** y **12.1 (unidades físicas)**, por producto y periodo (mes, año, todo, rango), con la cabecera del formato (periodo, RUC, razón social, establecimiento, código y tipo de existencia Tabla 5, descripción, unidad Tabla 6, método de valuación **promedio ponderado**), columnas de documento (fecha, tipo Tabla 10, serie, número), tipo de operación (Tabla 12), entradas, salidas y saldo final, y totales. Imprime/PDF y Excel (de un producto o de todos). Además, «Inventario valorizado».
+- Cada cambio de stock deja un movimiento en el documento de módulos (`mod.kardex`): compras (con tipo/serie/número del comprobante), consumo en atención, entradas/salidas manuales, cargas masivas, stock inicial, anulaciones. El saldo inicial del periodo va en la columna de entradas con tipo de operación 16.
+- Catálogos oficiales (R.S. 234-2006/SUNAT): `src/lib/sunat-inventario.ts`. Criterios a confirmar con la contadora: consumo en atención = operación 10 (salida a producción); entradas/salidas manuales y ajustes = 99 (otros); tipo de existencia por defecto 05 (suministros diversos, editable por producto).
+- Datos nuevos: RUC y razón social (Configuración → Marca y contacto). Falta completarlos para la cabecera.
+- Pendiente: archivo PLE (TXT) del libro 12.1/13.1 si la empresa está obligada; lotes y vencimientos por lote; documentos de traslado (guías) en las transferencias.
+- Kardex ↔ Inventario: el producto nuevo y la carga masiva (columna «Tipo de existencia») admiten el tipo de existencia; la entrada manual admite costo unitario y comprobante (se registra como compra, operación 02); el producto tiene «Ver kardex»; la lista muestra costo promedio y valor, y el valor total del inventario.
+
+## SIRE compras → Egresos — primera versión (importación de archivo)
+- Egresos → «Importar SIRE»: se sube el archivo de la propuesta del RCE descargado de SOL (SIRE › Compras › Propuesta). Estructura oficial: Anexo 8 de la RS 112-2021/SUNAT (mod. RS 040-2022), campos separados por «|»; se leen por encabezado y, sin encabezado, por posición. Lógica en `src/lib/sire-compras.ts` (+ pruebas); hoja en `modulos/ImportSire.tsx`.
+- Vista previa con casillas, omite lo ya registrado (por CAR o por RUC + serie-número), notas de crédito (se registran a mano) y tipos no admitidos; convierte dólares con el tipo de cambio del archivo. Las compras entran como «servicio o tercero» con categoría elegida y concepto «por clasificar». Columna nueva `expenses.car`.
+- Ventas: Finanzas → «Conciliar SIRE» sube la propuesta del RVIE (Anexo III de la RS 138-2023) y la compara día por día con los cobros de la plataforma (notas de crédito restan, cobros anulados no cuentan). `src/lib/sire-ventas.ts`, `modulos/ConciliarSire.tsx`. Solo informa diferencias; no modifica nada.
+- Falta probar con un archivo real de la contadora (no tuve muestra oficial). Pendiente: conexión directa por API (necesita client_id/secret de SUNAT y usuario SOL secundario; nunca por chat), emitir boletas electrónicas (depende del certificado).

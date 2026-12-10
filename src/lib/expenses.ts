@@ -1,4 +1,6 @@
 "use client";
+import { docDeCompra } from "./sunat-inventario";
+import { withKardex } from "./kardex";
 import { isISODate, todayISO } from "./dates";
 import { newId } from "./ids";
 import { type InvItem, modStore, saveMod, uid } from "./mod";
@@ -34,6 +36,8 @@ export interface Expense {
   amount: number;
   method: PayMethod;
   note?: string;
+  /** CAR del SIRE (27 caracteres) cuando la compra vino de la propuesta de SUNAT */
+  car?: string;
   /** anulado: no cuenta en reportes y devuelve el stock */
   voided?: boolean;
   by?: string;
@@ -47,7 +51,7 @@ export const linesTotal = (lines: Pick<ExpenseLine, "qty" | "unitCost">[]) => ro
 
 export interface ExpenseInput {
   date: string; kind: ExpenseKind; category?: string; supplier: string; ruc?: string; docType: DocType; docNo?: string; concept?: string;
-  lines?: ExpenseLine[]; /** solo servicios: el monto total */ amount?: number; method: PayMethod; note?: string; by?: string;
+  lines?: ExpenseLine[]; /** solo servicios: el monto total */ amount?: number; method: PayMethod; note?: string; by?: string; car?: string;
 }
 
 /** Revisa una compra antes de guardarla: devuelve el mensaje de error o "" si está bien. */
@@ -81,6 +85,7 @@ export function addExpense(i: ExpenseInput, today = todayISO()): Expense {
   const err = validateExpense(i, inv, today);
   if (err) throw new Error(err);
   let lines: ExpenseLine[] | undefined;
+  const eid = newId();
   if (i.kind === "suministro") {
     const next = inv.map((x) => ({ ...x }));
     lines = i.lines!.map((l) => {
@@ -91,15 +96,16 @@ export function addExpense(i: ExpenseInput, today = todayISO()): Expense {
       next.push(made);
       return { ...base, invId: made.id, isNew: true };
     });
-    saveMod({ ...modStore.get(), inv: next });
+    const prev = modStore.get();
+    saveMod(withKardex(prev, { ...prev, inv: next }, { motivo: "Compra", op: "02", doc: docDeCompra(i.docType, i.docNo, i.date), detalle: `${i.supplier.trim()}${i.docNo?.trim() ? ` · ${i.docType} ${i.docNo.trim()}` : ""}`, ref: String(eid), ...(i.by ? { by: i.by } : {}) }));
   }
   const amount = i.kind === "suministro" ? linesTotal(lines!) : round2(Number(i.amount));
   const e: Expense = {
-    id: newId(), date: i.date, at: new Date().toISOString(), kind: i.kind,
+    id: eid, date: i.date, at: new Date().toISOString(), kind: i.kind,
     category: i.kind === "suministro" ? SUPPLY_CATEGORY : i.category!, supplier: i.supplier.trim(), ...(i.ruc?.trim() ? { ruc: i.ruc.trim() } : {}),
     docType: i.docType, ...(i.docNo?.trim() ? { docNo: i.docNo.trim() } : {}),
     concept: i.kind === "suministro" ? lines!.map((l) => `${l.name} ×${l.qty}`).join(", ") : i.concept!.trim(),
-    ...(lines ? { lines } : {}), amount, method: i.method, ...(i.note?.trim() ? { note: i.note.trim() } : {}), ...(i.by ? { by: i.by } : {}),
+    ...(lines ? { lines } : {}), amount, method: i.method, ...(i.note?.trim() ? { note: i.note.trim() } : {}), ...(i.by ? { by: i.by } : {}), ...(i.car ? { car: i.car } : {}),
   };
   expensesStore.update((l) => [...l, e]);
   return e;
@@ -113,7 +119,7 @@ function moveStock(e: Expense, sign: 1 | -1) {
     const line = e.lines!.find((l) => l.invId === x.id);
     return line ? { ...x, qty: Math.max(0, round2(x.qty + sign * line.qty)) } : x;
   });
-  saveMod({ ...m, inv: next });
+  saveMod(withKardex(m, { ...m, inv: next }, { motivo: sign < 0 ? "Anulación de compra" : "Compra restablecida", op: sign < 0 ? "99" : "02", doc: docDeCompra(e.docType, e.docNo, e.date), detalle: e.supplier, ref: String(e.id) }));
 }
 
 /** Anula una compra (error de registro): ya no cuenta en reportes y su stock se devuelve. Se puede restablecer. */
@@ -133,3 +139,13 @@ export function restoreExpense(e: Expense) {
 /** Compras vigentes dentro de un rango de fechas del gasto. */
 export const liveExpenses = (l: Expense[], range?: { from: string; to: string } | null) => l.filter((e) => !e.voided && (!range || (e.date >= range.from && e.date <= range.to)));
 export const sumExpenses = (l: Expense[]) => round2(l.reduce((n, e) => n + (e.voided ? 0 : e.amount), 0));
+
+/** Registra de una vez las compras elegidas de la propuesta SIRE (servicio o tercero por clasificar, con su CAR para no repetirlas). */
+export function importSireRows(rows: { date: string; docType: DocType; docNo: string; ruc: string; supplier: string; amount: number; car: string; notes: string[] }[], opts: { category: string; method: PayMethod; by?: string }, today = todayISO()): number {
+  let n = 0;
+  for (const r of rows) {
+    addExpense({ date: r.date, kind: "servicio", category: opts.category, supplier: r.supplier, ruc: r.ruc, docType: r.docType, docNo: r.docNo, concept: "Compra según SIRE (por clasificar)", amount: r.amount, method: opts.method, note: ["Importada del SIRE", ...r.notes].join(" · "), ...(opts.by ? { by: opts.by } : {}), ...(r.car ? { car: r.car } : {}) }, today);
+    n++;
+  }
+  return n;
+}
