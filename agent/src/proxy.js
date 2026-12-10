@@ -2,13 +2,44 @@
 // sin internet responde desde el disco. Solo GET se guarda; las escrituras exigen internet.
 const http = require("node:http");
 const { createCache } = require("./cache");
+const { createStore } = require("./store");
+const path = require("node:path");
 
 const HOP = new Set(["connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length", "set-cookie", "strict-transport-security", "content-security-policy"]);
 const cacheable = (p) => !p.startsWith("/api/");
 
-function createProxy({ upstream, cacheDir, isOnline = () => true, timeoutMs = 8000, fetchImpl = fetch }) {
+function createProxy({ upstream, cacheDir, dataDir = path.join(cacheDir, "..", "data"), isOnline = () => true, timeoutMs = 8000, fetchImpl = fetch }) {
   const base = upstream.replace(/\/$/, "");
   const cache = createCache(cacheDir);
+  const stores = { kv: createStore(path.join(dataDir, "kv")), blob: createStore(path.join(dataDir, "blob")) };
+
+  /** API local /agent/*: copia de datos y archivos. Solo páginas servidas por este mismo servidor pueden usarla. */
+  async function agentApi(req, res) {
+    const self = `http://${req.headers.host}`;
+    const origin = req.headers.origin;
+    const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }).end(body); };
+    // Una web ajena podría intentar escribir aquí: se exige la cabecera propia (obliga a un preflight que no se responde) y el mismo origen.
+    if (req.headers["x-dentassist"] !== "1" || (origin && origin !== self) || req.headers["sec-fetch-site"] === "cross-site") return send(403, "{}");
+    const url = new URL(req.url, self);
+    if (url.pathname === "/agent/ping") return send(200, JSON.stringify({ agent: true, online: isOnline() }));
+    const m = url.pathname.match(/^\/agent\/(kv|blob)$/);
+    if (!m) return send(404, "{}");
+    const st = stores[m[1]];
+    const k = url.searchParams.get("k");
+    if (req.method === "GET" && k === null) return send(200, JSON.stringify(st.keys()));
+    if (req.method === "DELETE" && k === null) { st.clear(); return send(200, "{}"); }
+    if (k === null || k === "") return send(400, "{}");
+    if (req.method === "GET") { const b = st.get(k); return b ? send(200, b, "application/octet-stream") : send(404, "{}"); }
+    if (req.method === "DELETE") { st.del(k); return send(200, "{}"); }
+    if (req.method === "PUT") {
+      const chunks = [];
+      let n = 0;
+      for await (const c of req) { n += c.length; if (n > 200 * 1024 * 1024) return send(413, "{}"); chunks.push(c); }
+      st.put(k, Buffer.concat(chunks));
+      return send(200, "{}");
+    }
+    return send(405, "{}");
+  }
 
   const cleanHeaders = (h) => {
     const out = {};
@@ -69,6 +100,7 @@ function createProxy({ upstream, cacheDir, isOnline = () => true, timeoutMs = 80
   const server = http.createServer(async (req, res) => {
     if (!allowedHost(req.headers.host)) { res.writeHead(403).end(); return; } // contra DNS rebinding
     try {
+      if (req.url.startsWith("/agent/")) return await agentApi(req, res);
       if (req.method === "GET" || req.method === "HEAD") {
         const r = await get(req.url);
         res.writeHead(r.status, { ...r.headers, "x-dentassist-source": r.from });
@@ -92,7 +124,7 @@ function createProxy({ upstream, cacheDir, isOnline = () => true, timeoutMs = 80
   });
 
   return {
-    server, get, warm, cache,
+    server, get, warm, cache, stores,
     listen: (port) => new Promise((ok, fail) => { server.once("error", fail); server.listen(port, "127.0.0.1", () => ok(server.address().port)); }),
     close: () => new Promise((ok) => server.close(ok)),
   };

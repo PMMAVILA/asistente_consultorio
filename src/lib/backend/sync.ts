@@ -156,6 +156,7 @@ let lastAll = 0;
 export const refreshAll = async () => {
   lastAll = Date.now();
   await Promise.all([...stores.keys()].map(refresh));
+  void import("./file-prefetch").then((m) => m.prefetchPatientFiles()).catch(() => {}); // con el agente de Windows: copia los archivos de pacientes al disco
 };
 
 /** Recarga todo si pasaron al menos `gapMs` desde la última carga completa (al cambiar de módulo o volver a la pestaña). */

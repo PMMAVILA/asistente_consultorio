@@ -80,3 +80,30 @@ test("WARM_PATHS cubre todas las pantallas de src/lib/nav.ts", () => {
   assert.ok(hrefs.length >= 13);
   for (const h of hrefs) assert.ok(WARM_PATHS.includes(h), "falta " + h);
 });
+
+test("API local /agent: guarda, lista, lee y borra; rechaza orígenes ajenos y falta de cabecera", async () => {
+  const web = await fakeWeb();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "da-"));
+  const p = createProxy({ upstream: web.url, cacheDir: path.join(dir, "web"), dataDir: path.join(dir, "data") });
+  const port = await p.listen(0);
+  const base = `http://127.0.0.1:${port}/agent`;
+  const H = { "x-dentassist": "1" };
+  assert.equal((await fetch(`${base}/ping`, { headers: H })).status, 200);
+  assert.equal((await fetch(`${base}/ping`)).status, 403); // sin cabecera propia
+  assert.equal((await fetch(`${base}/ping`, { headers: { ...H, origin: "https://malo.com" } })).status, 403);
+  const put = await fetch(`${base}/kv?k=${encodeURIComponent("s:patients")}`, { method: "PUT", headers: H, body: JSON.stringify([{ id: 1 }]) });
+  assert.equal(put.status, 200);
+  await fetch(`${base}/kv?k=meta`, { method: "PUT", headers: H, body: "{}" });
+  assert.deepEqual((await (await fetch(`${base}/kv`, { headers: H })).json()).sort(), ["meta", "s:patients"]);
+  assert.equal(await (await fetch(`${base}/kv?k=${encodeURIComponent("s:patients")}`, { headers: H })).text(), '[{"id":1}]');
+  assert.equal((await fetch(`${base}/kv?k=nada`, { headers: H })).status, 404);
+  await fetch(`${base}/blob?k=${encodeURIComponent("c/1/2-rx.png")}`, { method: "PUT", headers: H, body: Buffer.from([1, 2, 3]) });
+  assert.deepEqual([...Buffer.from(await (await fetch(`${base}/blob?k=${encodeURIComponent("c/1/2-rx.png")}`, { headers: H })).arrayBuffer())], [1, 2, 3]);
+  await fetch(`${base}/kv?k=meta`, { method: "DELETE", headers: H });
+  assert.deepEqual(await (await fetch(`${base}/kv`, { headers: H })).json(), ["s:patients"]);
+  await fetch(`${base}/kv`, { method: "DELETE", headers: H });
+  assert.deepEqual(await (await fetch(`${base}/kv`, { headers: H })).json(), []);
+  assert.equal(p.stores.blob.keys().length, 1); // los archivos no se borran con el kv
+  await p.close();
+  web.srv.close();
+});

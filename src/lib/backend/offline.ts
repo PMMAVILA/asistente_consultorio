@@ -73,7 +73,9 @@ export function startConnectivityWatch() {
 }
 export const stopConnectivityWatch = () => { clearInterval(timer); watching = false; };
 
-// ───────── Copia local (IndexedDB) ─────────
+import { withAgent } from "./agent";
+
+// ───────── Copia local (disco del agente o IndexedDB) ─────────
 export interface SnapshotMeta { userId: string; staffId: string; clinicId: string; email: string; savedAt: string }
 export interface KV {
   get(key: string): Promise<unknown>;
@@ -131,7 +133,9 @@ export function createSnapshots(kv: () => KV) {
   };
 }
 
-export const defaultKV = (() => { let k: KV | undefined; return () => (k ??= idbKV()); })();
+const browserKV = (() => { let k: KV | undefined; return () => (k ??= idbKV()); })();
+/** Con el agente de Windows, la copia vive en su disco; sin él, en el navegador (IndexedDB). */
+export const defaultKV = withAgent(browserKV);
 const snapshots = createSnapshots(defaultKV);
 export const saveSnapshotMeta = snapshots.saveMeta;
 export const saveStoreSnapshot = (name: string, value: unknown, wait?: number) => { if (typeof indexedDB !== "undefined") snapshots.saveStore(name, value, wait); };
