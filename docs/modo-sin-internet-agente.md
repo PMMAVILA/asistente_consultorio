@@ -60,3 +60,7 @@ Un **agente instalado en cada PC** (Windows 10/11, arranca con Windows, ícono e
 ## Preguntas abiertas
 - Volumen real de documentos (GB y cantidad) para decidir: copiar todo vs. solo pacientes con cita próxima + últimos abiertos.
 - ¿Etapa 6 desde el inicio o después?
+
+## Avance
+- **Etapa 1 (agente mínimo) escrita**: carpeta `agent/` (Electron): bandeja con ícono verde/rojo, arranque con Windows, sondeo de `/api/ping` cada 10 s (2 fallos seguidos = sin internet), notificación de caída y de regreso. Lógica probada con `npm test` en `agent/` (4 pruebas). **Falta probar en Windows real** (`npm install && npm start` dentro de `agent/`; `npm run dist` genera el instalador).
+- Volumen de documentos hoy: 6 archivos (~4 MB, clínica de prueba).
