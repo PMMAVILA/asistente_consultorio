@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
-import { sunatConfig } from "@/lib/sunat/config";
+import { loadSunatConfig } from "@/lib/sunat/config";
 import { type Item, SunatError, emitirNota } from "@/lib/sunat";
 
 export const runtime = "nodejs";
@@ -9,8 +9,6 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 /** Anula un comprobante aceptado emitiendo una nota de crédito (motivo 01) por el total. Solo el administrador (lo garantiza la política de la base). */
 export async function POST(req: Request) {
-  const cfg = sunatConfig();
-  if (!cfg) return json({ error: "Facturación electrónica sin configurar en el servidor" }, 503);
   const token = req.headers.get("authorization")?.replace(/^Bearer /i, "");
   if (!token) return json({ error: "Sin sesión" }, 401);
   let body: { clinicId: string; serie: string; numero: number; description?: string };
@@ -20,6 +18,8 @@ export async function POST(req: Request) {
   const { data: u } = await db.auth.getUser(token);
   if (!u.user) return json({ error: "Sesión inválida" }, 401);
 
+  const cfg = await loadSunatConfig(db, body.clinicId);
+  if (!cfg) return json({ error: "Falta configurar la facturación electrónica (Configuración → Facturación SUNAT)" }, 503);
   const { data: can } = await db.rpc("sunat_can_void", { p_clinic: body.clinicId });
   if (can !== true) return json({ error: "Solo el administrador puede anular comprobantes" }, 403);
 

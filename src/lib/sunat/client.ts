@@ -57,3 +57,29 @@ export async function anularComprobante(serie: string, numero: number, descripti
   if (!res.ok) throw new Error(body.error ?? "No se pudo anular el comprobante");
   return body as EmitResponse;
 }
+
+export interface ConfigStatus {
+  vaultReady: boolean;
+  envFallback: boolean;
+  stored: { ruc: string; razonSocial: string; nombreComercial: string; direccion: string; env: "beta" | "prod"; solUser: string; hasSolPass: boolean; hasCert: boolean; certSubject: string; certExpires: string | null };
+}
+
+async function authed(path: string, init?: RequestInit) {
+  const ctx = getCtx();
+  const { data } = await getClient().auth.getSession();
+  if (!ctx || !data.session) throw new Error("Inicia sesión");
+  const sep = path.includes("?") ? "&" : "?";
+  const res = await fetch(init?.method === "POST" ? path : `${path}${sep}clinicId=${ctx.clinicId}`, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error ?? "No se pudo completar la operación");
+  return { body, clinicId: ctx.clinicId };
+}
+
+export const fetchConfigStatus = async () => (await authed("/api/sunat/config")).body as ConfigStatus;
+
+/** Guarda una parte de la configuración de facturación (solo administrador). */
+export async function saveConfig(part: Record<string, unknown>): Promise<void> {
+  const ctx = getCtx();
+  if (!ctx) throw new Error("Inicia sesión");
+  await authed("/api/sunat/config", { method: "POST", body: JSON.stringify({ clinicId: ctx.clinicId, ...part }) });
+}

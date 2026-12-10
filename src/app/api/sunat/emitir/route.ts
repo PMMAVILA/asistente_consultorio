@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
-import { sunatConfig } from "@/lib/sunat/config";
+import { loadSunatConfig } from "@/lib/sunat/config";
 import { type Customer, type Item, SunatError, emitir } from "@/lib/sunat";
 
 export const runtime = "nodejs";
@@ -16,8 +16,6 @@ function limaNow() {
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 export async function POST(req: Request) {
-  const cfg = sunatConfig();
-  if (!cfg) return json({ error: "Facturación electrónica sin configurar en el servidor" }, 503);
   const token = req.headers.get("authorization")?.replace(/^Bearer /i, "");
   if (!token) return json({ error: "Sin sesión" }, 401);
   let body: Body;
@@ -27,6 +25,8 @@ export async function POST(req: Request) {
   const db = createClient(SUPABASE_URL, SUPABASE_KEY, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(token);
   if (!u.user) return json({ error: "Sesión inválida" }, 401);
+  const cfg = await loadSunatConfig(db, body.clinicId);
+  if (!cfg) return json({ error: "Falta configurar la facturación electrónica (Configuración → Facturación SUNAT)" }, 503);
 
   if (body.paymentNo) {
     // Bloquea solo si hay un comprobante vigente: aceptado y sin nota de crédito aceptada que lo anule.
