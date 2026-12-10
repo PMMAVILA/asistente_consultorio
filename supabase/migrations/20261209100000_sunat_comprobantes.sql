@@ -30,9 +30,8 @@ create table if not exists public.sunat_documents (
 );
 alter table public.sunat_documents enable row level security;
 create policy sunat_documents_select on public.sunat_documents for select to authenticated using (clinic_id in (select private.my_clinics()));
--- Solo el servidor (con la sesión del usuario) crea y actualiza; no se borra: un comprobante emitido se corrige con nota de crédito.
+-- Solo se inserta (con la sesión del usuario); no se edita ni se borra: un comprobante emitido se corrige con nota de crédito.
 create policy sunat_documents_insert on public.sunat_documents for insert to authenticated with check (clinic_id in (select private.my_clinics()) and (doc_type <> '07' or private.is_admin(clinic_id)));
-create policy sunat_documents_update on public.sunat_documents for update to authenticated using (clinic_id in (select private.my_clinics())) with check (clinic_id in (select private.my_clinics()));
 
 create table if not exists public.sunat_series (
   clinic_id uuid not null references public.clinics(id) on delete cascade,
