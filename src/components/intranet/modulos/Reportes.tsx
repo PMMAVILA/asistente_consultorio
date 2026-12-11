@@ -13,6 +13,9 @@ import { PERIOD_NAMES, type Period, type Range, type Report, type Table, buildRe
 import { useMedia } from "@/lib/media";
 import { useMod } from "@/lib/mod";
 import { toast } from "@/lib/toast";
+import { REPORT_GROUPS, REPORT_META, searchReports } from "@/lib/report-catalog";
+import { type Story, type Tone, previousRange, storyOf } from "@/lib/report-stories";
+import { CHART_CSS, ChartView } from "./ReportCharts";
 
 function download(name: string, blob: Blob) {
   const a = document.createElement("a");
@@ -56,6 +59,53 @@ function DataTable({ t, empty }: { t: Table; empty: string }) {
   );
 }
 
+const TONE_UI: Record<Tone, { label: string; bg: string; fg: string; icon: "circle-check" | "triangle-alert" | "info" | "circle-x" }> = {
+  good: { label: "Buena señal", bg: "var(--success-bg)", fg: "var(--success-fg)", icon: "circle-check" },
+  warn: { label: "Ojo", bg: "var(--warning-bg)", fg: "var(--warning-fg)", icon: "triangle-alert" },
+  bad: { label: "Importante", bg: "var(--error-bg)", fg: "var(--error-fg)", icon: "circle-x" },
+  info: { label: "Tip", bg: "var(--info-bg)", fg: "var(--info-fg)", icon: "info" },
+};
+
+/** La historia del reporte: titular, cifras clave, qué dicen los números, gráficos y qué hacer. */
+function StoryView({ story }: { story: Story }) {
+  return (
+    <>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <p style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.25, letterSpacing: "-.01em", margin: 0 }}>{story.headline}</p>
+        {story.kpis.length > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 10 }}>
+            {story.kpis.map((k) => (
+              <div key={k.label} style={{ background: "var(--bone)", borderRadius: 12, padding: "10px 14px" }}>
+                <div style={{ fontSize: 12, color: "var(--ink-500)", fontWeight: 600 }}>{k.label}</div>
+                <div className="tnum" style={{ fontSize: 22, fontWeight: 800 }}>{k.value}</div>
+                {k.delta && <div style={{ fontSize: 12, fontWeight: 700, color: k.delta.good === null ? "var(--ink-500)" : k.delta.good ? "var(--success-fg)" : "var(--error-fg)" }}>{k.delta.text}</div>}
+              </div>
+            ))}
+          </div>
+        )}
+        {story.points.length > 0 && (
+          <ul style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 4, fontSize: 14, lineHeight: 1.5 }}>
+            {story.points.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        )}
+      </div>
+      {story.charts.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,340px),1fr))", gap: 14 }}>{story.charts.map((c) => <ChartView key={c.title} c={c} />)}</div>}
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>Qué te recomendamos</h3>
+        {story.tips.map((t) => {
+          const u = TONE_UI[t.tone];
+          return (
+            <div key={t.text} style={{ display: "flex", gap: 10, alignItems: "flex-start", background: u.bg, color: u.fg, borderRadius: 12, padding: "10px 14px", fontSize: 14, lineHeight: 1.5 }}>
+              <span style={{ marginTop: 2, display: "flex" }}><Icon name={u.icon} size={18} /></span>
+              <span><b>{u.label}: </b>{t.text}</span>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 export function Reportes() {
   const today = useToday();
   const [{ appts }] = agendaStore.useStore();
@@ -70,6 +120,7 @@ export function Reportes() {
   const [custom, setCustom] = useState<Range>({ from: "", to: "" });
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState("ing");
+  const [q, setQ] = useState("");
 
   if (!today) return null;
   const range0 = period === 3 && !custom.from && !custom.to ? { from: today.slice(0, 8) + "01", to: today } : custom;
@@ -77,6 +128,11 @@ export function Reportes() {
   const periodLabel = period === 1 ? `${MONTHS_LONG[Number(today.slice(5, 7)) - 1]} ${today.slice(0, 4)}` : period === 2 ? `año ${today.slice(0, 4)}` : `${labelShort(range.from)} al ${labelShort(range.to)}`;
   const money = (n: number) => "S/ " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const shown = reports.find((r) => r.id === sel) ?? reports[0];
+  // Periodo anterior, para decir si subió o bajó.
+  const prevR = previousRange(today, period, range);
+  const prev = buildReports({ today, period: 3, custom: prevR.range, appts, payments, patients, doctors, services: media.services, mats: mod.mats, inv: mod.inv, plans, expenses }).summary;
+  const story = storyOf(shown, { periodLabel, summary, prev, prevLabel: prevR.label });
+  const found = searchReports(reports, q);
   const stamp = `${["semana", "mes", "anio", "rango"][period]}-${range.from}_${range.to}`;
 
   async function excelAll() {
@@ -132,26 +188,57 @@ export function Reportes() {
         ))}
       </div>
 
-      <div role="tablist" aria-label="Reportes" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {reports.map((r) => <button key={r.id} type="button" role="tab" aria-selected={shown.id === r.id} onClick={() => setSel(r.id)} style={chip(shown.id === r.id)}>{r.title}</button>)}
-      </div>
+      <style>{CHART_CSS + ".rpt-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;align-items:start}.rpt-list{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}@media(max-width:900px){.rpt-layout{grid-template-columns:1fr}.rpt-list{position:static;max-height:300px}}@media print{.rpt-list{display:none}.rpt-layout{display:block}}"}</style>
+      <div className="rpt-layout">
+        <nav aria-label="Lista de reportes" className="rpt-list" style={{ background: "var(--surface)", borderRadius: 16, boxShadow: "var(--shadow-md)", padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+          <label style={{ position: "relative", display: "block" }}>
+            <span style={{ position: "absolute", left: 12, top: 0, bottom: 0, display: "flex", alignItems: "center", color: "var(--ink-500)" }}><Icon name="search" size={16} /></span>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar un reporte…" aria-label="Buscar un reporte" style={{ ...dateInput, width: "100%", boxSizing: "border-box", height: 42, paddingLeft: 36, fontSize: 14 }} />
+          </label>
+          {found.length === 0 && <div style={{ padding: "8px 6px", fontSize: 13, color: "var(--ink-500)" }}>Ningún reporte coincide con «{q}». Prueba con «ingresos», «deudas» o «pacientes».</div>}
+          {REPORT_GROUPS.map((g) => {
+            const list = g.ids.map((id) => found.find((r) => r.id === id)).filter((r): r is Report => Boolean(r));
+            if (!list.length) return null;
+            return (
+              <div key={g.name} role="group" aria-label={g.name} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".05em", textTransform: "uppercase", color: "var(--ink-500)", padding: "6px 8px 2px" }}>{g.name}</div>
+                {list.map((r) => {
+                  const on = shown.id === r.id, meta = REPORT_META[r.id];
+                  return (
+                    <button key={r.id} type="button" aria-current={on ? "true" : undefined} onClick={() => setSel(r.id)} style={{ cursor: "pointer", textAlign: "left", border: 0, borderRadius: 12, padding: "9px 10px", display: "flex", gap: 10, alignItems: "center", fontFamily: "inherit", background: on ? "var(--brand-50)" : "transparent", color: "inherit", boxShadow: on ? "inset 0 0 0 1.5px var(--brand-200)" : "none" }}>
+                      <span style={{ color: on ? "var(--brand-800)" : "var(--ink-500)", display: "flex" }}>{meta && <Icon name={meta.icon} size={18} />}</span>
+                      <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                        <b style={{ fontSize: 14, color: on ? "var(--brand-800)" : "var(--ink-900)" }}>{r.title}</b>
+                        {meta && <span style={{ fontSize: 12, color: "var(--ink-500)", lineHeight: 1.35 }}>{meta.question}</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </nav>
 
-      {[shown].map((r) => (
-        <section key={r.id} aria-label={r.title} style={{ background: "var(--surface)", borderRadius: 16, padding: 18, boxShadow: "var(--shadow-md)", display: "flex", flexDirection: "column", gap: 12 }}>
+        <section key={shown.id} aria-label={shown.title} className="rpt-viz" style={{ background: "var(--surface)", borderRadius: 16, padding: 20, boxShadow: "var(--shadow-md)", display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
             <div>
-              <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>{r.title}</h2>
-              <div style={{ fontSize: 13, color: "var(--ink-500)" }}>{r.sub}</div>
+              <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{shown.title}</h2>
+              <div style={{ fontSize: 13, color: "var(--ink-500)" }}>{REPORT_META[shown.id]?.question} · {periodLabel}</div>
             </div>
-            <button type="button" onClick={() => excelOne(r)} style={btn()}><Icon name="download" size={16} />Excel</button>
+            <button type="button" onClick={() => excelOne(shown)} style={btn()}><Icon name="download" size={16} />Excel</button>
           </div>
-          <DataTable t={r.summary} empty="Sin datos en este periodo" />
-          <details>
-            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14, color: "var(--brand-text)", minHeight: 32 }}>Ver detalle · {r.detail.title} ({r.detail.table.rows.length})</summary>
-            <div style={{ marginTop: 10 }}><DataTable t={r.detail.table} empty="Sin registros en este periodo" /></div>
-          </details>
+          <StoryView story={story} />
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>Los números</h3>
+            <div style={{ fontSize: 13, color: "var(--ink-500)" }}>{shown.sub}</div>
+            <DataTable t={shown.summary} empty="Sin datos en este periodo" />
+            <details>
+              <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14, color: "var(--brand-text)", minHeight: 32 }}>Ver detalle · {shown.detail.title} ({shown.detail.table.rows.length})</summary>
+              <div style={{ marginTop: 10 }}><DataTable t={shown.detail.table} empty="Sin registros en este periodo" /></div>
+            </details>
+          </div>
         </section>
-      ))}
+      </div>
     </div>
   );
 }
