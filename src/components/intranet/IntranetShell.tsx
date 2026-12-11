@@ -15,7 +15,7 @@ import { delayAlerts } from "@/lib/attention";
 import { useMounted, useNowMin, useToday } from "@/lib/hooks";
 import { initialsOf, modStore, stockLow } from "@/lib/mod";
 import { useReceivables } from "@/lib/receivables";
-import { MOBILE_TABS, NAV, navTitle } from "@/lib/nav";
+import { MOBILE_TABS, NAV, type NavNode, navTitle, navTree } from "@/lib/nav";
 import { canAccess, permsStore } from "@/lib/perms";
 import { currentUser, resolveSede, sedeStore, sessionStore, signOut } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -40,6 +40,9 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const [drawer, setDrawer] = useState(false);
   const [pop, setPop] = useState<Pop>(null);
   const [pwd, setPwd] = useState(false);
+  /** grupo del menú abierto: en la barra de iconos es un menú flotante (con su posición) y en el menú lateral un desplegable */
+  const [flyout, setFlyout] = useState<{ label: string; top: number } | null>(null);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const drawerRef = useRef<HTMLElement>(null);
 
   const user = currentUser(session, mod);
@@ -61,6 +64,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
         setDrawer(false);
         setPop(null);
         setPwd(false);
+        setFlyout(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -75,6 +79,8 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
 
   const items = NAV.filter((n) => !n.module || canAccess(perms, rolesOf(user), n.module));
   const current = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const tree = navTree(items);
+  const inGroup = (g: Extract<NavNode, { kind: "group" }>) => g.children.some((c) => current(c.item.href));
   const low = stockLow(mod);
   const owedCount = owed?.count ?? 0;
   const unconfirmed = appts.filter((a) => a.date === today && a.st === "pendiente").length;
@@ -116,10 +122,15 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
       <aside className={s.rail} aria-label="Navegación de la intranet">
         <button type="button" className={s.iconBtn} aria-label="Abrir menú" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" size={22} /></button>
         <nav className={s.railNav} aria-label="Secciones">
-          {items.map((n) => (
-            <Link key={n.href} href={n.href} className={s.railLink} title={n.label} aria-label={n.label} aria-current={current(n.href) ? "page" : undefined}>
-              <Icon name={n.icon} />
+          {tree.map((n) => n.kind === "link" ? (
+            <Link key={n.item.href} href={n.item.href} className={s.railLink} title={n.item.label} aria-label={n.item.label} aria-current={current(n.item.href) ? "page" : undefined}>
+              <Icon name={n.item.icon} />
             </Link>
+          ) : (
+            <button key={n.label} type="button" className={s.railLink} aria-haspopup="menu" aria-expanded={flyout?.label === n.label} title={n.label} aria-label={n.label} aria-current={inGroup(n) ? "page" : undefined}
+              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setFlyout(flyout?.label === n.label ? null : { label: n.label, top: r.top }); }}>
+              <Icon name={n.icon} />
+            </button>
           ))}
         </nav>
         <div className={s.railBottom}>
@@ -169,12 +180,31 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
                 <Icon name="chevron-down" size={16} />
               </button>
             )}
-            {items.map((n) => (
-              <Link key={n.href} href={n.href} className={s.drawerLink} aria-current={current(n.href) ? "page" : undefined} onClick={() => setDrawer(false)}>
-                <Icon name={n.icon} size={18} />
-                {n.label}
+            {tree.map((n) => n.kind === "link" ? (
+              <Link key={n.item.href} href={n.item.href} className={s.drawerLink} aria-current={current(n.item.href) ? "page" : undefined} onClick={() => setDrawer(false)}>
+                <Icon name={n.item.icon} size={18} />
+                {n.item.label}
               </Link>
-            ))}
+            ) : (() => {
+              const open = openGroups.has(n.label) || inGroup(n);
+              return (
+                <div key={n.label}>
+                  <button type="button" className={s.drawerLink} style={{ width: "100%", boxSizing: "border-box", background: "transparent", border: 0, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }} aria-expanded={open} aria-controls={`grp-${n.label}`}
+                    onClick={() => setOpenGroups((g) => { const x = new Set(g); if (open) x.delete(n.label); else x.add(n.label); return x; })}>
+                    <Icon name={n.icon} size={18} />
+                    <span style={{ flex: 1 }}>{n.label}</span>
+                    <Icon name={open ? "chevron-up" : "chevron-down"} size={16} />
+                  </button>
+                  {open && (
+                    <div id={`grp-${n.label}`}>
+                      {n.children.map((c) => (
+                        <Link key={c.item.href} href={c.item.href} className={s.drawerLink} style={{ paddingLeft: 42, minHeight: 42 }} aria-current={current(c.item.href) ? "page" : undefined} onClick={() => setDrawer(false)}>{c.label}</Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })())}
             <div className={s.drawerFoot}>
               <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "0 8px" }}>
                 <span className={s.avatar} style={{ width: 44, height: 44, margin: 0, cursor: "default" }}>{ini}</span>
@@ -190,6 +220,24 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
           </aside>
         </>
       )}
+
+      {flyout && (() => {
+        const g = tree.find((n): n is Extract<NavNode, { kind: "group" }> => n.kind === "group" && n.label === flyout.label);
+        if (!g) return null;
+        return (
+          <>
+            <div className={s.popBack} onClick={() => setFlyout(null)} />
+            <div className={s.pop} style={{ left: 72, top: Math.max(8, Math.min(flyout.top, (typeof window === "undefined" ? 600 : window.innerHeight) - 8 - g.children.length * 46 - 40)), width: 240 }} role="menu" aria-label={g.label}>
+              <div style={{ padding: "12px 16px 8px", fontSize: 12, fontWeight: 800, color: "var(--ink-500)", textTransform: "uppercase", letterSpacing: ".04em" }}>{g.label}</div>
+              {g.children.map((c) => (
+                <Link key={c.item.href} href={c.item.href} role="menuitem" className={s.popRow} aria-current={current(c.item.href) ? "page" : undefined} style={current(c.item.href) ? { fontWeight: 800, color: "var(--brand-800)" } : undefined} onClick={() => setFlyout(null)}>
+                  <Icon name={c.item.icon} />{c.label}
+                </Link>
+              ))}
+            </div>
+          </>
+        );
+      })()}
 
       {pop && (
         <>
