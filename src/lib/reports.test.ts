@@ -51,6 +51,20 @@ describe("reportes con datos reales", () => {
     expect(m.detail.table.rows).toHaveLength(3);
     expect(m.detail.table.rows[0].slice(2, 4)).toEqual(["CIT-00001", "Ana"]);
   });
+  it("materiales por tratamiento y por cita: cantidad, costo y costo por atención", () => {
+    const mats = [
+      { id: "a", apptId: 1, at: t("2026-10-12"), patient: "Ana", service: "Ortodoncia", lines: [{ invId: "r", n: "Resina A2", u: "g", qty: 2, cost: 4 }, { invId: "g", n: "Guantes M", u: "cajas", qty: 1 }] },
+      { id: "b", apptId: 2, at: t("2026-10-13"), patient: "Luis", service: "Ortodoncia", lines: [{ invId: "r", n: "Resina A2", u: "g", qty: 1, cost: 4 }] },
+      { id: "c", apptId: 6, at: t("2026-09-01"), patient: "Fuera", service: "X", lines: [{ invId: "r", n: "Resina A2", u: "g", qty: 9 }] },
+    ];
+    const m = buildReports({ today: TODAY, period: 1, appts, payments, patients, doctors: docs, mats }).reports.find((x) => x.id === "matsvc")!;
+    expect(m.summary.rows).toEqual([["Ortodoncia", "Guantes M", "cajas", 1, 1, 0, 0], ["Ortodoncia", "Resina A2", "g", 2, 3, 12, 6]]);
+    expect(m.summary.total).toEqual(["Total", "", "", "", "", 12, ""]);
+    expect(m.detail.table.rows).toHaveLength(2); // una fila por cita, la de septiembre queda fuera
+    expect(m.detail.table.rows[0].slice(2, 4)).toEqual(["CIT-00001", "Ana"]);
+    expect(m.detail.table.rows[0][6]).toBe("Resina A2 ×2 g · Guantes M ×1 cajas");
+    expect(m.detail.table.rows[0][7]).toBe(8);
+  });
   it("ocupación por doctor sobre la capacidad", () => {
     const cap = openDays(r.range) * 32;
     expect(rep("ocu").summary.rows[0]).toEqual(["Dra. Ana Quispe Huamán", 2, 16, cap, Math.round((16 / cap) * 1000) / 10]);
