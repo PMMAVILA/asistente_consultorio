@@ -27,6 +27,9 @@ function sheetOf(t: Table, title?: string): XCell[][] {
 const widths = (t: Table) => t.columns.map((c, i) => ({ width: Math.min(46, Math.max(12, c.length + 4, ...t.rows.slice(0, 200).map((r) => String(r[i] ?? "").length + 2))) }));
 const safe = (s: string) => s.replace(/[\\/?*[\]:]/g, "").slice(0, 31);
 
+/** Una hoja por cada tabla adicional del reporte (los nombres de hoja no se repiten: llevan número). */
+const extraSheets = (r: Report) => (r.extra ?? []).map((x, k) => ({ data: sheetOf(x.table, x.title), sheet: safe(`${k + 1} · ${x.title.replace(/\s*\(\d+\)$/, "")}`), columns: widths(x.table) }));
+
 /** Libro de Excel (.xlsx) con una hoja de resumen, una por reporte, el detalle y todas las citas del periodo. */
 export async function buildWorkbook(i: { reports: Report[]; summary: Summary; periodLabel: string; appts: Appt[]; doctors: Doctor[]; range: { from: string; to: string } }): Promise<Blob> {
   const { default: writeXlsxFile } = await import("write-excel-file/browser");
@@ -42,6 +45,7 @@ export async function buildWorkbook(i: { reports: Report[]; summary: Summary; pe
   for (const r of i.reports) {
     sheets.push({ data: sheetOf(r.summary, r.title), sheet: safe(r.title), columns: widths(r.summary) });
     sheets.push({ data: sheetOf(r.detail.table, r.detail.title), sheet: safe("Det · " + r.title), columns: widths(r.detail.table) });
+    sheets.push(...extraSheets(r));
   }
   const all = allApptsTable({ appts: i.appts, doctors: i.doctors, range: i.range });
   sheets.push({ data: sheetOf(all, "Todas las citas del periodo"), sheet: "Citas", columns: widths(all) });
@@ -54,6 +58,7 @@ export async function buildReportWorkbook(r: Report, periodLabel: string): Promi
   const sheets = [
     { data: sheetOf(r.summary, `${r.title} · ${periodLabel}`), sheet: safe(r.title), columns: widths(r.summary) },
     { data: sheetOf(r.detail.table, r.detail.title), sheet: safe("Det · " + r.title), columns: widths(r.detail.table) },
+    ...extraSheets(r),
   ];
   return writeXlsxFile(sheets).toBlob();
 }

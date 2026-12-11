@@ -30,6 +30,12 @@ describe("reportes de egresos", () => {
     const sum = (c: number) => res.summary.rows.reduce((n, r) => n + Number(r[c]), 0);
     expect([sum(1), sum(2), sum(3)]).toEqual([2500, 2000, 500]);
   });
+  it("ingresos vs egresos es de caja: la compra al crédito cuenta cuando se paga, y la por pagar no", () => {
+    const credit = [ex(10, "2026-10-25", "servicio", "Alquiler", 400, { due: "2026-11-30", paidOn: "2026-11-08" }), ex(11, "2026-11-04", "servicio", "Alquiler", 250, { due: "2026-12-10" })];
+    const [egr2, res2] = expenseReports({ range, pays: [], expenses: credit });
+    expect(res2.summary.total).toEqual(["Total", 0, 400, -400]);
+    expect(egr2.summary.total?.[2]).toBe(250);
+  });
   it("sin egresos, los reportes quedan vacíos y el resultado es el ingreso", () => {
     const [e0, r0] = expenseReports({ range, pays: [pay(1, "2026-11-05T15:00:00Z", 100)], expenses: [] });
     expect(e0.summary.rows).toEqual([]);

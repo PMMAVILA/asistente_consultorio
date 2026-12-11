@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { type ExpenseInput, EXPENSE_CATEGORIES, addExpense, expensesStore, restoreExpense, sumExpenses, validateExpense, voidExpense } from "./expenses";
+import { type ExpenseInput, EXPENSE_CATEGORIES, addExpense, cashDateOf, expensesStore, isPayable, payExpense, restoreExpense, sumExpenses, unpayExpense, validateExpense, voidExpense } from "./expenses";
 import { type ModData, modStore } from "./mod";
 
 beforeAll(() => {
@@ -85,5 +85,29 @@ describe("egresos: inventario", () => {
     modStore.set({ ...modStore.get(), inv: modStore.get().inv.map((x) => ({ ...x, qty: 1 })) });
     voidExpense(e);
     expect(modStore.get().inv[0].qty).toBe(0);
+  });
+});
+
+describe("egresos al crédito (cuentas por pagar)", () => {
+  it("pide una fecha de vencimiento válida, no anterior a la compra", () => {
+    expect(validateExpense(base({ due: "" }), [], TODAY)).toMatch(/vence/);
+    expect(validateExpense(base({ due: "2026-11-01" }), [], TODAY)).toMatch(/anterior/);
+    expect(validateExpense(base({ due: "2026-12-05" }), [], TODAY)).toBe("");
+  });
+  it("queda por pagar hasta registrar el pago; el dinero sale en la fecha del pago", () => {
+    const e = addExpense(base({ due: "2026-12-05" }), TODAY);
+    expect(isPayable(e)).toBe(true);
+    expect(cashDateOf(e)).toBeNull();
+    expect(() => payExpense(e, { date: "2026-11-04", method: "Yape" }, TODAY)).toThrow(/anterior/);
+    expect(() => payExpense(e, { date: "2026-11-09", method: "Yape" }, TODAY)).toThrow(/futura/);
+    payExpense(e, { date: "2026-11-06", method: "Yape" }, TODAY);
+    const paid = expensesStore.get()[0];
+    expect([isPayable(paid), paid.paidOn, paid.method, cashDateOf(paid)]).toEqual([false, "2026-11-06", "Yape", "2026-11-06"]);
+    expect(() => payExpense(paid, { date: "2026-11-06", method: "Yape" }, TODAY)).toThrow(/no está por pagar/);
+    unpayExpense(paid);
+    expect(isPayable(expensesStore.get()[0])).toBe(true);
+  });
+  it("una compra pagada al contado sale el día de la compra", () => {
+    expect(cashDateOf(addExpense(base(), TODAY))).toBe("2026-11-05");
   });
 });

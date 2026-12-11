@@ -41,6 +41,10 @@ export interface Expense {
   /** anulado: no cuenta en reportes y devuelve el stock */
   voided?: boolean;
   by?: string;
+  /** compra al crédito: fecha en que vence el pago al proveedor (AAAA-MM-DD). Sin `paidOn`, está por pagar. */
+  due?: string;
+  /** fecha en que se pagó una compra al crédito; `method` es entonces el medio con que se pagó */
+  paidOn?: string;
 }
 
 export const expensesStore = defineStore<Expense[]>("da-expenses-v1", () => [], { remote: { name: "expenses", empty: () => [] } });
@@ -52,7 +56,14 @@ export const linesTotal = (lines: Pick<ExpenseLine, "qty" | "unitCost">[]) => ro
 export interface ExpenseInput {
   date: string; kind: ExpenseKind; category?: string; supplier: string; ruc?: string; docType: DocType; docNo?: string; concept?: string;
   lines?: ExpenseLine[]; /** solo servicios: el monto total */ amount?: number; method: PayMethod; note?: string; by?: string; car?: string;
+  /** al crédito: fecha de vencimiento del pago al proveedor (queda «por pagar») */
+  due?: string;
 }
+
+/** Compra al crédito aún no pagada al proveedor. */
+export const isPayable = (e: Pick<Expense, "due" | "paidOn" | "voided">) => !!e.due && !e.paidOn && !e.voided;
+/** Fecha en que el dinero salió de caja o del banco: la del pago, si fue al crédito; si no, la de la compra. Las por pagar no tienen. */
+export const cashDateOf = (e: Pick<Expense, "date" | "due" | "paidOn">): string | null => (e.due ? e.paidOn ?? null : e.date);
 
 /** Revisa una compra antes de guardarla: devuelve el mensaje de error o "" si está bien. */
 export function validateExpense(i: ExpenseInput, inv: InvItem[] = [], today = todayISO()): string {
@@ -61,6 +72,8 @@ export function validateExpense(i: ExpenseInput, inv: InvItem[] = [], today = to
   if (i.supplier.trim().length < 2) return "Indica el proveedor";
   if (i.ruc && !/^\d{11}$/.test(i.ruc.trim())) return "El RUC debe tener 11 dígitos";
   if (!DOC_TYPES.includes(i.docType)) return "Elige el tipo de comprobante";
+  if (i.due !== undefined && !isISODate(i.due)) return "Indica la fecha en que vence el pago al proveedor";
+  if (i.due !== undefined && i.due < i.date) return "La fecha de vencimiento no puede ser anterior a la compra";
   if (i.docType !== "Sin comprobante" && !(i.docNo ?? "").trim()) return "Indica el número del comprobante (o elige «Sin comprobante»)";
   if (i.kind === "suministro") {
     if (!i.lines?.length) return "Agrega al menos un producto";
@@ -106,6 +119,7 @@ export function addExpense(i: ExpenseInput, today = todayISO()): Expense {
     docType: i.docType, ...(i.docNo?.trim() ? { docNo: i.docNo.trim() } : {}),
     concept: i.kind === "suministro" ? lines!.map((l) => `${l.name} ×${l.qty}`).join(", ") : i.concept!.trim(),
     ...(lines ? { lines } : {}), amount, method: i.method, ...(i.note?.trim() ? { note: i.note.trim() } : {}), ...(i.by ? { by: i.by } : {}), ...(i.car ? { car: i.car } : {}),
+    ...(i.due ? { due: i.due } : {}),
   };
   expensesStore.update((l) => [...l, e]);
   return e;
@@ -134,6 +148,24 @@ export function restoreExpense(e: Expense) {
   if (!cur || !cur.voided) return;
   moveStock(cur, 1);
   expensesStore.update((l) => l.map((x) => (x.id === e.id ? { ...x, voided: false } : x)));
+}
+
+/** Registra el pago al proveedor de una compra al crédito: con qué medio y en qué fecha salió el dinero. */
+export function payExpense(e: Expense, i: { date: string; method: PayMethod }, today = todayISO()) {
+  const cur = expensesStore.get().find((x) => x.id === e.id);
+  if (!cur || !isPayable(cur)) throw new Error("Esta compra no está por pagar");
+  if (!isISODate(i.date) || i.date > today) throw new Error("La fecha del pago no puede ser futura");
+  if (i.date < cur.date) throw new Error("La fecha del pago no puede ser anterior a la compra");
+  expensesStore.update((l) => l.map((x) => (x.id === e.id ? { ...x, paidOn: i.date, method: i.method } : x)));
+}
+/** Deshace el pago registrado: la compra vuelve a quedar por pagar. */
+export function unpayExpense(e: Expense) {
+  expensesStore.update((l) => l.map((x) => {
+    if (x.id !== e.id || !x.due) return x;
+    const y = { ...x };
+    delete y.paidOn;
+    return y;
+  }));
 }
 
 /** Compras vigentes dentro de un rango de fechas del gasto. */

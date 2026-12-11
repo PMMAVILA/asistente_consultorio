@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Icon from "@/components/ui/Icon";
 import { agendaStore } from "@/lib/agenda-store";
 import { MONTHS_LONG, labelShort } from "@/lib/dates";
@@ -8,8 +8,9 @@ import { useToday } from "@/lib/hooks";
 import { patientsStore } from "@/lib/patients";
 import { plansStore } from "@/lib/clinical";
 import { expensesStore } from "@/lib/expenses";
-import { paymentsStore } from "@/lib/payments";
-import { PERIOD_NAMES, type Period, type Range, type Report, type Table, buildReports, fmtCell } from "@/lib/reports";
+import { PAY_METHODS, type PayMethod, paymentsStore } from "@/lib/payments";
+import { type Statement, csvRows, parseStatement } from "@/lib/bank-statement";
+import { BANK_METHODS, PERIOD_NAMES, type Period, type Range, type Report, type Table, buildReports, fmtCell } from "@/lib/reports";
 import { useMedia } from "@/lib/media";
 import { useMod } from "@/lib/mod";
 import { toast } from "@/lib/toast";
@@ -70,10 +71,12 @@ export function Reportes() {
   const [custom, setCustom] = useState<Range>({ from: "", to: "" });
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState("ing");
+  const [bank, setBank] = useState<(Statement & { file: string }) | null>(null);
+  const [bankMethods, setBankMethods] = useState<PayMethod[]>([...BANK_METHODS]);
 
   if (!today) return null;
   const range0 = period === 3 && !custom.from && !custom.to ? { from: today.slice(0, 8) + "01", to: today } : custom;
-  const { reports, summary, range } = buildReports({ today, period, custom: period === 3 ? range0 : undefined, appts, payments, patients, doctors, services: media.services, mats: mod.mats, inv: mod.inv, plans, expenses });
+  const { reports, summary, range } = buildReports({ today, period, custom: period === 3 ? range0 : undefined, appts, payments, patients, doctors, services: media.services, mats: mod.mats, inv: mod.inv, plans, expenses, bank: bank?.moves.length ? { moves: bank.moves, methods: bankMethods, file: bank.file } : { moves: [], methods: bankMethods } });
   const periodLabel = period === 1 ? `${MONTHS_LONG[Number(today.slice(5, 7)) - 1]} ${today.slice(0, 4)}` : period === 2 ? `año ${today.slice(0, 4)}` : `${labelShort(range.from)} al ${labelShort(range.to)}`;
   const money = (n: number) => "S/ " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const shown = reports.find((r) => r.id === sel) ?? reports[0];
@@ -145,13 +148,66 @@ export function Reportes() {
             </div>
             <button type="button" onClick={() => excelOne(r)} style={btn()}><Icon name="download" size={16} />Excel</button>
           </div>
+          {r.id === "conc" && <BankStatementPanel bank={bank} onLoad={setBank} methods={bankMethods} onMethods={setBankMethods} />}
           <DataTable t={r.summary} empty="Sin datos en este periodo" />
-          <details>
+          {r.extra?.map((x) => (
+            <div key={x.title} style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>{x.title}</h3>
+              {x.sub && <div style={{ fontSize: 13, color: "var(--ink-500)" }}>{x.sub}</div>}
+              <DataTable t={x.table} empty="Nada que mostrar" />
+            </div>
+          ))}
+          <details open={!!r.extra}>
             <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14, color: "var(--brand-text)", minHeight: 32 }}>Ver detalle · {r.detail.title} ({r.detail.table.rows.length})</summary>
             <div style={{ marginTop: 10 }}><DataTable t={r.detail.table} empty="Sin registros en este periodo" /></div>
           </details>
         </section>
       ))}
+    </div>
+  );
+}
+
+/** Carga del estado de cuenta del banco (Excel o CSV) para la conciliación, y qué medios de pago van a esa cuenta. Queda solo en esta pantalla. */
+function BankStatementPanel({ bank, onLoad, methods, onMethods }: { bank: (Statement & { file: string }) | null; onLoad: (s: (Statement & { file: string }) | null) => void; methods: PayMethod[]; onMethods: (m: PayMethod[]) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  async function read(f: File) {
+    setBusy(true);
+    try {
+      let rows: unknown[][];
+      if (/\.(csv|txt|tsv)$/i.test(f.name)) rows = csvRows(await f.text());
+      else { const { default: readXlsxFile } = await import("read-excel-file"); rows = (await readXlsxFile(f)) as unknown[][]; }
+      const st = parseStatement(rows);
+      onLoad({ ...st, file: f.name });
+      if (st.moves.length) toast(`Estado de cuenta cargado · ${st.moves.length} movimientos`);
+    } catch {
+      onLoad({ moves: [], skipped: 0, errors: ["No pude leer el archivo. Descarga el estado de cuenta de tu banca por internet en Excel (.xlsx) o CSV."], file: f.name });
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  const range = bank?.moves.length ? `${bank.moves[0].date} al ${bank.moves[bank.moves.length - 1].date}` : "";
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 14, borderRadius: 12, background: "var(--bone)", boxShadow: "inset 0 0 0 1px var(--line)" }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <input ref={input} type="file" accept=".xlsx,.csv,.txt,.tsv" aria-label="Estado de cuenta del banco" hidden onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
+        <button type="button" onClick={() => input.current?.click()} disabled={busy} style={btn(!bank?.moves.length)}><Icon name="upload" size={16} />{busy ? "Leyendo…" : bank?.moves.length ? "Cambiar estado de cuenta" : "Cargar estado de cuenta"}</button>
+        {bank?.moves.length ? <button type="button" onClick={() => onLoad(null)} style={btn()}>Quitar</button> : null}
+        <span style={{ fontSize: 13, color: "var(--ink-500)", flex: "1 1 260px" }}>
+          {bank?.moves.length
+            ? <><b style={{ color: "var(--ink-900)" }}>{bank.file}</b> · {bank.moves.length} movimientos del {range}{bank.skipped ? ` · ${bank.skipped} filas sin fecha o monto (saldos, títulos) se omitieron` : ""}. Elige arriba el periodo que cubre el estado de cuenta.</>
+            : "Descarga de tu banca por internet el estado de cuenta en Excel o CSV y súbelo aquí: se cruza con los cobros y pagos del periodo. No se guarda; solo se usa en esta pantalla."}
+        </span>
+      </div>
+      {bank?.errors.map((e) => <div key={e} role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{e}</div>)}
+      <div role="group" aria-label="Medios de pago que van a la cuenta del banco" style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={{ fontSize: 13, fontWeight: 600 }}>Medios que llegan a esta cuenta:</span>
+        {PAY_METHODS.map((m) => {
+          const on = methods.includes(m);
+          return <button key={m} type="button" aria-pressed={on} onClick={() => onMethods(on ? methods.filter((x) => x !== m) : [...methods, m])} style={{ ...chip(on), minHeight: 32, padding: "0 12px", fontSize: 13 }}>{m}</button>;
+        })}
+      </div>
     </div>
   );
 }

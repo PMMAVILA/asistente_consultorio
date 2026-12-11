@@ -5,9 +5,10 @@ import { MONTHS_SHORT, WEEKDAYS_SHORT, addDays, dayNumber, dayOfMonth, fromDayNu
 import type { Doctor, Service } from "./media";
 import type { InvItem, MatUse } from "./mod";
 import { type PlanItem, type TreatmentPlan, itemBalance, planItems } from "./clinical";
-import type { Expense } from "./expenses";
+import { type Expense, cashDateOf, isPayable } from "./expenses";
+import { type BankMove, type SysMove, reconcile, systemMoves } from "./bank-statement";
 import { type Patient, samePatientName } from "./patients";
-import { PAY_METHODS, type Payment } from "./payments";
+import { PAY_METHODS, type PayMethod, type Payment } from "./payments";
 import { apptCode } from "./receipts";
 
 /** Reportes en tablas, calculados con las citas, cobros y pacientes reales de la clínica. */
@@ -18,7 +19,9 @@ export type Range = { from: string; to: string };
 export type Cell = string | number;
 /** Tabla de un reporte: `money` y `pct` marcan columnas numéricas con formato (índices de columna). */
 export interface Table { columns: string[]; rows: Cell[][]; total?: Cell[]; money?: number[]; pct?: number[] }
-export interface Report { id: string; title: string; sub: string; summary: Table; detail: { title: string; table: Table } }
+export interface Section { title: string; sub?: string; table: Table }
+/** `extra`: tablas adicionales que se muestran siempre debajo del resumen (y van a su propia hoja del Excel). */
+export interface Report { id: string; title: string; sub: string; summary: Table; detail: Section; extra?: Section[] }
 export interface Summary { attended: number; noShowPct: number | null; income: number; total: number }
 
 /** Periodo que termina hoy: últimos 7 días, el mes en curso, el año en curso o un rango elegido. */
@@ -59,7 +62,7 @@ export function openDays(r: Range): number {
 }
 
 /** Orden en que se listan los reportes. */
-const ORDER = ["ing", "ingd", "res", "egr", "ses", "cxc", "serv", "mat", "sdia", "cli", "ocu", "nue", "can"];
+const ORDER = ["ing", "ingd", "res", "egr", "conc", "ses", "cxc", "serv", "mat", "sdia", "cli", "ocu", "nue", "can"];
 const ACTIVE = new Set(["pendiente", "confirmada", "en-sala", "atendida", "reprogramada"]);
 const STATUS = { pendiente: "Pendiente", confirmada: "Confirmada", "en-sala": "En sala", atendida: "Atendida", cancelada: "Cancelada", "no-show": "No-show", reprogramada: "Reprogramada", bloqueo: "Bloqueado" } as const;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -92,7 +95,7 @@ export function bucketLabel(l: string): string {
   return /^\d{4}-\d{2}$/.test(l) ? `${MONTHS_SHORT[Number(l.slice(5, 7)) - 1]} ${l.slice(0, 4)}` : l;
 }
 
-export function buildReports(i: { today: string; period: Period; custom?: Range; appts: Appt[]; payments: Payment[]; patients: Patient[]; doctors: Doctor[]; /** catálogo, para mostrar el código de cada tratamiento */ services?: Service[]; /** liquidaciones de materiales de las atenciones */ mats?: MatUse[]; /** inventario actual (stock) */ inv?: InvItem[]; /** planes de tratamiento (para cuentas por cobrar) */ plans?: Record<number, TreatmentPlan>; /** egresos (registro de compras) */ expenses?: Expense[] }): { reports: Report[]; summary: Summary; range: Range } {
+export function buildReports(i: { today: string; period: Period; custom?: Range; appts: Appt[]; payments: Payment[]; patients: Patient[]; doctors: Doctor[]; /** catálogo, para mostrar el código de cada tratamiento */ services?: Service[]; /** liquidaciones de materiales de las atenciones */ mats?: MatUse[]; /** inventario actual (stock) */ inv?: InvItem[]; /** planes de tratamiento (para cuentas por cobrar) */ plans?: Record<number, TreatmentPlan>; /** egresos (registro de compras) */ expenses?: Expense[]; /** estado de cuenta del banco cargado y los medios de pago que van a esa cuenta */ bank?: { moves: BankMove[]; methods: readonly PayMethod[]; file?: string } }): { reports: Report[]; summary: Summary; range: Range } {
   const range = periodRange(i.today, i.period, i.custom);
   // Los bloqueos de horario (almuerzo, reuniones) no son citas: no entran a ningún reporte.
   const appts = i.appts.filter((a) => a.st !== "bloqueo" && inRange(a.date, range));
@@ -294,6 +297,7 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
       },
       receivablesReport({ today: i.today, patients: i.patients, plans: i.plans ?? {}, payments: i.payments, services: i.services }),
       ...expenseReports({ range, pays, expenses: i.expenses ?? [] }),
+      conciliationReport({ today: i.today, range, payments: i.payments, expenses: i.expenses ?? [], patients: i.patients, plans: i.plans ?? {}, appts: i.appts, services: i.services, bank: i.bank }),
       {
         id: "serv", title: "Servicios", sub: "Citas, atención y cobros por servicio en el periodo (elige un rango personalizado para comparar fechas)",
         summary: { columns: ["Servicio", "Citas agendadas", "Atendidas", "Canceladas", "No-show", "Cobros", "Cobrado (S/)", "Ticket promedio (S/)"], rows: svRows, total: ["Total", sumCol(svRows, 1), sumCol(svRows, 2), sumCol(svRows, 3), sumCol(svRows, 4), sumCol(svRows, 5), round2(sumCol(svRows, 6)), pays.length ? round2(income / pays.length) : 0], money: [6, 7] },
@@ -327,7 +331,10 @@ export function expenseReports(i: { range: Range; pays: Payment[]; expenses: Exp
   const b = buckets(i.range);
   const inc = new Map(b.labels.map((l) => [l, 0])), exp = new Map(b.labels.map((l) => [l, 0]));
   for (const p of i.pays) { const k = b.key(limaDateOf(p.at)); if (inc.has(k)) inc.set(k, (inc.get(k) ?? 0) + p.amount); }
-  for (const e of live) { const k = b.key(e.date); if (exp.has(k)) exp.set(k, (exp.get(k) ?? 0) + e.amount); }
+  // Resultado de caja: cada egreso cuenta el día en que salió el dinero (las compras al crédito, cuando se pagaron; las por pagar, no).
+  const paid = i.expenses.filter((e) => !e.voided && cashDateOf(e) && inRange(cashDateOf(e)!, i.range));
+  const paidTotal = round2(paid.reduce((n, e) => n + e.amount, 0));
+  for (const e of paid) { const k = b.key(cashDateOf(e)!); if (exp.has(k)) exp.set(k, (exp.get(k) ?? 0) + e.amount); }
   const resRows = b.labels.map((l): Cell[] => [bucketLabel(l), round2(inc.get(l) ?? 0), round2(exp.get(l) ?? 0), round2((inc.get(l) ?? 0) - (exp.get(l) ?? 0))]);
   const detail = { title: "Compras del periodo", table: { columns: ["Fecha", "Tipo", "Proveedor", "RUC", "Comprobante", "Concepto", "Categoría", "Método", "Registró", "Monto (S/)"], rows: detailRows, total: ["Total", "", "", "", "", "", "", "", "", total] as Cell[], money: [9] } };
   return [
@@ -336,8 +343,8 @@ export function expenseReports(i: { range: Range; pays: Payment[]; expenses: Exp
       summary: { columns: ["Categoría", "Compras", "Monto (S/)", "% del total"], rows: catRows, total: ["Total", live.length, total, catRows.length ? 100 : 0], money: [2], pct: [3] }, detail,
     },
     {
-      id: "res", title: "Ingresos vs egresos", sub: "Lo cobrado menos lo gastado en el periodo (resultado de caja, sin impuestos)",
-      summary: { columns: ["Periodo", "Ingresos (S/)", "Egresos (S/)", "Resultado (S/)"], rows: resRows, total: ["Total", income, total, round2(income - total)], money: [1, 2, 3] }, detail,
+      id: "res", title: "Ingresos vs egresos", sub: "Lo cobrado menos lo pagado en el periodo (resultado de caja, sin impuestos; las compras al crédito cuentan cuando se pagan)",
+      summary: { columns: ["Periodo", "Ingresos (S/)", "Egresos (S/)", "Resultado (S/)"], rows: resRows, total: ["Total", income, paidTotal, round2(income - paidTotal)], money: [1, 2, 3] }, detail,
     },
   ];
 }
@@ -400,6 +407,110 @@ export function receivablesReport(i: { today: string; patients: Patient[]; plans
         total: ["Total", "", "", "", "", "", "", "", "", price, paid, total], money: [9, 10, 11],
       },
     },
+  };
+}
+
+/** Medios de pago que, por defecto, entran o salen de la cuenta del banco (el efectivo va a caja). */
+export const BANK_METHODS: readonly PayMethod[] = PAY_METHODS.filter((m) => m !== "Efectivo");
+
+/**
+ * Conciliación bancaria: cruza el estado de cuenta del banco con los cobros y los pagos a proveedores registrados en el periodo,
+ * y suma la posición a hoy de las cuentas por cobrar (pacientes) y por pagar (proveedores). El detalle son los pagos de cada cliente,
+ * con su comprobante, su cita y el medio de pago.
+ */
+export function conciliationReport(i: { today: string; range: Range; payments: Payment[]; expenses: Expense[]; patients: Patient[]; plans: Record<number, TreatmentPlan>; appts: Appt[]; services?: Service[]; bank?: { moves: BankMove[]; methods: readonly PayMethod[]; file?: string } }): Report {
+  const pays = i.payments.filter((p) => !p.voided && inRange(limaDateOf(p.at), i.range));
+  const live = i.expenses.filter((e) => !e.voided);
+  const apptOf = (id?: number) => (id ? i.appts.find((a) => a.id === id) : undefined);
+  const sum = (xs: number[]) => round2(xs.reduce((n, v) => n + v, 0));
+  const hora = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+
+  // Movimientos del sistema por medio de pago (cobros por fecha de cobro; pagos a proveedores por fecha de pago).
+  const outs = live.filter((e) => cashDateOf(e) && inRange(cashDateOf(e)!, i.range));
+  const methods = i.bank?.methods ?? BANK_METHODS;
+  const byMethod = PAY_METHODS.map((m): Cell[] => {
+    const ins = pays.filter((p) => p.method === m), os = outs.filter((e) => e.method === m);
+    const a = sum(ins.map((p) => p.amount)), b = sum(os.map((e) => e.amount));
+    return [m, methods.includes(m) ? "Cuenta del banco" : "Caja", ins.length, a, os.length, b, round2(a - b)];
+  });
+  const methodTable: Table = { columns: ["Medio de pago", "Va a", "Cobros", "Ingresos (S/)", "Pagos a proveedores", "Egresos (S/)", "Neto (S/)"], rows: byMethod,
+    total: ["Total", "", sum(byMethod.map((r) => Number(r[2]))), sum(byMethod.map((r) => Number(r[3]))), sum(byMethod.map((r) => Number(r[4]))), sum(byMethod.map((r) => Number(r[5]))), sum(byMethod.map((r) => Number(r[6])))], money: [3, 5, 6] };
+
+  // Cuentas por cobrar y por pagar, a hoy.
+  const cxc = receivablesReport({ today: i.today, patients: i.patients, plans: i.plans, payments: i.payments, services: i.services });
+  const cxcTotal = Number(cxc.summary.total?.[4] ?? 0), cxcN = Number(cxc.summary.total?.[3] ?? 0);
+  const due = live.filter(isPayable).sort((a, b) => (a.due ?? "").localeCompare(b.due ?? "") || a.id - b.id);
+  const late = (e: Expense) => Math.max(0, dayNumber(i.today) - dayNumber(e.due!));
+  const cxpTotal = sum(due.map((e) => e.amount));
+  const cxpTable: Table = {
+    columns: ["Proveedor", "RUC", "Comprobante", "Concepto", "Fecha de compra", "Vence", "Días vencido", "Medio previsto", "Monto (S/)"],
+    rows: due.map((e): Cell[] => [e.supplier, e.ruc ?? "", `${e.docType}${e.docNo ? ` ${e.docNo}` : ""}`, e.concept, e.date, e.due!, late(e), e.method, e.amount]),
+    total: ["Total", "", "", "", "", "", "", "", cxpTotal], money: [8],
+  };
+
+  // Pagos por cliente: cada cobro con su comprobante, su cita y el medio de pago.
+  const dniOf = (p: Payment) => (p.patientId !== undefined ? i.patients.find((x) => x.id === p.patientId) : i.patients.find((x) => samePatientName(x.name, p.patient)))?.dni ?? "";
+  const nameOf = (p: Payment) => (p.patientId !== undefined ? i.patients.find((x) => x.id === p.patientId)?.name : undefined) ?? p.patient;
+  const clientRows = pays.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b), "es") || a.at.localeCompare(b.at)).map((p): Cell[] => {
+    const a = apptOf(p.apptId);
+    return [nameOf(p), dniOf(p), limaDateOf(p.at), hora(p.at), p.no, p.apptId ? apptCode(p.apptId) : "—", a ? `${a.date} ${hm(a.slot)}` : "—", p.concept, p.method, methods.includes(p.method) ? "Banco" : "Caja", p.amount];
+  });
+  const detail: Section = { title: "Pagos por cliente (comprobante, cita y medio de pago)", table: { columns: ["Paciente", "DNI", "Fecha de pago", "Hora", "Comprobante", "Código de cita", "Fecha de la cita", "Tratamiento", "Medio de pago", "Va a", "Monto (S/)"], rows: clientRows, total: ["Total", "", "", "", "", "", "", "", "", "", sum(pays.map((p) => p.amount))], money: [10] } };
+
+  const position: Section = { title: "Posición a hoy: cuentas por cobrar y por pagar", table: { columns: ["Concepto", "Documentos", "Monto (S/)"], rows: [["Por cobrar a pacientes (saldos de tratamientos)", cxcN, cxcTotal], ["Por pagar a proveedores (compras al crédito)", due.length, cxpTotal]], total: ["Neto (por cobrar − por pagar)", "", round2(cxcTotal - cxpTotal)], money: [2] } };
+  const rest: Section[] = [
+    position,
+    { title: "Cuentas por cobrar (a hoy)", sub: "Saldos de los tratamientos de cada paciente, con su antigüedad", table: cxc.summary },
+    { title: "Cuentas por pagar (a hoy)", sub: "Compras al crédito aún no pagadas al proveedor, de la que vence primero a la última", table: cxpTable },
+  ];
+
+  if (!i.bank?.moves.length) {
+    return {
+      id: "conc", title: "Conciliación bancaria", sub: "Carga el estado de cuenta del banco (Excel o CSV) para cruzarlo con los cobros y pagos del sistema. Mientras tanto: movimientos del sistema por medio de pago",
+      summary: methodTable, detail, extra: rest,
+    };
+  }
+
+  const bankIn = i.bank.moves.filter((m) => inRange(m.date, i.range));
+  const outside = i.bank.moves.length - bankIn.length;
+  const sys = systemMoves({ range: i.range, payments: i.payments, expenses: i.expenses, methods, limaDate: limaDateOf });
+  const r = reconcile(bankIn, sys);
+  const abs = (xs: number[]) => sum(xs);
+  const credits = bankIn.filter((m) => m.amount > 0), debits = bankIn.filter((m) => m.amount < 0);
+  const mIn = r.matched.filter((m) => m.bank.amount > 0), mOut = r.matched.filter((m) => m.bank.amount < 0);
+  const sysIn = sys.filter((s) => s.amount > 0), sysOut = sys.filter((s) => s.amount < 0);
+  const ok = r.bankOnly.length === 0 && r.sysOnly.length === 0;
+  const summary: Table = {
+    columns: ["Concepto", "Movimientos", "Monto (S/)"],
+    rows: [
+      ["Abonos en el estado de cuenta", credits.length, abs(credits.map((m) => m.amount))],
+      ["Cobros registrados (medios que van al banco)", sysIn.length, abs(sysIn.map((s) => s.amount))],
+      ["Abonos conciliados con cobros", mIn.length, abs(mIn.map((m) => m.bank.amount))],
+      ["Cargos en el estado de cuenta", debits.length, abs(debits.map((m) => m.amount))],
+      ["Pagos a proveedores registrados (medios que van al banco)", sysOut.length, abs(sysOut.map((s) => s.amount))],
+      ["Cargos conciliados con pagos a proveedores", mOut.length, abs(mOut.map((m) => m.bank.amount))],
+      ["En el banco, sin registrar en el sistema", r.bankOnly.length, abs(r.bankOnly.map((m) => m.amount))],
+      ["En el sistema, sin ver en el banco", r.sysOnly.length, abs(r.sysOnly.map((s) => s.amount))],
+    ],
+    total: ["Diferencia neta (banco − sistema)", "", round2(abs(bankIn.map((m) => m.amount)) - abs(sys.map((s) => s.amount)))], money: [2],
+  };
+  const sysDoc = (s: SysMove) => s.doc;
+  const extra: Section[] = [
+    { title: `Conciliados (${r.matched.length})`, sub: "Cada movimiento del banco con el cobro o pago del sistema que le corresponde (mismo monto, hasta 3 días de diferencia; un abono puede juntar varios cobros del mismo día y medio)",
+      table: { columns: ["Fecha banco", "Nº de operación", "Descripción del banco", "Monto banco (S/)", "Fecha sistema", "Tipo", "Documento", "Paciente o proveedor", "Código de cita", "Medio", "Días de diferencia"],
+        rows: r.matched.map((m): Cell[] => [m.bank.date, m.bank.op || "—", m.bank.desc, m.bank.amount, [...new Set(m.sys.map((s) => s.date))].join(" · "), m.sys[0].kind, m.sys.map(sysDoc).join(" + "), [...new Set(m.sys.map((s) => s.who))].join(" + "), m.sys.flatMap((s) => s.apptIds.map(apptCode)).join(" + ") || "—", [...new Set(m.sys.map((s) => s.method))].join(" + "), m.days]),
+        money: [3] } },
+    { title: `En el banco, sin registrar en el sistema (${r.bankOnly.length})`, sub: "Abonos o cargos del estado de cuenta que no tienen un cobro o pago con el mismo monto: regístralos o revisa el monto o el medio de pago",
+      table: { columns: ["Fecha", "Nº de operación", "Descripción", "Tipo", "Monto (S/)"], rows: r.bankOnly.map((m): Cell[] => [m.date, m.op || "—", m.desc, m.amount > 0 ? "Abono" : "Cargo", m.amount]), total: ["Total", "", "", "", abs(r.bankOnly.map((m) => m.amount))], money: [4] } },
+    { title: `En el sistema, sin ver en el banco (${r.sysOnly.length})`, sub: "Cobros o pagos registrados con un medio que va al banco, pero que no aparecen en el estado de cuenta: revisa el medio de pago, el monto o si aún no se depositó",
+      table: { columns: ["Fecha", "Tipo", "Documento", "Paciente o proveedor", "Código de cita", "Medio", "Monto (S/)"], rows: r.sysOnly.map((s): Cell[] => [s.date, s.kind, sysDoc(s), s.who, s.apptIds.map(apptCode).join(" + ") || "—", s.method, s.amount]), total: ["Total", "", "", "", "", "", abs(r.sysOnly.map((s) => s.amount))], money: [6] } },
+    { title: "Movimientos del sistema por medio de pago", table: methodTable },
+    ...rest,
+  ];
+  return {
+    id: "conc", title: "Conciliación bancaria",
+    sub: `${ok ? "Cuadra: todo lo del banco está en el sistema y viceversa" : `${r.bankOnly.length + r.sysOnly.length} movimientos por revisar`} · estado de cuenta${i.bank.file ? ` «${i.bank.file}»` : ""}: ${bankIn.length} movimientos en el periodo${outside ? ` (${outside} fuera del periodo, no se cruzan)` : ""}`,
+    summary, detail, extra,
   };
 }
 
