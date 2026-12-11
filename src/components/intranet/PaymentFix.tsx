@@ -8,6 +8,8 @@ import { limaDateOf } from "@/lib/reports";
 import { todayISO } from "@/lib/dates";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import { PAY_METHODS, type PayMethod, type Payment, money } from "@/lib/payments";
+import { apptCode } from "@/lib/receipts";
+import { confirmarAnulacion } from "@/lib/sunat/void-guard";
 import { toast } from "@/lib/toast";
 
 /**
@@ -68,6 +70,7 @@ export default function PaymentFix({ p }: { p: Payment }) {
   const [method, setMethod] = useState<PayMethod>(p.method);
   const [err, setErr] = useState("");
   const small = { ...btnOutline, minHeight: 36, padding: "0 12px", fontSize: 13 } as const;
+  const code = p.apptId ? apptCode(p.apptId) : p.no;
   const [stamp, setStamp] = useState("");
   const hist = isRemote && can ? (
     <>
@@ -87,7 +90,7 @@ export default function PaymentFix({ p }: { p: Payment }) {
       </span>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" onClick={() => setConfirmDel(false)} style={small}>No, conservar</button>
-        <button type="button" onClick={() => { deletePayment(p); toast(`Pago de ${money(p.amount)} eliminado definitivamente`); }} style={{ ...small, background: "var(--error-fg)", color: "#fff", boxShadow: "none" }}>Sí, eliminar</button>
+        <button type="button" onClick={() => { void confirmarAnulacion(code).then((ok) => { if (!ok) return; deletePayment(p); toast(`Pago de ${money(p.amount)} eliminado definitivamente`); }); }} style={{ ...small, background: "var(--error-fg)", color: "#fff", boxShadow: "none" }}>Sí, eliminar</button>
       </div>
     </div>
   );
@@ -102,7 +105,7 @@ export default function PaymentFix({ p }: { p: Payment }) {
       <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" onClick={() => { setAmount(String(p.amount)); setMethod(p.method); setErr(""); setEditing(true); }} style={small}>Corregir</button>
         <PaymentDate ps={[p]} onDone={touch} />
-        <button type="button" onClick={() => { setVoided(p, true); touch(); toast(`Pago de ${money(p.amount)} anulado${p.itemId ? " · el tratamiento recuperó ese saldo" : ""}`, () => { setVoided(p, false); touch(); }); }} style={{ ...small, color: "var(--error-fg)" }}>Anular</button>
+        <button type="button" onClick={() => { void confirmarAnulacion(code).then((ok) => { if (!ok) return; setVoided(p, true); touch(); toast(`Pago de ${money(p.amount)} anulado${p.itemId ? " · el tratamiento recuperó ese saldo" : ""}`, () => { setVoided(p, false); touch(); }); }); }} style={{ ...small, color: "var(--error-fg)" }}>Anular</button>
         {del}
         {hist}
       </span>
