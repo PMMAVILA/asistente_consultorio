@@ -19,7 +19,7 @@ export type DocType = (typeof DOC_TYPES)[number];
 export type ExpenseKind = "suministro" | "servicio";
 
 /** Un producto de la compra. `invId` apunta al inventario; si el producto era nuevo se crea con la compra (`isNew`). */
-export interface ExpenseLine { invId?: string; name: string; u: string; qty: number; unitCost: number; isNew?: boolean }
+export interface ExpenseLine { invId?: string; name: string; u: string; qty: number; unitCost: number; isNew?: boolean; /** tipo de existencia (Tabla 5) del producto nuevo */ tipo?: InvItem["tipo"] }
 export interface Expense {
   id: number;
   /** fecha del gasto (AAAA-MM-DD): puede ser anterior a hoy */
@@ -110,7 +110,7 @@ export function addExpense(i: ExpenseInput, today = todayISO()): Expense {
       const base = { name: l.name.trim(), u: l.u.trim(), qty: l.qty, unitCost: round2(l.unitCost) };
       const hit = l.invId ? next.find((x) => x.id === l.invId) : undefined;
       if (hit) { hit.qty = round2(hit.qty + l.qty); hit.cost = base.unitCost; return { ...base, invId: hit.id, u: hit.u }; }
-      const made: InvItem = { id: uid(), n: base.name, u: base.u, qty: l.qty, min: 0, venc: "", cost: base.unitCost };
+      const made: InvItem = { id: uid(), n: base.name, u: base.u, qty: l.qty, min: 0, venc: "", cost: base.unitCost, ...(l.tipo ? { tipo: l.tipo } : {}) };
       next.push(made);
       return { ...base, invId: made.id, isNew: true };
     });

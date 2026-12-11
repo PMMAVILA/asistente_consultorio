@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { MONTHS_LONG, labelLong, labelShort, todayISO } from "@/lib/dates";
 import { DOC_TYPES, EXPENSE_CATEGORIES, type DocType, type Expense, type ExpenseKind, type ExpenseLine, addExpense, expensesStore, needsEvidence, setEvidence, lineTotal, linesTotal, liveExpenses, restoreExpense, sumExpenses, voidExpense } from "@/lib/expenses";
-import { UNITS } from "@/lib/sunat-inventario";
+import { TABLA5, TIPOS_EXISTENCIA, TIPO_EXISTENCIA_DEFECTO, type TipoExistencia, UNITS } from "@/lib/sunat-inventario";
 import { useToday } from "@/lib/hooks";
 import { type InvItem, money0, useMod } from "@/lib/mod";
 import { PAY_METHODS, type PayMethod } from "@/lib/payments";
@@ -11,6 +11,7 @@ import { periodRange } from "@/lib/reports";
 import { currentUser, sessionStore } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { ImportSire } from "./ImportSire";
+import { GuiaExistencias } from "./GuiaExistencias";
 import { EvidenceField, EvidenceList, dropEvidence, uploadEvidence } from "./Evidence";
 import { Actions, ChipField, G, ListField, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
 
@@ -55,8 +56,8 @@ export function Egresos() {
   );
 }
 
-interface LineState { key: number; src: "Del inventario" | "Producto nuevo"; inv: string[]; name: string; u: string; qty: string; cost: string }
-const newLine = (key: number): LineState => ({ key, src: "Del inventario", inv: [], name: "", u: UNITS[0], qty: "", cost: "" });
+interface LineState { key: number; src: "Del inventario" | "Producto nuevo"; inv: string[]; name: string; u: string; qty: string; cost: string; tipo: TipoExistencia }
+const newLine = (key: number): LineState => ({ key, src: "Del inventario", inv: [], name: "", u: UNITS[0], qty: "", cost: "", tipo: TIPO_EXISTENCIA_DEFECTO });
 const num = (v: string) => parseFloat(v.replace(",", "."));
 
 function NewExpense({ onDone }: { onDone: () => void }) {
@@ -76,7 +77,7 @@ function NewExpense({ onDone }: { onDone: () => void }) {
 
   const asLines = (): ExpenseLine[] => lines.map((l) => {
     const hit = l.src === "Del inventario" ? d.inv.find((x) => x.id === l.inv[0]) : undefined;
-    return { ...(hit ? { invId: hit.id } : {}), name: hit?.n ?? l.name, u: hit?.u ?? l.u, qty: num(l.qty) || 0, unitCost: num(l.cost) || 0 };
+    return { ...(hit ? { invId: hit.id } : {}), name: hit?.n ?? l.name, u: hit?.u ?? l.u, ...(hit ? {} : { tipo: l.tipo }), qty: num(l.qty) || 0, unitCost: num(l.cost) || 0 };
   });
   const total = supply ? linesTotal(asLines()) : num(f.amount) || 0;
 
@@ -119,7 +120,10 @@ function NewExpense({ onDone }: { onDone: () => void }) {
               <ChipField label="Producto" value={l.src} options={["Del inventario", "Producto nuevo"] as const} onChange={(src) => patchLine(l.key, { src })} />
               {l.src === "Del inventario"
                 ? <ListField label="Elige del inventario" value={l.inv} onChange={(inv) => patchLine(l.key, { inv })} items={items} maxShown={6} hint="Escribe parte del nombre" />
-                : (<><TextField label="Nombre del producto nuevo" value={l.name} onChange={(v) => patchLine(l.key, { name: v })} /><ChipField label="Unidad de medida" value={(l.u || UNITS[0]) as (typeof UNITS)[number]} options={UNITS} onChange={(u) => patchLine(l.key, { u })} /></>)}
+                : (<><TextField label="Nombre del producto nuevo" value={l.name} onChange={(v) => patchLine(l.key, { name: v })} /><ChipField label="Unidad de medida" value={(l.u || UNITS[0]) as (typeof UNITS)[number]} options={UNITS} onChange={(u) => patchLine(l.key, { u })} />
+                  <ChipField label="Tipo de existencia (para el kardex)" value={l.tipo} options={TIPOS_EXISTENCIA} onChange={(tipo) => patchLine(l.key, { tipo })} />
+                  <span style={{ fontSize: 13, color: "var(--ink-500)" }}>{l.tipo} · {TABLA5[l.tipo]}</span>
+                  <GuiaExistencias /></>)}
               <TextField label="Cantidad comprada" value={l.qty} num onChange={(v) => patchLine(l.key, { qty: v })} />
               <TextField label="Costo por unidad (S/)" value={l.cost} num onChange={(v) => patchLine(l.key, { cost: v })} />
               <span className="tnum" style={{ fontSize: 13, color: "var(--ink-500)" }}>Subtotal: <b style={{ color: "var(--ink-900)" }}>{money0(lineTotal({ qty: num(l.qty) || 0, unitCost: num(l.cost) || 0 }))}</b></span>
