@@ -317,6 +317,7 @@ interface PayLine { key: string; concept: string; amount: string; on: boolean; p
 
 /** Cobro de la sesión: uno o varios tratamientos, cada uno con su monto y, si es del plan del paciente, su avance. */
 export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: string[]; sheet: boolean; onClose: () => void }) {
+  const [allPays] = paymentsStore.useStore();
   const brand = useBrand();
   const media = useMedia();
   const doctors = useDoctors();
@@ -464,8 +465,8 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
           </>
         ) : (
           <>
-            <iframe title="Comprobante" srcDoc={receiptHtml(sessionGroup(a.id, paymentsStore.get(), [a]), { clinic: brand.name, doctor: doctors.find((x) => x.id === a.doc)?.full })} style={{ width: "100%", height: 420, border: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", background: "#fff" }} />
-            <EmitirSunat group={sessionGroup(a.id, paymentsStore.get(), [a])} defaultName={a.p} />
+            <iframe title="Comprobante" srcDoc={receiptHtml(sessionGroup(a.id, allPays, [a]), { clinic: brand.name, doctor: doctors.find((x) => x.id === a.doc)?.full })} style={{ width: "100%", height: 420, border: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", background: "#fff" }} />
+            <EmitirSunat group={sessionGroup(a.id, allPays, [a])} defaultName={a.p} anularCobro />
             {receipt.progress.length > 0 && (
               <div role="status" style={{ padding: "10px 12px", borderRadius: 12, background: "var(--success-bg)", color: "var(--success-fg)", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>
                 Avance registrado en el plan:{receipt.progress.map((t) => <span key={t} style={{ display: "block" }}>· {t}</span>)}
