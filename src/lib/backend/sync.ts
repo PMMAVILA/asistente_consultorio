@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "../toast";
 import { errText } from "./client";
+import { defaultKV, isNetworkError, isOffline, saveStoreSnapshot, setMarks, setOffline, setQueueCounts } from "./offline";
+import { OFFLINE_WRITABLE, applyIds, changedIds, createQueue, splitIds } from "./queue";
 
 export interface Ctx { db: SupabaseClient; clinicId: string }
 export interface PublicSite { clinic?: { id: string; name: string; slug: string }; brand?: unknown; media?: unknown; doctors?: unknown }
@@ -22,6 +24,27 @@ const pending = new Map<string, number>();
 const version = new Map<string, number>();
 const chains = new Map<string, Promise<void>>();
 let ctx: Ctx | null = null;
+/** Cambios hechos sin conexión (se guardan en el equipo hasta poder enviarlos). */
+export let queue = createQueue(defaultKV);
+/** Solo para pruebas: usa otro almacenamiento para la cola. */
+export const useQueueStorage = (kv: Parameters<typeof createQueue>[0]) => { queue = createQueue(kv); };
+let qUser: string | null = null;
+/** Persona a la que pertenecen los cambios pendientes de este equipo. */
+export const setQueueUser = (id: string | null) => { qUser = id; void updateQueueCounts(); };
+export async function updateQueueCounts() {
+  const c = qUser ? await queue.counts(qUser) : { queued: 0, failed: 0 };
+  setQueueCounts(c.queued, c.failed);
+  const pending = new Set<string>(), failed = new Set<string>();
+  if (qUser) for (const e of (await queue.all()).filter((x) => x.userId === qUser)) for (const id of changedIds(e.base, e.latest)) { pending.add(`${e.name}:${id}`); if (e.error) failed.add(`${e.name}:${id}`); }
+  setMarks(pending, failed);
+}
+async function enqueueChange(name: string, prev: unknown, next: unknown) {
+  if (!qUser) return false;
+  await queue.enqueue(name, qUser, prev, next);
+  saveStoreSnapshot(name, next, 0); // la copia local ya incluye el cambio: al recargar sin conexión sigue viéndose
+  await updateQueueCounts();
+  return true;
+}
 
 export const defineSpec = <T,>(name: string, spec: RemoteSpec<T>) => void specs.set(name, spec as RemoteSpec<unknown>);
 let lastSite: PublicSite | null = null;
@@ -70,20 +93,70 @@ export const getCtx = () => ctx;
 export async function refresh(name: string): Promise<void> {
   const spec = specs.get(name);
   const store = stores.get(name);
-  if (!spec || !store || !ctx) return;
+  if (!spec || !store || !ctx || isOffline()) return;
   const v0 = version.get(name) ?? 0;
   try {
     const value = await spec.load(ctx);
-    if ((pending.get(name) ?? 0) === 0 && (version.get(name) ?? 0) === v0) store.hydrate(value);
+    if ((pending.get(name) ?? 0) === 0 && (version.get(name) ?? 0) === v0) { store.hydrate(value); saveStoreSnapshot(name, value); }
   } catch (e) {
-    toast("No se pudo actualizar: " + errText(e));
+    if (isNetworkError(e)) setOffline(true);
+    else toast("No se pudo actualizar: " + errText(e));
   }
+}
+
+/** Pone en los stores los datos de la copia local (arranque sin conexión). */
+export function hydrateAll(data: Record<string, unknown>) {
+  for (const [name, value] of Object.entries(data)) stores.get(name)?.hydrate(value);
+}
+
+let flushing: Promise<void> | null = null;
+/** Envía los cambios pendientes de esta persona. Se detiene si se cae la conexión; los que el servidor rechaza quedan marcados para revisión. */
+export function flushQueue(): Promise<void> {
+  if (flushing) return flushing;
+  flushing = (async () => {
+    if (!ctx || !qUser) return;
+    for (const e of (await queue.all()).filter((x) => x.userId === qUser)) {
+      const spec = specs.get(e.name);
+      if (!spec) continue;
+      try {
+        await spec.save(e.base, e.latest, ctx);
+        await queue.remove(e.name);
+      } catch (err) {
+        if (isNetworkError(err)) { setOffline(true); break; }
+        // El servidor rechazó algo: en las listas se prueba registro por registro para que uno malo no frene a los demás.
+        const ids = splitIds(e.base, e.latest);
+        if (!ids || ids.length < 2) { await queue.setError(e.name, errText(err)); toast(`No se pudo enviar un cambio hecho sin conexión: ${errText(err)}`); continue; }
+        const ok: string[] = []; let why = ""; let lost = false;
+        for (const id of ids) {
+          try { await spec.save(e.base, applyIds(e.base, e.latest, [id]), ctx); ok.push(id); } catch (e2) {
+            if (isNetworkError(e2)) { lost = true; break; }
+            why ||= errText(e2);
+          }
+        }
+        if (ok.length === ids.length) await queue.remove(e.name);
+        else { await queue.rebase(e.name, applyIds(e.base, e.latest, ok), lost ? undefined : why); if (!lost) toast(`${ids.length - ok.length} de ${ids.length} cambios hechos sin conexión no se pudieron enviar: ${why}`); }
+        if (lost) { setOffline(true); break; }
+      }
+    }
+    await updateQueueCounts();
+  })().finally(() => { flushing = null; });
+  return flushing;
+}
+
+/** Vuelve a intentar los cambios que el servidor había rechazado. */
+export async function retryQueue() { await flushQueue(); await refreshAll(); }
+
+/** Descarta los cambios rechazados (con confirmación en pantalla) y recarga esos datos desde el servidor. */
+export async function discardFailed() {
+  for (const e of (await queue.all()).filter((x) => x.userId === qUser && x.error)) { await queue.remove(e.name); void refresh(e.name); }
+  await updateQueueCounts();
 }
 
 let lastAll = 0;
 export const refreshAll = async () => {
   lastAll = Date.now();
   await Promise.all([...stores.keys()].map(refresh));
+  void import("./file-prefetch").then((m) => m.prefetchPatientFiles()).catch(() => {}); // con el agente de Windows: copia los archivos de pacientes al disco
 };
 
 /** Recarga todo si pasaron al menos `gapMs` desde la última carga completa (al cambiar de módulo o volver a la pestaña). */
@@ -98,6 +171,16 @@ export const resetAll = () => stores.forEach((s, name) => {
 /** Encola el guardado de un cambio (en orden por store). Si falla, avisa y vuelve al estado del servidor. */
 export function queueSave(name: string, prev: unknown, next: unknown) {
   const spec = specs.get(name);
+  if (isOffline()) {
+    if (OFFLINE_WRITABLE.has(name) && qUser) {
+      void enqueueChange(name, prev, next).then(() => toast("Sin conexión: el cambio quedó guardado en este equipo y se enviará al volver el internet."));
+      return;
+    }
+    // Lo demás, sin conexión, solo se consulta: el cambio se deshace para que no parezca guardado.
+    stores.get(name)?.hydrate(prev);
+    toast("Sin conexión: esto todavía no se puede modificar sin internet. El cambio no se guardó.");
+    return;
+  }
   if (!spec || !ctx) {
     toast("Sin sesión: el cambio no se guardó");
     void refresh(name);
@@ -110,7 +193,11 @@ export function queueSave(name: string, prev: unknown, next: unknown) {
     try {
       await spec.save(prev, next, c);
     } catch (e) {
-      toast(errText(e));
+      if (isNetworkError(e)) {
+        setOffline(true);
+        if (OFFLINE_WRITABLE.has(name) && (await enqueueChange(name, prev, next))) toast("Se perdió la conexión: el cambio quedó guardado en este equipo y se enviará al volver el internet.");
+        else toast("Se perdió la conexión: el cambio no se guardó. Vuelve a intentarlo cuando regrese.");
+      } else toast(errText(e));
       version.set(name, (version.get(name) ?? 0) + 1);
     }
   });

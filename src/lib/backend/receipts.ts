@@ -2,7 +2,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addNumbers, addToPool, clearPool, drainPool, poolSize, setRefill, setPoolKey } from "../receipt-pool";
 
-const BLOCK = 5;
+/** Números reservados por adelantado: alcanzan para cobrar varios comprobantes durante un corte de internet. */
+const BLOCK = 15;
 let busy = false;
 
 /** Pide al servidor otro bloque de números de comprobante (no se repiten entre usuarios). */
@@ -27,6 +28,11 @@ export function startReceiptPool(db: SupabaseClient, userId: string) {
   setPoolKey("da-receipt-pool:" + userId);
   setRefill(() => void refill(db));
   void refill(db);
+}
+
+/** Arranque sin conexión: se usan los números que ya estaban reservados en este equipo (no se pide nada al servidor). */
+export function restoreStoredReceiptPool(userId: string) {
+  setPoolKey("da-receipt-pool:" + userId);
 }
 
 /** Al cerrar sesión: devuelve al servidor los números que no se usaron para que se reutilicen sin dejar huecos. */
