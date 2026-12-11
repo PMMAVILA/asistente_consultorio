@@ -20,6 +20,7 @@ import { matUseOf, undoLiquidation } from "@/lib/materials";
 import { toast } from "@/lib/toast";
 import EmitirSunat from "./EmitirSunat";
 import MaterialsDialog from "./MaterialsDialog";
+import UsedMaterials from "./UsedMaterials";
 
 /** Contenido del detalle de una cita (panel lateral en escritorio, hoja inferior en móvil). */
 export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResched, onPay, onCancel, onClose, compact }: {
@@ -129,7 +130,7 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
       {running && (
         <button type="button" onClick={() => setMats("finish")} style={{ cursor: "pointer", border: 0, padding: 13, minHeight: 48, borderRadius: 12, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Finalizar atención</button>
       )}
-      {used && <div role="note" className="tnum" style={{ fontSize: 13, padding: "8px 12px", borderRadius: 10, background: "var(--surface-2, var(--brand-50))", color: "var(--ink-700)" }}><b>Materiales liquidados:</b> {used.lines.map((l) => `${l.n} ×${l.qty} ${l.u}`).join(" · ")}<button type="button" onClick={() => { if (undoLiquidation(a.id)) toast("Liquidación deshecha · el stock volvió al inventario"); }} style={{ display: "block", marginTop: 4, cursor: "pointer", background: "transparent", border: 0, padding: 0, color: "var(--error-fg)", fontWeight: 700, fontSize: 12, fontFamily: "inherit" }}>Deshacer liquidación</button></div>}
+      {used && <UsedMaterials used={used} onUndo={() => { if (undoLiquidation(a.id)) toast("Liquidación deshecha · el stock volvió al inventario"); }} />}
       {!used && a.t1 && <button type="button" onClick={() => setMats("late")} style={{ cursor: "pointer", border: 0, padding: 13, minHeight: 48, borderRadius: 12, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Liquidar materiales</button>}
       {mats && <MaterialsDialog a={a} finish={mats === "finish"} onClose={() => setMats(null)} />}
       {(a.st === "pendiente" || a.st === "reprogramada") && (

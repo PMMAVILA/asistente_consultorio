@@ -3,6 +3,8 @@ import type { PatientFile } from "./clinical";
 import { errText, getClient } from "./backend/client";
 import { isRemote } from "./backend/config";
 import { getCtx } from "./backend/sync";
+import { agentBlobGet, agentBlobPut } from "./backend/agent";
+import { isOffline } from "./backend/offline";
 
 /** Archivos del paciente: en modo remoto viven en el almacenamiento privado `patient-files` (solo el personal de la clínica los lee); en demo, en el navegador (IndexedDB). */
 const BUCKET = "patient-files";
@@ -111,8 +113,15 @@ export const hasContent = (f: PatientFile) => (isRemote ? !!f.path : true);
 export async function loadFileBlob(f: PatientFile): Promise<Blob | null> {
   try {
     if (f.path && isRemote) {
-      const { data, error } = await getClient().storage.from(BUCKET).download(f.path);
-      return error ? null : data;
+      // Sin conexión (o si la descarga falla) se usa la copia que el agente guardó en el disco.
+      if (!isOffline()) {
+        try {
+          const { data, error } = await getClient().storage.from(BUCKET).download(f.path);
+          if (!error && data) { void agentBlobPut(f.path, data); return data; }
+        } catch { /* se prueba con la copia local */ }
+      }
+      const copy = await agentBlobGet(f.path);
+      return copy && copy.size ? new Blob([copy], { type: mimeOf(f.n) || copy.type }) : null;
     }
     const b = await idbDo<Blob | undefined>("readonly", (s) => s.get("f" + f.id));
     return b ?? null;

@@ -165,6 +165,22 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
     return [limaDateOf(m.at), horaDe(m.at), apptCode(m.apptId), m.patient, a ? docName(a.doc) : "—", m.service, l.n, l.qty, l.u, round2(l.qty * (l.cost ?? 0))];
   }));
 
+  // Materiales por tratamiento: qué se gasta (y cuánto cuesta) en cada tratamiento, y el detalle por cita.
+  const svcAgg = new Map<string, { svc: string; n: string; u: string; qty: number; cost: number; appts: Set<number> }>();
+  for (const m of uses) for (const l of m.lines) {
+    const k = m.service + "|" + l.invId;
+    const cur = svcAgg.get(k) ?? { svc: m.service, n: l.n, u: l.u, qty: 0, cost: 0, appts: new Set<number>() };
+    cur.qty = round2(cur.qty + l.qty);
+    cur.cost = round2(cur.cost + l.qty * (l.cost ?? 0));
+    cur.appts.add(m.apptId);
+    svcAgg.set(k, cur);
+  }
+  const matSvcRows = [...svcAgg.values()].sort((a, b) => a.svc.localeCompare(b.svc) || a.n.localeCompare(b.n)).map((v): Cell[] => [v.svc, v.n, v.u, v.appts.size, v.qty, v.cost, round2(v.cost / v.appts.size)]);
+  const matApptRows = uses.map((m): Cell[] => {
+    const a = i.appts.find((x) => x.id === m.apptId);
+    return [limaDateOf(m.at), horaDe(m.at), apptCode(m.apptId), m.patient, a ? docName(a.doc) : "—", m.service, m.lines.map((l) => `${l.n} ×${l.qty} ${l.u}`).join(" · "), round2(m.lines.reduce((n, l) => n + l.qty * (l.cost ?? 0), 0))];
+  });
+
   // Servicios por día: una fila por día y servicio
   const sd = new Map<string, { date: string; svc: string; n: number; att: number; canc: number; sum: number }>();
   const sdRow = (date: string, svc: string) => {
@@ -286,6 +302,11 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
         id: "mat", title: "Uso de materiales", sub: "Materiales liquidados en las atenciones del periodo, por producto, y su stock actual",
         summary: { columns: ["Material", "Unidad", "Atenciones", "Cantidad usada", "Stock actual", "Costo (S/)"], rows: matRows, total: ["Total", "", new Set(uses.map((m) => m.apptId)).size, "", "", round2(matRows.reduce((n, r) => n + Number(r[5]), 0))], money: [5] },
         detail: { title: "Liquidaciones de materiales", table: { columns: ["Fecha", "Hora", "Código de cita", "Paciente", "Doctor", "Tratamiento", "Material", "Cantidad", "Unidad", "Costo (S/)"], rows: matDetail, money: [9] } },
+      },
+      {
+        id: "matsvc", title: "Materiales por tratamiento y cita", sub: "Qué materiales se usan en cada tratamiento (cantidad y costo) y, abajo, el detalle de cada cita",
+        summary: { columns: ["Tratamiento", "Material", "Unidad", "Atenciones", "Cantidad usada", "Costo (S/)", "Costo por atención (S/)"], rows: matSvcRows, total: ["Total", "", "", "", "", round2(matSvcRows.reduce((n, r) => n + Number(r[5]), 0)), ""], money: [5, 6] },
+        detail: { title: "Materiales usados en cada cita", table: { columns: ["Fecha", "Hora", "Código de cita", "Paciente", "Doctor", "Tratamiento", "Materiales usados", "Costo (S/)"], rows: matApptRows, total: ["Total", "", "", "", "", "", "", round2(matApptRows.reduce((n, r) => n + Number(r[7]), 0))], money: [7] } },
       },
       {
         id: "ses", title: "Pagos por sesión", sub: "Cobros agrupados por cita (código CIT-…): tratamientos, comprobantes, métodos y total de cada sesión",

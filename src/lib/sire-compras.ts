@@ -22,9 +22,9 @@ export interface SireRow {
 }
 export interface SireResult { rows: SireRow[]; skipped: { line: number; why: string }[]; errors: string[]; period: string }
 
-export const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-export const round2 = (n: number) => Math.round(n * 100) / 100;
-export const money = (v: string | undefined) => {
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const money = (v: string | undefined) => {
   const s = (v ?? "").trim().replace(/\s/g, "");
   if (!s) return 0;
   const n = Number(s.includes(",") && !s.includes(".") ? s.replace(",", ".") : s.replace(/,/g, ""));
@@ -41,7 +41,7 @@ const HEAD: [Key, RegExp][] = [
   ["nog", /^valor adq/], ["isc", /^isc/], ["icbper", /^icbper/], ["otros", /^otros trib/], ["total", /^total cp|^importe total/], ["mon", /^moneda/], ["tc", /^tipo de cambio/],
 ];
 
-export function splitLine(line: string, d: string): string[] {
+function splitLine(line: string, d: string): string[] {
   if (d !== ",") return line.split(d).map((c) => c.trim().replace(/^"|"$/g, ""));
   const out: string[] = []; let cur = ""; let q = false;
   for (const ch of line) { if (ch === '"') q = !q; else if (ch === "," && !q) { out.push(cur.trim()); cur = ""; } else cur += ch; }

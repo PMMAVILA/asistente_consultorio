@@ -1,5 +1,6 @@
 import type { InvItem, ModData } from "./mod";
 import { uid } from "./mod";
+import { apptCode } from "./receipts";
 import { type DocSunat, TABLA12, TABLA5, TIPO_EXISTENCIA_DEFECTO, opDeMotivo, unidadSunat } from "./sunat-inventario";
 
 /**
@@ -97,6 +98,9 @@ export interface CabeceraSunat { clinic: string; ruc: string; razonSocial: strin
  * Filas del registro oficial para un producto y un periodo: la primera fila es el saldo inicial (tipo de operación 16) en la columna de entradas;
  * cada movimiento lleva fecha, tipo, serie y número del documento (los movimientos internos usan tipo 00 y un correlativo) y su tipo de operación.
  */
+/** Código de la cita a la que corresponde un consumo en atención (o su anulación), si el movimiento la guarda. */
+const citaDe = (r: Pick<KardexRow, "motivo" | "ref">) => (r.ref && /^(Consumo en atención|Deshacer liquidación)$/.test(r.motivo) && /^\d+$/.test(r.ref) ? apptCode(Number(r.ref)) : "");
+
 export function registroSunat(item: Pick<InvItem, "id" | "qty" | "cost">, all: KardexMove[], from: string | null, to: string | null, dateOf: (iso: string) => string = dayOf): RegistroSunat {
   const rows = replay(item, all);
   const per = inPeriod(rows, from, to, dateOf);
@@ -105,7 +109,7 @@ export function registroSunat(item: Pick<InvItem, "id" | "qty" | "cost">, all: K
   if (per.anterior) filas.push({ fecha: from ?? "", tipo: "00", serie: "0000", numero: "0", op: "16", detalle: "Saldo inicial", entrada: per.anterior, saldo: per.anterior });
   for (const r of per.rows) {
     const d = r.doc ?? { fecha: r.at ? dateOf(r.at) : "", tipo: "00", serie: "0000", numero: String(r.id ? orden.get(r.id) ?? 0 : 0) };
-    filas.push({ fecha: d.fecha, tipo: d.tipo, serie: d.serie, numero: d.numero, op: r.op, detalle: r.inicial ? "Saldo inicial" : `${r.motivo}${r.detalle ? " · " + r.detalle : ""}`, ...(r.entrada ? { entrada: r.entrada } : {}), ...(r.salida ? { salida: r.salida } : {}), ...(r.inicial ? { entrada: r.saldo } : {}), saldo: r.saldo });
+    filas.push({ fecha: d.fecha, tipo: d.tipo, serie: d.serie, numero: d.numero, op: r.op, detalle: r.inicial ? "Saldo inicial" : `${r.motivo}${citaDe(r) ? " · " + citaDe(r) : ""}${r.detalle ? " · " + r.detalle : ""}`, ...(r.entrada ? { entrada: r.entrada } : {}), ...(r.salida ? { salida: r.salida } : {}), ...(r.inicial ? { entrada: r.saldo } : {}), saldo: r.saldo });
   }
   const totE = filas.reduce((a, f) => ({ q: a.q + (f.entrada?.q ?? 0), total: a.total + (f.entrada?.total ?? 0) }), { q: 0, total: 0 });
   const totS = filas.reduce((a, f) => ({ q: a.q + (f.salida?.q ?? 0), total: a.total + (f.salida?.total ?? 0) }), { q: 0, total: 0 });

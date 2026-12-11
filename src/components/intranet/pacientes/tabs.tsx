@@ -8,6 +8,7 @@ import { STATUS_LABEL, hm } from "@/lib/agenda";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
 import { modStore, useMod } from "@/lib/mod";
+import PendingTag from "@/components/intranet/PendingTag";
 import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, advance, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance, deleteNote, updateNote } from "@/lib/clinical";
 import { newId } from "@/lib/ids";
 import { isISODate, labelDate, labelShort, todayISO } from "@/lib/dates";
@@ -162,7 +163,7 @@ export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean 
         <div key={n.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px", borderBottom: "1px solid var(--line)" }}>
           <div style={wide ? { display: "grid", gridTemplateColumns: HCOLS, gap: 12, alignItems: "start" } : { display: "flex", flexDirection: "column", gap: 6 }}>
             <b className="tnum" style={{ fontSize: 13 }}>{labelDate(n.date)}</b>
-            <span style={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{n.t}{n.edited && <span style={{ display: "block", fontSize: 11, color: "var(--ink-500)" }}>corregido el {labelDate(n.edited.slice(0, 10))}</span>}</span>
+            <span style={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{n.t}<PendingTag store="notes" id={n.id} />{n.edited && <span style={{ display: "block", fontSize: 11, color: "var(--ink-500)" }}>corregido el {labelDate(n.edited.slice(0, 10))}</span>}</span>
             <span style={{ fontSize: 13, color: n.doc ? "var(--ink-900)" : "var(--ink-500)" }}>{wide ? "" : "Odontólogo: "}{n.doc ?? "—"}</span>
             <span style={{ textAlign: wide ? "right" : "left" }}>
               <b className="tnum" style={{ fontSize: 14 }}>{wide ? "" : "Aportes: "}{aporte > 0 ? money(aporte) : "—"}</b>
