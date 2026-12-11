@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { kardexAbrir } from "@/lib/kardex-nav";
 import { valorizado, withKardex } from "@/lib/kardex";
-import { TABLA5, type TipoExistencia, TIPOS_EXISTENCIA, TIPO_EXISTENCIA_DEFECTO, docDeCompra } from "@/lib/sunat-inventario";
+import { UNITS, TABLA5, type TipoExistencia, TIPOS_EXISTENCIA, TIPO_EXISTENCIA_DEFECTO, docDeCompra } from "@/lib/sunat-inventario";
 import { todayISO } from "@/lib/dates";
 import { type InvItem, modStore, saveMod, uid, useMod } from "@/lib/mod";
 import { diffDays } from "@/lib/dates";
@@ -13,9 +13,9 @@ import { enqueue } from "@/lib/outbox";
 import { toast } from "@/lib/toast";
 import { nextMatCode } from "@/lib/bulk-materials";
 import { BulkMaterials } from "./BulkMaterials";
+import { GuiaExistencias } from "./GuiaExistencias";
 import { Actions, ChipField, E, Field, G, ModuleLayout, type Row, TextField, SheetSub, W } from "./kit";
 
-const UNITS = ["unid.", "cajas", "paquetes", "frascos", "pares", "g", "kg", "ml", "L"] as const;
 const FILTERS = ["Todos", "Stock bajo", "Por vencer"];
 type Sel = null | { mode: "new" } | { mode: "bulk" } | { id: string };
 
@@ -63,6 +63,7 @@ function NewProduct({ onDone }: { onDone: () => void }) {
           {TIPOS_EXISTENCIA.map((c) => <option key={c} value={c}>{c} · {TABLA5[c]}</option>)}
         </select>
       </Field>
+      <GuiaExistencias />
       <Actions items={[{ t: "Guardar producto", kind: "p", icon: "check", run: () => {
         if (!f.n.trim()) return toast("Indica el nombre");
         const prev = modStore.get();
@@ -104,6 +105,7 @@ function Product({ rec, soonFn, onDone }: { rec: InvItem; soonFn: (v: string) =>
           {TIPOS_EXISTENCIA.map((c) => <option key={c} value={c}>{c} · {TABLA5[c]}</option>)}
         </select>
       </Field>
+      <GuiaExistencias />
       <Field label="Solo para la entrada: costo de esta entrada (S/) y comprobante, opcionales">
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <TextField label="Costo unitario de esta entrada (S/)" value={f.entCost} num onChange={(v) => set({ entCost: v })} />

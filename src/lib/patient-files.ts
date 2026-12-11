@@ -87,7 +87,7 @@ async function idbDo<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDB
 export type SaveResult = { ok: true; path?: string } | { ok: false; error: string };
 
 /** Guarda el contenido del archivo. En remoto devuelve la ruta del almacenamiento. */
-export async function saveFileBlob(patientId: number, id: number, file: File): Promise<SaveResult> {
+export async function saveFileBlob(patientId: number | string, id: number, file: File): Promise<SaveResult> {
   const bad = checkPatientFile(file);
   if (bad) return { ok: false, error: bad };
   const c = getCtx();

@@ -1,6 +1,7 @@
 "use client";
 import { docDeCompra } from "./sunat-inventario";
 import { withKardex } from "./kardex";
+import type { PatientFile } from "./clinical";
 import { isISODate, todayISO } from "./dates";
 import { newId } from "./ids";
 import { type InvItem, modStore, saveMod, uid } from "./mod";
@@ -18,7 +19,7 @@ export type DocType = (typeof DOC_TYPES)[number];
 export type ExpenseKind = "suministro" | "servicio";
 
 /** Un producto de la compra. `invId` apunta al inventario; si el producto era nuevo se crea con la compra (`isNew`). */
-export interface ExpenseLine { invId?: string; name: string; u: string; qty: number; unitCost: number; isNew?: boolean }
+export interface ExpenseLine { invId?: string; name: string; u: string; qty: number; unitCost: number; isNew?: boolean; /** tipo de existencia (Tabla 5) del producto nuevo */ tipo?: InvItem["tipo"] }
 export interface Expense {
   id: number;
   /** fecha del gasto (AAAA-MM-DD): puede ser anterior a hoy */
@@ -41,6 +42,17 @@ export interface Expense {
   /** anulado: no cuenta en reportes y devuelve el stock */
   voided?: boolean;
   by?: string;
+  /** capturas o PDF de la transferencia (evidencia de bancarización) */
+  evidence?: PatientFile[];
+}
+
+/** Ley de bancarización: desde S/ 2,000 (o US$ 500) el pago debe hacerse por medio bancario y quedar sustentado. */
+export const BANK_LIMIT = 2000;
+export const needsEvidence = (amount: number) => amount >= BANK_LIMIT;
+/** Compras que exigen evidencia y aún no la tienen. */
+export const missingEvidence = (l: Expense[]) => l.filter((e) => !e.voided && needsEvidence(e.amount) && !e.evidence?.length);
+export function setEvidence(id: number, fn: (cur: PatientFile[]) => PatientFile[]) {
+  expensesStore.update((l) => l.map((x) => (x.id === id ? { ...x, evidence: fn(x.evidence ?? []) } : x)));
 }
 
 export const expensesStore = defineStore<Expense[]>("da-expenses-v1", () => [], { remote: { name: "expenses", empty: () => [] } });
@@ -51,7 +63,7 @@ export const linesTotal = (lines: Pick<ExpenseLine, "qty" | "unitCost">[]) => ro
 
 export interface ExpenseInput {
   date: string; kind: ExpenseKind; category?: string; supplier: string; ruc?: string; docType: DocType; docNo?: string; concept?: string;
-  lines?: ExpenseLine[]; /** solo servicios: el monto total */ amount?: number; method: PayMethod; note?: string; by?: string; car?: string;
+  lines?: ExpenseLine[]; /** solo servicios: el monto total */ amount?: number; method: PayMethod; note?: string; by?: string; car?: string; evidence?: PatientFile[];
 }
 
 /** Revisa una compra antes de guardarla: devuelve el mensaje de error o "" si está bien. */
@@ -71,12 +83,18 @@ export function validateExpense(i: ExpenseInput, inv: InvItem[] = [], today = to
       if (l.invId && !inv.some((x) => x.id === l.invId)) return `«${l.name}» ya no está en el inventario: elígelo de nuevo`;
       if (!l.invId && !l.u.trim()) return `Indica la unidad de «${l.name}» (caja, frasco, unidad…)`;
     }
-    return "";
+    return evidenceError(i, linesTotal(i.lines));
   }
   if (!i.category || !(EXPENSE_CATEGORIES as readonly string[]).includes(i.category)) return "Elige la categoría del servicio";
   if ((i.concept ?? "").trim().length < 3) return "Describe el servicio o gasto";
   if (!(Number(i.amount) > 0)) return "El monto debe ser mayor a S/ 0";
-  return "";
+  return evidenceError(i, Number(i.amount));
+}
+
+/** Desde el límite de bancarización la evidencia es obligatoria (las compras que vienen del SIRE se completan después desde su detalle). */
+function evidenceError(i: ExpenseInput, total: number): string {
+  if (i.car || !needsEvidence(total) || i.evidence?.length) return "";
+  return `Desde S/ ${BANK_LIMIT.toLocaleString("en-US")} (o US$ 500) la ley de bancarización exige sustentar el pago: adjunta la captura o el PDF de la transferencia`;
 }
 
 /** Registra la compra. Si es un suministro, suma el stock y actualiza el costo de cada producto (los nuevos se crean en el inventario). */
@@ -92,7 +110,7 @@ export function addExpense(i: ExpenseInput, today = todayISO()): Expense {
       const base = { name: l.name.trim(), u: l.u.trim(), qty: l.qty, unitCost: round2(l.unitCost) };
       const hit = l.invId ? next.find((x) => x.id === l.invId) : undefined;
       if (hit) { hit.qty = round2(hit.qty + l.qty); hit.cost = base.unitCost; return { ...base, invId: hit.id, u: hit.u }; }
-      const made: InvItem = { id: uid(), n: base.name, u: base.u, qty: l.qty, min: 0, venc: "", cost: base.unitCost };
+      const made: InvItem = { id: uid(), n: base.name, u: base.u, qty: l.qty, min: 0, venc: "", cost: base.unitCost, ...(l.tipo ? { tipo: l.tipo } : {}) };
       next.push(made);
       return { ...base, invId: made.id, isNew: true };
     });
@@ -106,6 +124,7 @@ export function addExpense(i: ExpenseInput, today = todayISO()): Expense {
     docType: i.docType, ...(i.docNo?.trim() ? { docNo: i.docNo.trim() } : {}),
     concept: i.kind === "suministro" ? lines!.map((l) => `${l.name} ×${l.qty}`).join(", ") : i.concept!.trim(),
     ...(lines ? { lines } : {}), amount, method: i.method, ...(i.note?.trim() ? { note: i.note.trim() } : {}), ...(i.by ? { by: i.by } : {}), ...(i.car ? { car: i.car } : {}),
+    ...(i.evidence?.length ? { evidence: i.evidence } : {}),
   };
   expensesStore.update((l) => [...l, e]);
   return e;
