@@ -18,4 +18,11 @@ describe("comprobante impreso", () => {
   it("marca los documentos de prueba", async () => {
     expect(await comprobanteHtml(issuer, { ...doc, env: "beta" })).toContain("DOCUMENTO DE PRUEBA");
   });
+  it("no repite la razón social cuando no hay nombre comercial distinto", async () => {
+    const html = await comprobanteHtml(issuer, doc);
+    expect(html.split("CONSULTORIO SAC").length - 1).toBe(1);
+    const con = await comprobanteHtml({ ...issuer, nombreComercial: "Mi Clínica" }, doc);
+    expect(con).toContain("Mi Clínica");
+    expect(con.split("CONSULTORIO SAC").length - 1).toBe(1);
+  });
 });
