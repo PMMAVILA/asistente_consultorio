@@ -10,6 +10,7 @@ import { cancelEmission, queueEmission, retryPendingEmissions, usePendingEmissio
 import type { SessionGroup } from "@/lib/receipts";
 import { setVoided } from "@/lib/finance";
 import { money } from "@/lib/payments";
+import { confirmarAnulacion } from "@/lib/sunat/void-guard";
 import { type EmittedDoc, abrirComprobante, anularComprobante, documentosDe, emitirComprobante, itemsOf, vigente } from "@/lib/sunat/client";
 import type { CustomerDocType } from "@/lib/sunat/types";
 import { toast } from "@/lib/toast";
@@ -19,7 +20,7 @@ const link = { cursor: "pointer", background: "transparent", border: 0, padding:
 const NAME: Record<string, string> = { "01": "Factura", "03": "Boleta", "07": "Nota de crédito" };
 
 /** Emite, reimprime y anula (nota de crédito) la boleta o factura electrónica de los cobros de una cita. Solo con la base remota activa. */
-export default function EmitirSunat({ group, defaultName }: { group: SessionGroup; defaultName: string }) {
+export default function EmitirSunat({ group, defaultName, anularCobro = false }: { group: SessionGroup; defaultName: string; /** muestra también «Anular cobro» (para las vistas que no tienen su propio botón de anulación) */ anularCobro?: boolean }) {
   const [session] = sessionStore.useStore();
   const [mod] = modStore.useStore();
   const isAdmin = hasRole(currentUser(session, mod), "Administrador");
@@ -60,6 +61,16 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
       setOpen(false);
       await reload();
     } catch (e) { if (isNetworkError(e)) await saveForLater(); else toast((e as Error).message); } finally { setBusy(false); }
+  }
+  async function voidCobro() {
+    setBusy(true);
+    try {
+      if (!(await confirmarAnulacion(code))) return;
+      const lines = group.lines;
+      lines.forEach((x) => setVoided(x, true));
+      toast(`Cobro de ${money(group.total)} anulado · ya no cuenta en finanzas ni en reportes`, () => lines.forEach((x) => setVoided(x, false)));
+      await reload();
+    } finally { setBusy(false); }
   }
   async function annul(d: EmittedDoc) {
     if (!window.confirm(`¿Anular ${d.serie}-${d.numero} con una nota de crédito por el total? No se puede deshacer.`)) return;
@@ -106,6 +117,9 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
             <button type="button" disabled={busy} onClick={() => setOpen(false)} style={{ cursor: "pointer", border: 0, padding: "12px 16px", borderRadius: 10, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", fontFamily: "inherit" }}>Cancelar</button>
           </div>
         </div>
+      )}
+      {anularCobro && isAdmin && group.lines.length > 0 && (
+        <button type="button" disabled={busy} onClick={() => void voidCobro()} style={{ cursor: "pointer", border: 0, padding: 13, minHeight: 48, borderRadius: 12, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--error-fg)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Anular cobro · {money(group.total)}</button>
       )}
     </div>
   );
