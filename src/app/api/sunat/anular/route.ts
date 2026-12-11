@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
 import { loadSunatConfig } from "@/lib/sunat/config";
+import { serieFor } from "@/lib/sunat/series";
 import { type Item, SunatError, emitirNota } from "@/lib/sunat";
 
 export const runtime = "nodejs";
@@ -25,10 +26,11 @@ export async function POST(req: Request) {
 
   const { data: orig } = await db.from("sunat_documents").select("*").eq("clinic_id", body.clinicId).eq("serie", body.serie).eq("numero", body.numero).maybeSingle();
   if (!orig || orig.status !== "aceptado" || orig.doc_type === "07") return json({ error: "Solo se puede anular una boleta o factura aceptada" }, 404);
+  if (orig.env !== cfg.cred.env) return json({ error: orig.env === "beta" ? "Este comprobante es de pruebas: cambia el entorno a Pruebas para anularlo" : "Este comprobante es real: cambia el entorno a Producción para anularlo" }, 409);
   const { data: prev } = await db.from("sunat_documents").select("serie, numero").eq("clinic_id", body.clinicId).eq("ref_serie", orig.serie).eq("ref_numero", orig.numero).eq("status", "aceptado").limit(1);
   if (prev?.length) return json({ error: `Ya fue anulado con la nota ${prev[0].serie}-${prev[0].numero}` }, 409);
 
-  const serie = orig.doc_type === "01" ? "FC01" : "BC01";
+  const serie = serieFor(orig.doc_type, cfg.cred.env, true);
   const { data: numero, error: nerr } = await db.rpc("sunat_next_number", { p_clinic: body.clinicId, p_serie: serie });
   if (nerr || typeof numero !== "number") return json({ error: "No se pudo reservar el correlativo" }, 403);
 

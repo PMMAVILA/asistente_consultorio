@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
 import { loadSunatConfig } from "@/lib/sunat/config";
+import { serieFor } from "@/lib/sunat/series";
 import { type Customer, type Item, SunatError, emitir } from "@/lib/sunat";
 
 export const runtime = "nodejs";
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
     if (live) return json({ error: `Esta cita ya tiene el comprobante ${live.serie}-${live.numero}` }, 409);
   }
 
-  const serie = body.type === "01" ? "F001" : "B001";
+  const serie = serieFor(body.type, cfg.cred.env);
   const { data: numero, error: nerr } = await db.rpc("sunat_next_number", { p_clinic: body.clinicId, p_serie: serie });
   if (nerr || typeof numero !== "number") return json({ error: "No se pudo reservar el correlativo" }, 403);
 

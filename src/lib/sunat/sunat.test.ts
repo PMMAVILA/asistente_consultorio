@@ -8,7 +8,7 @@ import { buildCreditNoteXml } from "./xml";
 import { parseResponse } from "./soap";
 import { zipSync } from "fflate";
 
-const issuer: Issuer = { ruc: "20000000001", razonSocial: "CONSULTORIO DE PRUEBA SAC" };
+const issuer: Issuer = { ruc: process.env.SUNAT_BETA_RUC ?? "20000000001", razonSocial: "CONSULTORIO DE PRUEBA SAC" };
 const boleta: Comprobante = {
   type: "03", serie: "B001", numero: 1, date: "2026-12-09", time: "10:00:00",
   customer: { docType: "1", docNo: "12345678", name: "PACIENTE PRUEBA" },

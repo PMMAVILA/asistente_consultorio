@@ -27,15 +27,20 @@ export async function readStored(db: SupabaseClient, clinicId: string): Promise<
   return data && (data as StoredConfig).env ? (data as StoredConfig) : null;
 }
 
+/** Usuario de pruebas del servidor beta de SUNAT: en pruebas nunca se envía la clave SOL real. */
+export const BETA_SOL = { user: "MODDATOS", pass: "moddatos" } as const;
+
 /** Lo guardado desde la app manda; si está incompleto o no se puede descifrar, se usan las variables de entorno. */
 export async function loadSunatConfig(db: SupabaseClient, clinicId: string): Promise<SunatConfig | null> {
   const s = await readStored(db, clinicId);
-  if (s?.ruc && s.razon_social && s.sol_user && s.sol_pass_enc && s.key_enc && s.cert_pem) {
+  const beta = s?.env === "beta";
+  // En pruebas no hace falta la clave SOL real: basta el emisor y el certificado.
+  if (s?.ruc && s.razon_social && s.key_enc && s.cert_pem && (beta || (s.sol_user && s.sol_pass_enc))) {
     try {
       return {
         source: "app",
         issuer: { ruc: s.ruc, razonSocial: s.razon_social, nombreComercial: s.nombre_comercial ?? undefined, direccion: s.direccion ?? undefined },
-        cred: { solUser: s.sol_user, solPass: open(s.sol_pass_enc), keyPem: open(s.key_enc), certPem: s.cert_pem, env: s.env },
+        cred: { solUser: beta ? BETA_SOL.user : s.sol_user!, solPass: beta ? BETA_SOL.pass : open(s.sol_pass_enc!), keyPem: open(s.key_enc), certPem: s.cert_pem, env: s.env },
       };
     } catch { /* llave de cifrado cambiada o faltante: se intenta con el entorno */ }
   }

@@ -50,7 +50,7 @@ export function EmisorSheet({ s, onDone }: { s: ConfigStatus; onDone: () => void
       <TextField label="Dirección fiscal (opcional)" value={dir} onChange={setDir} />
       <Field label="Entorno">
         <select value={env} onChange={(e) => setEnv(e.target.value as "beta" | "prod")} style={{ height: 48, borderRadius: 12, border: 0, boxShadow: "inset 0 0 0 1px var(--line)", padding: "0 14px", fontSize: 15, background: "var(--surface)", color: "inherit" }}>
-          <option value="beta">Pruebas (los comprobantes no tienen validez)</option>
+          <option value="beta">Pruebas (servidor de pruebas de SUNAT: sin validez, no usa tu clave SOL)</option>
           <option value="prod">Producción (comprobantes reales ante SUNAT)</option>
         </select>
       </Field>
