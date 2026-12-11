@@ -15,6 +15,7 @@ import { sendWhatsApp } from "@/lib/outbox";
 import { patientOf, patientsStore } from "@/lib/patients";
 import { openSessionReceipt } from "@/lib/receipts-open";
 import EmitirSunat from "../EmitirSunat";
+import { confirmarAnulacion } from "@/lib/sunat/void-guard";
 import { apptCode, receiptGroup, sessionGroup } from "@/lib/receipts";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
@@ -158,7 +159,7 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
         ...(!canFix ? [] : [
           live.length === 0
             ? { t: "Restablecer comprobante", icon: "rotate-ccw" as const, run: () => { voidAll(false); toast("Comprobante restablecido"); onDone(); } }
-          : { t: lines.length > 1 ? "Anular comprobante" : "Anular cobro", kind: "x" as const, icon: "ban" as const, run: () => { voidAll(true); toast("Comprobante anulado · ya no cuenta en finanzas ni en reportes", () => lines.forEach((x) => setVoided(x, false))); onDone(); } },
+          : { t: lines.length > 1 ? "Anular comprobante" : "Anular cobro", kind: "x" as const, icon: "ban" as const, run: () => { void confirmarAnulacion(group.code).then((ok) => { if (!ok) return; voidAll(true); toast("Comprobante anulado · ya no cuenta en finanzas ni en reportes", () => lines.forEach((x) => setVoided(x, false))); onDone(); }); } },
           { t: "Eliminar definitivamente", kind: "x" as const, icon: "trash-2" as const, run: () => setConfirmDel(true) },
         ]),
       ]} />
@@ -166,7 +167,7 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
         <>
           <SheetSub sub={`Se eliminarán para siempre ${lines.length === 1 ? "el cobro" : `los ${lines.length} cobros`} del comprobante ${p.no} (${money0(lines.reduce((n, x) => n + x.amount, 0))}). No se puede deshacer; solo quedará el registro en el historial.${lines.some((x) => x.itemId && !x.voided) ? " Los tratamientos del plan recuperan ese saldo." : ""}`} badge="Confirmar" tone={E} />
           <Actions items={[
-            { t: "Sí, eliminar para siempre", kind: "x", icon: "trash-2", run: () => { lines.forEach(deletePayment); toast("Comprobante eliminado definitivamente"); onDone(); } },
+            { t: "Sí, eliminar para siempre", kind: "x", icon: "trash-2", run: () => { void confirmarAnulacion(group.code).then((ok) => { if (!ok) return; lines.forEach(deletePayment); toast("Comprobante eliminado definitivamente"); onDone(); }); } },
             { t: "No, conservar", icon: "x", run: () => setConfirmDel(false) },
           ]} />
         </>

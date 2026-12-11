@@ -51,6 +51,13 @@ export async function documentosDe(paymentNo: string): Promise<EmittedDoc[]> {
   return (data ?? []) as EmittedDoc[];
 }
 
+/** El comprobante aceptado que sigue vigente: no es nota y ninguna nota de crédito aceptada lo anula. */
+export function vigente(docs: EmittedDoc[]): EmittedDoc | undefined {
+  const ok = docs.filter((d) => d.status === "aceptado");
+  const anulados = new Set(ok.filter((d) => d.doc_type === "07").map((d) => `${d.ref_serie}-${d.ref_numero}`));
+  return ok.find((d) => d.doc_type !== "07" && !anulados.has(`${d.serie}-${d.numero}`));
+}
+
 /** Anula un comprobante aceptado con una nota de crédito. */
 export async function anularComprobante(serie: string, numero: number, description?: string): Promise<EmitResponse> {
   const ctx = getCtx();

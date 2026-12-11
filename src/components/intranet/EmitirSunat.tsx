@@ -8,7 +8,9 @@ import { hasRole } from "@/lib/roles";
 import { currentUser, sessionStore } from "@/lib/session";
 import { cancelEmission, queueEmission, retryPendingEmissions, usePendingEmissions } from "@/lib/sunat/pending";
 import type { SessionGroup } from "@/lib/receipts";
-import { type EmittedDoc, abrirComprobante, anularComprobante, documentosDe, emitirComprobante, itemsOf } from "@/lib/sunat/client";
+import { setVoided } from "@/lib/finance";
+import { money } from "@/lib/payments";
+import { type EmittedDoc, abrirComprobante, anularComprobante, documentosDe, emitirComprobante, itemsOf, vigente } from "@/lib/sunat/client";
 import type { CustomerDocType } from "@/lib/sunat/types";
 import { toast } from "@/lib/toast";
 
@@ -36,8 +38,7 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
   if (!isRemote || (!group.lines.length && !docs.length)) return null;
 
   const accepted = docs.filter((d) => d.status === "aceptado");
-  const voidedRefs = new Set(accepted.filter((d) => d.doc_type === "07").map((d) => `${d.ref_serie}-${d.ref_numero}`));
-  const active = accepted.find((d) => d.doc_type !== "07" && !voidedRefs.has(`${d.serie}-${d.numero}`));
+  const active = vigente(docs);
   const docType: CustomerDocType = kind === "01" ? "6" : docNo.length === 8 ? "1" : docNo ? "4" : "0";
 
   const show = (d: EmittedDoc) => void abrirComprobante(d.serie, d.numero).then((ok) => { if (!ok) toast("Permite ventanas emergentes para ver el comprobante"); }).catch((e) => toast((e as Error).message));
@@ -67,6 +68,10 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
       const r = await anularComprobante(d.serie, d.numero);
       toast(r.accepted ? `Nota de crédito ${r.serie}-${r.numero} aceptada` : `SUNAT rechazó la nota: ${r.description}`);
       await reload();
+      if (r.accepted && group.lines.length > 0 && window.confirm(`Nota de crédito aceptada.\n\n¿Anular también ${group.lines.length > 1 ? "los cobros" : "el cobro"} de esta cita (${money(group.total)}) en Finanzas?\n\nAceptar: deja de contar en finanzas y reportes.\nCancelar: el dinero queda registrado (por ejemplo, para emitir otro comprobante).`)) {
+        group.lines.forEach((x) => setVoided(x, true));
+        toast("Cobro anulado · ya no cuenta en finanzas ni en reportes");
+      }
     } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   }
 
