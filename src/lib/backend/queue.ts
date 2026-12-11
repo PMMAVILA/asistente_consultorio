@@ -7,7 +7,7 @@ import type { KV } from "./offline";
 export interface QEntry { name: string; userId: string; base: unknown; latest: unknown; since: string; count: number; error?: string }
 
 /** Stores que se pueden modificar sin internet: notas clínicas y cobros (con lo que un cobro toca: planes, agenda y mensajes). */
-export const OFFLINE_WRITABLE: ReadonlySet<string> = new Set(["notes", "payments", "plans", "agenda", "outbox"]);
+export const OFFLINE_WRITABLE: ReadonlySet<string> = new Set(["notes", "payments", "plans", "agenda", "outbox", "files"]);
 
 type Rec = { id?: unknown } & Record<string, unknown>;
 const isRec = (x: unknown): x is Rec => !!x && typeof x === "object" && !Array.isArray(x);
@@ -30,6 +30,23 @@ export function changedIds(base: unknown, latest: unknown): string[] {
   };
   walk(base, latest);
   return [...out];
+}
+
+/** Ids que cambiaron en ambos lados desde el mismo punto de partida: lo hecho sin conexión (`latest`) y lo que otra persona cambió en el servidor (`server`). */
+export const conflictIds = (base: unknown, latest: unknown, server: unknown): string[] => {
+  const theirs = new Set(changedIds(base, server));
+  return changedIds(base, latest).filter((id) => theirs.has(id));
+};
+
+/** Los registros (con `id`) de un estado cuyo id está en `ids`. */
+export function pickRecords(state: unknown, ids: string[]): unknown[] {
+  const want = new Set(ids), out: unknown[] = [];
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) for (const x of v) { if (hasId(x) && want.has(String(x.id))) out.push(x); else walk(x); }
+    else if (isRec(v)) for (const x of Object.values(v)) walk(x);
+  };
+  walk(state);
+  return out;
 }
 
 const listOf = (v: unknown): Rec[] | null => (Array.isArray(v) ? (v as Rec[]) : isRec(v) && Array.isArray(v.appts) ? (v.appts as Rec[]) : null);

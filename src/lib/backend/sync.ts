@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "../toast";
 import { errText } from "./client";
-import { defaultKV, isNetworkError, isOffline, saveStoreSnapshot, setMarks, setOffline, setQueueCounts } from "./offline";
-import { OFFLINE_WRITABLE, applyIds, changedIds, createQueue, splitIds } from "./queue";
+import { defaultKV, isNetworkError, isOffline, saveStoreSnapshot, setConflicts, setMarks, setOffline, setQueueCounts } from "./offline";
+import { flushUploads } from "./file-upload";
+import { OFFLINE_WRITABLE, applyIds, changedIds, conflictIds, createQueue, pickRecords, splitIds } from "./queue";
 
 export interface Ctx { db: SupabaseClient; clinicId: string }
 export interface PublicSite { clinic?: { id: string; name: string; slug: string }; brand?: unknown; media?: unknown; doctors?: unknown }
@@ -111,14 +112,31 @@ export function hydrateAll(data: Record<string, unknown>) {
 
 let flushing: Promise<void> | null = null;
 /** Envía los cambios pendientes de esta persona. Se detiene si se cae la conexión; los que el servidor rechaza quedan marcados para revisión. */
+/** Antes de enviar lo hecho sin conexión: si otra persona cambió en el servidor los mismos registros, se guarda una copia de lo suyo (clave `x:`) y se avisa. Gana lo último que se envía. */
+async function noteConflicts(spec: { load: (c: Ctx) => Promise<unknown> }, e: { name: string; base: unknown; latest: unknown }, c: Ctx) {
+  try {
+    if (!changedIds(e.base, e.latest).length) return;
+    const server = await spec.load(c);
+    const ids = conflictIds(e.base, e.latest, server);
+    if (!ids.length) return;
+    await defaultKV().set(`x:${new Date().toISOString()}:${e.name}`, { at: new Date().toISOString(), store: e.name, ids, replaced: pickRecords(server, ids) });
+    await updateConflictCount();
+  } catch { /* si no se puede comprobar, se envía igual */ }
+}
+export async function updateConflictCount() { try { setConflicts((await defaultKV().keys()).filter((k) => k.startsWith("x:")).length); } catch { /* sin copia local */ } }
+/** El usuario leyó el aviso: se borran las copias guardadas. */
+export async function dismissConflicts() { try { const kv = defaultKV(); for (const k of await kv.keys()) if (k.startsWith("x:")) await kv.del(k); } finally { setConflicts(0); } }
+
 export function flushQueue(): Promise<void> {
   if (flushing) return flushing;
   flushing = (async () => {
     if (!ctx || !qUser) return;
+    await flushUploads(); // primero los archivos: los registros que los mencionan se envían después
     for (const e of (await queue.all()).filter((x) => x.userId === qUser)) {
       const spec = specs.get(e.name);
       if (!spec) continue;
       try {
+        await noteConflicts(spec, e, ctx);
         await spec.save(e.base, e.latest, ctx);
         await queue.remove(e.name);
       } catch (err) {

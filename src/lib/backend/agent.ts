@@ -53,9 +53,10 @@ export async function agentBlobGet(path: string): Promise<Blob | null> {
   if (!(await agentReady())) return null;
   try { const r = await fetch(url("blob", path), { headers: H, cache: "no-store" }); return r.ok ? await r.blob() : null; } catch { return null; }
 }
-export async function agentBlobPut(path: string, blob: Blob): Promise<void> {
-  if (!(await agentReady())) return;
-  try { await fetch(url("blob", path), { method: "PUT", headers: H, body: blob }); } catch { /* es solo una copia de comodidad */ }
+/** Guarda un archivo en el disco del agente. Devuelve false si no hay agente o no se pudo guardar. */
+export async function agentBlobPut(path: string, blob: Blob): Promise<boolean> {
+  if (!(await agentReady())) return false;
+  try { return (await fetch(url("blob", path), { method: "PUT", headers: H, body: blob })).ok; } catch { return false; }
 }
 export async function agentBlobKeys(): Promise<Set<string>> {
   if (!(await agentReady())) return new Set();

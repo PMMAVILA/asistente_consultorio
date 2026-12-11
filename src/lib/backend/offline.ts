@@ -5,8 +5,8 @@ import { useSyncExternalStore } from "react";
  * Modo sin internet (etapas 1 y 2): detecta si hay conexión real, guarda en el dispositivo una copia de lo último cargado
  * (IndexedDB) y la devuelve al abrir la app sin conexión. La copia se borra al cerrar sesión.
  */
-export interface OfflineState { offline: boolean; /** instante de la copia que se está mostrando (solo sin conexión) */ savedAt: string | null; /** true unos segundos tras recuperar la conexión */ back: boolean; /** cambios hechos sin conexión que aún no se enviaron */ queued: number; /** de esos, los que el servidor rechazó y esperan revisión */ failed: number }
-let state: OfflineState = { offline: false, savedAt: null, back: false, queued: 0, failed: 0 };
+export interface OfflineState { offline: boolean; /** instante de la copia que se está mostrando (solo sin conexión) */ savedAt: string | null; /** true unos segundos tras recuperar la conexión */ back: boolean; /** cambios hechos sin conexión que aún no se enviaron */ queued: number; /** de esos, los que el servidor rechazó y esperan revisión */ failed: number; /** registros que otra persona había cambiado y se reemplazaron al enviar los cambios hechos sin conexión (aviso pendiente de leer) */ conflicts: number }
+let state: OfflineState = { offline: false, savedAt: null, back: false, queued: 0, failed: 0, conflicts: 0 };
 const listeners = new Set<() => void>();
 const set = (s: OfflineState) => { state = s; listeners.forEach((l) => l()); };
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => void listeners.delete(cb); };
@@ -31,6 +31,8 @@ export function usePendingMarks(): (store: string, id: number | string) => "" | 
 }
 
 export function setQueueCounts(queued: number, failed: number) { if (state.queued !== queued || state.failed !== failed) set({ ...state, queued, failed }); }
+
+export function setConflicts(n: number) { if (state.conflicts !== n) set({ ...state, conflicts: n }); }
 
 export function setOffline(offline: boolean, savedAt: string | null = state.savedAt) {
   const was = state.offline;
@@ -128,8 +130,8 @@ export function createSnapshots(kv: () => KV) {
       for (const k of await kv().keys()) if (k.startsWith("s:")) data[k.slice(2)] = await kv().get(k);
       return Object.keys(data).length ? { meta, data } : null;
     }, null),
-    /** Borra la copia (al cerrar sesión). Los cambios sin enviar (`q:`) y los comprobantes por emitir (`e:`) se conservan: son trabajo que aún no llegó al servidor. */
-    clear() { pending.forEach((t) => clearTimeout(t)); pending.clear(); return safe(async () => { for (const k of await kv().keys()) if (!/^(q|e):/.test(k)) await kv().del(k); }, undefined); },
+    /** Borra la copia (al cerrar sesión). Los cambios sin enviar (`q:`) , los comprobantes por emitir (`e:`), las copias de conflictos (`x:`) y los archivos por subir (`f:`) se conservan: son trabajo que aún no llegó al servidor. */
+    clear() { pending.forEach((t) => clearTimeout(t)); pending.clear(); return safe(async () => { for (const k of await kv().keys()) if (!/^(q|e|x|f):/.test(k)) await kv().del(k); }, undefined); },
   };
 }
 
