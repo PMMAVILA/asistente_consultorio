@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { isRemote } from "@/lib/backend/config";
+import { useBilledCodes } from "@/lib/sunat/billed";
 import { limaHM } from "@/lib/attention";
 import { usePendingMarks } from "@/lib/backend/offline";
 import { consumeCode } from "@/lib/discounts";
@@ -29,6 +31,8 @@ import { Actions, ChipField, E, G, ListField, ModuleLayout, N, type Row, SheetSu
 
 type Sel = null | { mode: "new"; pid?: number; itemId?: string } | { id: string };
 const FILTERS = ["Hoy", "Semana", "Mes", "Año", "Por cobrar"];
+/** Vista de cobros sin boleta ni factura: solo los últimos 7 días, que es lo que SUNAT admite para emitir con fecha del cobro. */
+const UNBILLED = 5;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const split = (c: string) => { const [a, ...r] = c.split(" · "); return { pac: a, con: r.join(" · ") || c }; };
 
@@ -45,8 +49,12 @@ export function Finanzas() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Sel>(null);
 
-  const range = !today ? null : chip === 0 ? { from: today, to: today } : chip === 4 ? null : periodRange(today, ([0, 0, 1, 2] as const)[chip] ?? 1);
-  const inPeriod = chip === 4 ? [] : paymentsInRange(payments, range);
+  const billed = useBilledCodes(chip === UNBILLED, sel);
+  const cutoff = today ? new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10) : "";
+  const range = !today ? null : chip === 0 ? { from: today, to: today } : chip === 4 ? null : chip === UNBILLED ? { from: cutoff, to: today } : periodRange(today, ([0, 0, 1, 2] as const)[chip] ?? 1);
+  const inAll = chip === 4 ? [] : paymentsInRange(payments, range);
+  // Sin comprobante: cobros vigentes cuya cita (o comprobante) no tiene boleta o factura vigente ante SUNAT.
+  const inPeriod = chip !== UNBILLED ? inAll : billed === null ? [] : inAll.filter((p) => !p.voided && !billed.has(p.apptId ? apptCode(p.apptId) : p.no));
   const legacy = chip === 3 ? d.fin.filter((f) => f.st === "pagado" && !f.payId) : [];
   const match = (t: string) => !q.trim() || t.toLowerCase().includes(q.trim().toLowerCase());
 
@@ -79,7 +87,7 @@ export function Finanzas() {
   const collected = sumLive(inPeriod) + legacy.reduce((a, f) => a + f.a, 0);
   const methods = totalsByMethod(inPeriod).filter(([, v]) => v > 0);
   const disc = d.fin.reduce((a, f) => a + (f.disc?.amt ?? 0), 0);
-  const label = !today ? "" : chip === 0 ? labelLong(today).replace(/^./, (c) => c.toUpperCase()) : chip === 1 ? `${labelShort(range!.from)} al ${labelShort(range!.to)}` : chip === 2 ? `${MONTHS_LONG[Number(today.slice(5, 7)) - 1].replace(/^./, (c) => c.toUpperCase())} ${today.slice(0, 4)}` : chip === 3 ? `Año ${today.slice(0, 4)}` : "Cuentas por cobrar";
+  const label = !today ? "" : chip === 0 ? labelLong(today).replace(/^./, (c) => c.toUpperCase()) : chip === 1 ? `${labelShort(range!.from)} al ${labelShort(range!.to)}` : chip === 2 ? `${MONTHS_LONG[Number(today.slice(5, 7)) - 1].replace(/^./, (c) => c.toUpperCase())} ${today.slice(0, 4)}` : chip === 3 ? `Año ${today.slice(0, 4)}` : chip === UNBILLED ? "Sin boleta ni factura · últimos 7 días" : "Cuentas por cobrar";
   const curPay = sel && "id" in sel && sel.id.startsWith("p:") ? payments.find((p) => `p:${p.id}` === sel.id) : undefined;
   const curOwed = sel && "id" in sel && sel.id.startsWith("r:") ? rec?.lines.find((l) => `r:${l.pid}:${l.item.id}` === sel.id) : undefined;
   const curFin = sel && "id" in sel && sel.id.startsWith("f:") ? d.fin.find((f) => `f:${f.id}` === sel.id) : undefined;
@@ -87,8 +95,8 @@ export function Finanzas() {
   return (
     <ModuleLayout title="Finanzas" sub={`${label}${chip === 4 ? "" : ` · ${new Set(inPeriod.filter((p) => !p.voided).map((p) => p.no)).size} comprobantes${methods.length ? ` · ${methods.map(([m, v]) => `${m} ${money0(v)}`).join(" · ")}` : ""}`}${disc ? ` · descuentos ${money0(disc)}` : ""}`}
       kpis={[{ l: chip === 4 ? "Cobrado este mes" : "Cobrado en el periodo", v: money0(chip === 4 && today ? sumLive(paymentsInRange(payments, periodRange(today, 1))) : collected) }, { l: "Por cobrar", v: money0(rec?.total ?? 0), c: "var(--warning-fg)" }]}
-      chips={FILTERS} chip={chip} onChip={setChip} query={q} onQuery={setQ} cta="Registrar cobro" onCta={() => setSel({ mode: "new" })} rows={rows}
-      emptyHint={chip === 4 ? "No hay cuentas por cobrar: todos los tratamientos están al día." : "Aún no hay cobros en este periodo. Los cobros de la agenda, las fichas y los planes aparecen aquí con su fecha."}
+      chips={isRemote ? [...FILTERS, "Sin comprobante"] : FILTERS} chip={chip} onChip={setChip} query={q} onQuery={setQ} cta="Registrar cobro" onCta={() => setSel({ mode: "new" })} rows={rows}
+      emptyHint={chip === UNBILLED ? (billed === null ? "Consultando los comprobantes emitidos…" : "Todos los cobros de los últimos 7 días tienen su boleta o factura.") : chip === 4 ? "No hay cuentas por cobrar: todos los tratamientos están al día." : "Aún no hay cobros en este periodo. Los cobros de la agenda, las fichas y los planes aparecen aquí con su fecha."}
       onOpen={(id) => setSel({ id })} onClose={() => setSel(null)} panelTitle={sel && "mode" in sel ? "Registrar cobro" : curOwed ? `${curOwed.name} · ${curOwed.item.name}` : curPay ? `${curPay.patient} · Comprobante ${curPay.no}` : (curFin?.c ?? "")}
       panel={sel && "mode" in sel ? <NewCharge key={`${sel.pid ?? ""}:${sel.itemId ?? ""}`} initial={sel.pid !== undefined ? { pid: sel.pid, itemId: sel.itemId } : undefined} onDone={() => setSel(null)} /> : curOwed ? <OwedDetail l={curOwed} onCharge={() => setSel({ mode: "new", pid: curOwed.pid, itemId: curOwed.item.id })} /> : curPay ? <PaymentDetail key={curPay.no + payments.filter((x) => x.no === curPay.no).map((x) => x.voided ? 1 : 0).join("")} p={curPay} onDone={() => setSel(null)} /> : curFin ? <Charge key={curFin.id + curFin.st} rec={curFin} onDone={() => setSel(null)} /> : null} />
   );
