@@ -52,6 +52,11 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof SunatError) {
       if (e.code === "VALIDATION") return json({ error: e.message }, 400);
+      // 01xx = SUNAT rechazó usuario/clave/permisos antes de leer el comprobante: se devuelve el número y no se guarda nada.
+      if (/^01\d\d$/.test(e.code)) {
+        await db.rpc("sunat_release_number", { p_clinic: body.clinicId, p_serie: serie, p_numero: numero });
+        return json({ error: e.message, code: e.code }, 422);
+      }
       await db.from("sunat_documents").insert({ ...base, total: 0, status: "rechazado", cdr_code: e.code, cdr_description: e.message });
       return json({ error: e.message, code: e.code }, 422);
     }
