@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { MONTHS_LONG, labelLong, labelShort, todayISO } from "@/lib/dates";
-import { DOC_TYPES, EXPENSE_CATEGORIES, type DocType, type Expense, type ExpenseKind, type ExpenseLine, addExpense, expensesStore, lineTotal, linesTotal, liveExpenses, restoreExpense, sumExpenses, voidExpense } from "@/lib/expenses";
+import { DOC_TYPES, EXPENSE_CATEGORIES, type DocType, type Expense, type ExpenseKind, type ExpenseLine, addExpense, expensesStore, needsEvidence, setEvidence, lineTotal, linesTotal, liveExpenses, restoreExpense, sumExpenses, voidExpense } from "@/lib/expenses";
 import { useToday } from "@/lib/hooks";
 import { type InvItem, money0, useMod } from "@/lib/mod";
 import { PAY_METHODS, type PayMethod } from "@/lib/payments";
@@ -10,6 +10,7 @@ import { periodRange } from "@/lib/reports";
 import { currentUser, sessionStore } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { ImportSire } from "./ImportSire";
+import { EvidenceField, EvidenceList, dropEvidence, uploadEvidence } from "./Evidence";
 import { Actions, ChipField, G, ListField, ModuleLayout, N, type Row, SheetSub, TextField, W } from "./kit";
 
 type Sel = null | { mode: "new" | "sire" } | { id: number };
@@ -37,7 +38,7 @@ export function Egresos() {
   const match = (e: Expense) => !q.trim() || `${e.supplier} ${e.concept} ${e.category} ${e.docNo ?? ""} ${e.ruc ?? ""}`.toLowerCase().includes(q.trim().toLowerCase());
   const rows: Row[] = inPeriod.filter(match).slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).map((e) => ({
     id: String(e.id), t: `${e.supplier} · ${e.concept}`, badge: e.voided ? "Anulado" : money0(e.amount), tone: e.voided ? N : e.kind === "suministro" ? G : W,
-    sub: `${fmtDate(e.date)} · ${e.docType}${e.docNo ? ` ${e.docNo}` : ""} · ${e.category} · ${e.method}${e.voided ? ` · ${money0(e.amount)} anulado` : ""}`,
+    sub: `${fmtDate(e.date)} · ${e.docType}${e.docNo ? ` ${e.docNo}` : ""} · ${e.category} · ${e.method}${e.voided ? ` · ${money0(e.amount)} anulado` : !e.voided && needsEvidence(e.amount) && !e.evidence?.length ? " · ⚠ falta evidencia de pago" : ""}`,
   }));
   const supplies = sumExpenses(live.filter((e) => e.kind === "suministro")), services = sumExpenses(live.filter((e) => e.kind === "servicio"));
   const label = !today ? "" : chip === 0 ? labelLong(today).replace(/^./, (c) => c.toUpperCase()) : chip === 1 ? `${labelShort(range!.from)} al ${labelShort(range!.to)}` : chip === 2 ? `${MONTHS_LONG[Number(today.slice(5, 7)) - 1].replace(/^./, (c) => c.toUpperCase())} ${today.slice(0, 4)}` : `Año ${today.slice(0, 4)}`;
@@ -65,6 +66,8 @@ function NewExpense({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState({ date: todayISO(), supplier: "", ruc: "", docType: "Factura" as DocType, docNo: "", category: "", concept: "", amount: "", method: "Efectivo" as PayMethod, note: "" });
   const [lines, setLines] = useState<LineState[]>([newLine(1)]);
   const [err, setErr] = useState("");
+  const [evid, setEvid] = useState<File[]>([]);
+  const [saving, setSaving] = useState(false);
   const supply = kind === KINDS[0];
   const patch = (p: Partial<typeof f>) => { setF((x) => ({ ...x, ...p })); setErr(""); };
   const patchLine = (key: number, p: Partial<LineState>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l))); setErr(""); };
@@ -76,15 +79,23 @@ function NewExpense({ onDone }: { onDone: () => void }) {
   });
   const total = supply ? linesTotal(asLines()) : num(f.amount) || 0;
 
-  function save() {
+  async function save() {
+    if (saving) return;
+    setSaving(true);
     try {
-      const e = addExpense({
-        date: f.date, kind: supply ? "suministro" : "servicio", supplier: f.supplier, ruc: f.ruc, docType: f.docType, docNo: f.docNo, method: f.method, note: f.note, by: user?.nom,
-        ...(supply ? { lines: asLines() } : { category: f.category, concept: f.concept, amount: num(f.amount) }),
-      });
+      if (needsEvidence(total) && !evid.length) throw new Error("Desde S/ 2,000 (o US$ 500) adjunta la captura o el PDF de la transferencia: lo exige la ley de bancarización");
+      const evidence = evid.length ? await uploadEvidence(evid) : [];
+      if (evid.length && !evidence.length) throw new Error("No se pudo subir la evidencia. Revisa tu conexión y vuelve a intentar");
+      let e;
+      try {
+        e = addExpense({
+          date: f.date, kind: supply ? "suministro" : "servicio", supplier: f.supplier, ruc: f.ruc, docType: f.docType, docNo: f.docNo, method: f.method, note: f.note, by: user?.nom, evidence,
+          ...(supply ? { lines: asLines() } : { category: f.category, concept: f.concept, amount: num(f.amount) }),
+        });
+      } catch (x) { evidence.forEach((ev) => void dropEvidence(ev)); throw x; }
       toast(`Compra registrada · ${money0(e.amount)}${supply ? " · el stock del inventario ya se actualizó" : ""}`);
       onDone();
-    } catch (x) { setErr(x instanceof Error ? x.message : "No se pudo registrar la compra"); }
+    } catch (x) { setErr(x instanceof Error ? x.message : "No se pudo registrar la compra"); } finally { setSaving(false); }
   }
 
   return (
@@ -126,6 +137,8 @@ function NewExpense({ onDone }: { onDone: () => void }) {
 
       <ChipField label="Método de pago" value={f.method} options={PAY_METHODS} onChange={(m) => patch({ method: m })} />
       <TextField label="Nota (opcional)" value={f.note} onChange={(v) => patch({ note: v })} />
+      {needsEvidence(total) && f.method === "Efectivo" && <div role="note" style={{ fontSize: 13, color: "var(--warning-fg)", fontWeight: 600 }}>Ojo: desde S/ 2,000 (o US$ 500) los pagos en efectivo no se aceptan como gasto por la ley de bancarización. Usa transferencia, tarjeta o billetera.</div>}
+      <EvidenceField files={evid} onChange={(x) => { setEvid(x); setErr(""); }} required={needsEvidence(total)} busy={saving} />
       <div className="tnum" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15 }}><span>Total de la compra</span><b style={{ fontSize: 20 }}>{money0(total)}</b></div>
       {err && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{err}</div>}
       <Actions items={[{ t: `Registrar compra · ${money0(total)}`, kind: "p", icon: "check", run: save }]} />
@@ -156,6 +169,9 @@ function ExpenseDetail({ e }: { e: Expense }) {
           {e.lines.map((l, i) => <span key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, opacity: e.voided ? 0.55 : 1 }}><span>{l.name} · {l.qty} {l.u} × {money0(l.unitCost)}{l.isNew ? " (producto nuevo)" : ""}</span><b>{money0(lineTotal(l))}</b></span>)}
         </div>
       )}
+      <EvidenceList list={e.evidence ?? []} required={needsEvidence(e.amount)} canEdit={canFix && !e.voided}
+        onAdd={async (files) => { const up = await uploadEvidence(files); if (up.length) { setEvidence(e.id, (c) => [...c, ...up]); toast("Evidencia agregada"); } }}
+        onRemove={(f) => { setEvidence(e.id, (c) => c.filter((x) => x.id !== f.id)); void dropEvidence(f); }} />
       {err && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{err}</div>}
       {canFix
         ? <Actions items={[e.voided

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { type ExpenseInput, EXPENSE_CATEGORIES, addExpense, expensesStore, restoreExpense, sumExpenses, validateExpense, voidExpense } from "./expenses";
+import { type ExpenseInput, EXPENSE_CATEGORIES, addExpense, expensesStore, missingEvidence, restoreExpense, sumExpenses, validateExpense, voidExpense } from "./expenses";
 import { type ModData, modStore } from "./mod";
 
 beforeAll(() => {
@@ -85,5 +85,22 @@ describe("egresos: inventario", () => {
     modStore.set({ ...modStore.get(), inv: modStore.get().inv.map((x) => ({ ...x, qty: 1 })) });
     voidExpense(e);
     expect(modStore.get().inv[0].qty).toBe(0);
+  });
+});
+
+describe("bancarización: evidencia desde S/ 2,000", () => {
+  const base = { date: "2026-01-10", kind: "servicio" as const, supplier: "Inmobiliaria", docType: "Factura" as const, docNo: "F001-1", category: "Alquiler", concept: "Alquiler enero", method: "Transferencia" as const };
+  const ev = [{ id: 1, n: "voucher.png", s: "10 KB", date: "2026-01-10" }];
+  it("exige evidencia desde S/ 2,000", () => {
+    expect(validateExpense({ ...base, amount: 1999.99 }, [], "2026-01-11")).toBe("");
+    expect(validateExpense({ ...base, amount: 2000 }, [], "2026-01-11")).toMatch(/bancarización/);
+    expect(validateExpense({ ...base, amount: 2000, evidence: ev }, [], "2026-01-11")).toBe("");
+  });
+  it("las compras del SIRE se completan después", () => {
+    expect(validateExpense({ ...base, amount: 5000, car: "x".repeat(27) }, [], "2026-01-11")).toBe("");
+  });
+  it("lista las que faltan", () => {
+    const e = (id: number, amount: number, evidence?: typeof ev, voided?: boolean) => ({ id, amount, evidence, voided }) as never;
+    expect(missingEvidence([e(1, 2500), e(2, 2500, ev), e(3, 100), e(4, 3000, undefined, true)]).map((x) => x.id)).toEqual([1]);
   });
 });
