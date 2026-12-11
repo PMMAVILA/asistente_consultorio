@@ -12,6 +12,7 @@ import { uid } from "@/lib/mod";
 import { PAY_METHODS, type PayMethod, type Payment, money, paymentsStore } from "@/lib/payments";
 import { useDoctors } from "@/lib/doctors";
 import { sessionGroup } from "@/lib/receipts";
+import EmitirSunat from "../EmitirSunat";
 import { receiptHtml } from "@/lib/receipts-open";
 import { delayMessage, rescheduleMessage } from "@/lib/attention";
 import { enqueue } from "@/lib/outbox";
@@ -464,6 +465,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
         ) : (
           <>
             <iframe title="Comprobante" srcDoc={receiptHtml(sessionGroup(a.id, paymentsStore.get(), [a]), { clinic: brand.name, doctor: doctors.find((x) => x.id === a.doc)?.full })} style={{ width: "100%", height: 420, border: 0, borderRadius: 14, boxShadow: "inset 0 0 0 1px var(--line)", background: "#fff" }} />
+            <EmitirSunat group={sessionGroup(a.id, paymentsStore.get(), [a])} defaultName={a.p} />
             {receipt.progress.length > 0 && (
               <div role="status" style={{ padding: "10px 12px", borderRadius: 12, background: "var(--success-bg)", color: "var(--success-fg)", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>
                 Avance registrado en el plan:{receipt.progress.map((t) => <span key={t} style={{ display: "block" }}>· {t}</span>)}

@@ -14,6 +14,7 @@ import { type FinItem, modStore, money0, saveMod, uid, useMod } from "@/lib/mod"
 import { sendWhatsApp } from "@/lib/outbox";
 import { patientOf, patientsStore } from "@/lib/patients";
 import { openSessionReceipt } from "@/lib/receipts-open";
+import EmitirSunat from "../EmitirSunat";
 import { apptCode, receiptGroup, sessionGroup } from "@/lib/receipts";
 import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
@@ -150,6 +151,7 @@ function PaymentDetail({ p, onDone }: { p: Payment; onDone: () => void }) {
           </span>
         ))}
       </div>
+      <EmitirSunat group={group} defaultName={p.patient} />
       <Actions items={[
         { t: group ? `Ver comprobante de la cita · ${money0(group.total)}` : "Ver comprobante", kind: "p", icon: "file-text", run: receipt },
         { t: "Enviar por WhatsApp", icon: "send", run: () => { const ok = sendWhatsApp({ kind: "comprobante", patient: p.patient, text: `Comprobante ${p.no}: ${live.map((x) => x.concept).join(", ")} · ${money0(total)}` }); onDone(); toast(ok ? "Chat de WhatsApp abierto con el comprobante" : "Sin celular en la ficha: quedó en Mensajes → Cola de envíos"); } },

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import { createStaffCode, inviteStaff } from "@/lib/backend/auth";
 import ServerSheet from "./ServerSheet";
+import { CertSheet, EmisorSheet, SolSheet, facturacionRows } from "./FacturacionSunat";
+import { type ConfigStatus, fetchConfigStatus } from "@/lib/sunat/client";
 import { fetchServers, overallLevel, presence, type ServerRow } from "@/lib/backend/server-status";
 import { type StorageStatus, AVG_PHOTO, fetchStorageStatus, fmtBytes, meters, overall } from "@/lib/backend/storage-status";
 import { type RestoreMode, type RestoreResult, TABLE_LABEL, isEncryptedBackup, parseBackupText, runRestore, saveSafetyCopy } from "@/lib/backend/restore";
@@ -28,9 +30,9 @@ const BASE_TABS = ["Marca y contacto", "Usuarios", "Sedes", "Notificaciones", "D
 const BASE_CTA = ["Logo y colores", "Invitar usuario", "Nueva sede", "Restablecer", "Nuevo descuento", "Logo y colores", "Cierre especial"];
 const BASE_SUB = ["Datos del consultorio", "Equipo con acceso", "Sedes y horarios", "Avisos automáticos", "Códigos y campañas de descuento", "Qué módulos ve cada rol", "Días y horas de atención"];
 // «Respaldo» solo existe con la base de datos conectada.
-const TABS = isRemote ? [...BASE_TABS, "Respaldo"] : BASE_TABS;
-const CTA = isRemote ? [...BASE_CTA, "Descargar respaldo"] : BASE_CTA;
-const TAB_SUB = isRemote ? [...BASE_SUB, "Copia de tus datos para guardarla"] : BASE_SUB;
+const TABS = isRemote ? [...BASE_TABS, "Respaldo", "Facturación SUNAT"] : BASE_TABS;
+const CTA = isRemote ? [...BASE_CTA, "Descargar respaldo", "Datos del emisor"] : BASE_CTA;
+const TAB_SUB = isRemote ? [...BASE_SUB, "Copia de tus datos para guardarla", "Boletas y facturas electrónicas (SUNAT)"] : BASE_SUB;
 const ROLES: readonly Role[] = ["Administrador", "Doctor", "Asistente", "Contable"];
 const BRAND_FIELDS: [keyof BrandConfig, string, boolean?][] = [
   ["name", "Nombre comercial"], ["slogan", "Eslogan"], ["whatsapp", "WhatsApp"], ["phone", "Teléfono"], ["address", "Dirección", true], ["ruc", "RUC (para los registros SUNAT)"], ["razonSocial", "Razón social (para los registros SUNAT)"], ["instagram", "Instagram"],
@@ -53,6 +55,9 @@ export function Configuracion() {
   useEffect(() => { if (isRemote && tab === 7) void fetchServers().then(setSrv).catch(() => setSrv(null)); }, [tab]);
   const [stor, setStor] = useState<StorageStatus | null>(null);
   useEffect(() => { if (isRemote && tab === 7) void fetchStorageStatus().then(setStor).catch(() => setStor(null)); }, [tab]);
+  const [fx, setFx] = useState<ConfigStatus | null>(null);
+  const loadFx = () => void fetchConfigStatus().then(setFx).catch(() => setFx(null));
+  useEffect(() => { if (isRemote && tab === 8) loadFx(); }, [tab]);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Sel>(null);
   const switchTab = (i: number) => { setTab(i); setSel(null); setQ(""); };
@@ -61,6 +66,7 @@ export function Configuracion() {
   const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
   const rows: Row[] = (() => {
+    if (tab === 8) return facturacionRows(fx);
     if (tab === 7) {
       const last = lastBackup();
       const when = last ? `Último en este equipo: ${new Date(last).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" })}` : "Aún no descargas un respaldo en este equipo";
@@ -102,6 +108,7 @@ export function Configuracion() {
   })().filter((r) => !q.trim() || `${r.t} ${r.sub}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   const onCta = () => {
+    if (tab === 8) return setSel({ id: "fx:emisor" });
     if (tab === 7) return setSel({ id: "bk:full" });
     if (tab === 0 || tab === 5) return router.push("/intranet/marca");
     if (tab === 6) return setSel({ mode: "new" });
@@ -116,7 +123,13 @@ export function Configuracion() {
   const id = sel && "id" in sel ? sel.id : "";
   let panel: React.ReactNode = null, title = "";
   if (sel) {
-    if (tab === 7 && id === "bk:server") { title = "Servidor físico (laptop)"; panel = <ServerSheet />; }
+    if (tab === 8 && fx) {
+      const done = () => { setSel(null); loadFx(); };
+      if (id === "fx:sol") { title = "Usuario y clave SOL"; panel = <SolSheet key={id} s={fx} onDone={done} />; }
+      else if (id === "fx:cert") { title = "Certificado digital"; panel = <CertSheet key={id} s={fx} onDone={done} />; }
+      else { title = "Datos del emisor"; panel = <EmisorSheet key={id} s={fx} onDone={done} />; }
+    }
+    else if (tab === 7 && id === "bk:server") { title = "Servidor físico (laptop)"; panel = <ServerSheet />; }
     else if (tab === 7 && id === "bk:storage") { title = "Estado del almacenamiento"; panel = <StorageSheet />; }
     else if (tab === 7 && id === "bk:restore") { title = "Restaurar desde un respaldo"; panel = <RestoreSheet />; }
     else if (tab === 7 && id === "bk:auto") { title = "Copia automática diaria"; panel = <AutoBackupSheet runs={runs ?? []} />; }

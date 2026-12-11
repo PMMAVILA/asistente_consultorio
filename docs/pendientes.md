@@ -90,3 +90,9 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Vista previa con casillas, omite lo ya registrado (por CAR o por RUC + serie-número), notas de crédito (se registran a mano) y tipos no admitidos; convierte dólares con el tipo de cambio del archivo. Las compras entran como «servicio o tercero» con categoría elegida y concepto «por clasificar». Columna nueva `expenses.car`.
 - Ventas: se descartó la conciliación con el RVIE (Finanzas → «Conciliar SIRE»): con la emisión electrónica desde la plataforma (rama de facturación SUNAT) cada cobro ya tiene su comprobante registrado. Se quitó el 10 dic.
 - Falta probar con un archivo real de la contadora (no tuve muestra oficial). Pendiente: conexión directa por API (necesita client_id/secret de SUNAT y usuario SOL secundario; nunca por chat), emitir boletas electrónicas (depende del certificado).
+
+## Detalle de materiales usados por tratamiento y por cita — hecho (11 dic)
+- Reportes → nuevo informe «Materiales por tratamiento y cita»: resumen por tratamiento y material (atenciones, cantidad, costo y costo por atención) y detalle de una fila por cita (código CIT, paciente, doctor, materiales, costo). Sale también en el Excel de reportes. El informe «Uso de materiales» (por producto) se mantiene.
+- Vista de la cita (agenda): el bloque de materiales liquidados ahora es una tabla con material, cantidad, costo y costo total de la cita, con fecha de liquidación y la opción de deshacer.
+- Kardex: las salidas «Consumo en atención» (y su anulación) muestran el código de la cita en el detalle, también en la hoja impresa y en el Excel.
+- Pendiente: consumo automático según una «receta» de materiales por servicio.

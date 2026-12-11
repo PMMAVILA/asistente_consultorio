@@ -83,4 +83,13 @@ describe("kardex valorizado (promedio ponderado)", () => {
     expect(opDeMotivo("Consumo en atención", -1)).toBe("10");
     expect(opDeMotivo("Entrada manual", 3)).toBe("99");
   });
+
+  it("el consumo en atención muestra el código de la cita en el detalle", () => {
+    const moves = [
+      { id: "m1", invId: "r", at: "2026-10-01T10:00:00Z", delta: 10, motivo: "Compra", cost: 5 },
+      { id: "m2", invId: "r", at: "2026-10-02T10:00:00Z", delta: -2, motivo: "Consumo en atención", detalle: "Ana · Ortodoncia", ref: "7" },
+    ];
+    const reg = registroSunat({ id: "r", qty: 8, cost: 5 }, moves, null, null);
+    expect(reg.filas[1].detalle).toBe("Consumo en atención · CIT-00007 · Ana · Ortodoncia");
+  });
 });

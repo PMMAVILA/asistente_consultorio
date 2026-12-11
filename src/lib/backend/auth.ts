@@ -117,7 +117,9 @@ export function initBackend() {
   startConnectivityWatch();
   void registerOfflineShell();
   // Reintento automático: si quedó algo por enviar y hay conexión, se vuelve a intentar cada 30 s (lo rechazado por el servidor espera la revisión manual).
-  setInterval(() => { const o = getOffline(); if (!o.offline && o.queued - o.failed > 0) void flushQueue(); }, 30000);
+  setInterval(() => { const o = getOffline(); if (!o.offline && o.queued - o.failed > 0) void flushQueue(); if (!o.offline) void import("../sunat/pending").then((m) => m.flushPendingEmissions()).catch(() => {}); }, 30000);
+  void import("../sunat/pending").then((m) => m.loadPendingEmissions()).catch(() => {});
+  void import("./sync").then((m) => m.updateConflictCount());
   // Al volver la conexión: si se cayó con la sesión abierta solo se actualizan los datos; si se abrió sin conexión se entra de nuevo.
   onReconnect(() => {
     if (offlineEntry && !readyFor) { const c = offlineEntry; offlineEntry = null; void db.auth.signInWithPassword({ email: c.email, password: c.password }); return; }

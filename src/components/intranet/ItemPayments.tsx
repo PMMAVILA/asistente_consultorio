@@ -2,6 +2,9 @@
 import { useState } from "react";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import { money, paymentsStore } from "@/lib/payments";
+import { agendaStore } from "@/lib/agenda-store";
+import { receiptGroup, sessionGroup } from "@/lib/receipts";
+import EmitirSunat from "./EmitirSunat";
 import PaymentFix from "./PaymentFix";
 
 /**
@@ -11,6 +14,7 @@ import PaymentFix from "./PaymentFix";
 export default function ItemPayments({ pid, itemId, defaultOpen = false }: { pid: number; itemId: string; defaultOpen?: boolean }) {
   const canFix = useCanFixPayments();
   const [all] = paymentsStore.useStore();
+  const [{ appts }] = agendaStore.useStore();
   const [open, setOpen] = useState(defaultOpen);
   const mine = all.filter((x) => x.itemId === itemId && x.patientId === pid).sort((a, b) => b.at.localeCompare(a.at));
   const live = mine.filter((x) => !x.voided).length;
@@ -29,6 +33,7 @@ export default function ItemPayments({ pid, itemId, defaultOpen = false }: { pid
                 <span>{new Date(x.at).toLocaleDateString("es-PE", { day: "2-digit", month: "short" })} · {x.method} · {x.no}{x.voided ? " (anulado)" : ""}</span><b>{money(x.amount)}</b>
               </div>
               <div><PaymentFix p={x} /></div>
+              {!x.voided && mine.find((y) => !y.voided && (y.apptId ? y.apptId === x.apptId : y.no === x.no)) === x && <EmitirSunat group={x.apptId ? sessionGroup(x.apptId, all, appts) : receiptGroup(x.no, all)} defaultName={x.patient} />}
             </div>
           ))}
           {live > 1 && <span className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{live} pagos vigentes</span>}

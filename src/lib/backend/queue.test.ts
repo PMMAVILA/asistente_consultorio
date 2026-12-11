@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type KV, getOffline, setOffline } from "./offline";
-import { applyIds, changedIds, createQueue, splitIds } from "./queue";
+import { applyIds, changedIds, conflictIds, createQueue, pickRecords, splitIds } from "./queue";
 import { defineSpec, discardFailed, flushQueue, queueSave, registerStore, setCtx, setQueueUser, useQueueStorage } from "./sync";
 
 const memKV = (): KV & { data: Map<string, unknown> } => {
@@ -138,5 +138,24 @@ describe("un cambio rechazado no frena a los demás", () => {
     expect(changedIds(rest.base, rest.latest)).toEqual(["2"]);
     expect(rest.error).toMatch(/horario/i);
     void local; setCtx(null); setQueueUser(null);
+  });
+});
+
+describe("conflictos entre equipos", () => {
+  const base = [{ id: 1, t: "a" }, { id: 2, t: "b" }, { id: 3, t: "c" }];
+  it("detecta solo los registros que cambiaron en ambos lados", () => {
+    const mine = [{ id: 1, t: "a1" }, { id: 2, t: "b" }, { id: 3, t: "c1" }, { id: 9, t: "nuevo" }];
+    const server = [{ id: 1, t: "a2" }, { id: 2, t: "b2" }, { id: 3, t: "c" }];
+    expect(conflictIds(base, mine, server)).toEqual(["1"]); // el 2 solo lo cambió el servidor; el 3 y el 9, solo yo
+  });
+  it("si el servidor borró un registro que yo edité, es conflicto", () => {
+    expect(conflictIds(base, [{ id: 1, t: "x" }, base[1], base[2]], [base[1], base[2]])).toEqual(["1"]);
+  });
+  it("sin cambios del servidor no hay conflicto", () => {
+    expect(conflictIds(base, [{ id: 1, t: "x" }, base[1], base[2]], base)).toEqual([]);
+  });
+  it("pickRecords devuelve los registros por id, también dentro de un diccionario por paciente", () => {
+    const notes = { 7: [{ id: 11, t: "n1" }, { id: 12, t: "n2" }], 8: [{ id: 13, t: "n3" }] };
+    expect(pickRecords(notes, ["12", "13"])).toEqual([{ id: 12, t: "n2" }, { id: 13, t: "n3" }]);
   });
 });

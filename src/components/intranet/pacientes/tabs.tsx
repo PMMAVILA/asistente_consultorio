@@ -1,6 +1,7 @@
 "use client";
 import { hasRole } from "@/lib/roles";
 import ItemPayments from "../ItemPayments";
+import EmitirSunat from "../EmitirSunat";
 import PaymentFix from "../PaymentFix";
 import { useCanFixPayments } from "@/lib/payment-perms";
 import Icon, { type IconName } from "@/components/ui/Icon";
@@ -440,6 +441,7 @@ export function TabPagos({ p, onPay }: { p: Patient; onPay: () => void }) {
                 <div><PaymentFix p={x} /></div>
               </div>
             ))}
+            <EmitirSunat group={f.apptId ? sessionGroup(f.apptId, payments, appts) : receiptGroup(f.no, payments)} defaultName={p.name} />
             {live.length > 0 && <button type="button" onClick={() => open(l)} style={{ alignSelf: "flex-start", marginLeft: 36, cursor: "pointer", background: "transparent", border: 0, color: "var(--brand-text)", fontWeight: 700, fontSize: 13, minHeight: 32, fontFamily: "inherit" }}>Ver comprobante de la cita</button>}
           </div>
         );

@@ -4,7 +4,8 @@ import { errText, getClient } from "./backend/client";
 import { isRemote } from "./backend/config";
 import { getCtx } from "./backend/sync";
 import { agentBlobGet, agentBlobPut } from "./backend/agent";
-import { isOffline } from "./backend/offline";
+import { isNetworkError, isOffline } from "./backend/offline";
+import { queueUpload } from "./backend/file-upload";
 
 /** Archivos del paciente: en modo remoto viven en el almacenamiento privado `patient-files` (solo el personal de la clínica los lee); en demo, en el navegador (IndexedDB). */
 const BUCKET = "patient-files";
@@ -95,7 +96,11 @@ export async function saveFileBlob(patientId: number, id: number, file: File): P
   if (isRemote && c) {
     const safe = file.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-80);
     const path = `${c.clinicId}/${patientId}/${id}-${safe}`;
+    // Sin internet (o si se corta al subir) el archivo queda guardado en el equipo y se sube al volver la conexión.
+    const later = async (): Promise<SaveResult> => { const why = await queueUpload(path, file, mimeOf(file.name)); return why ? { ok: false, error: why } : { ok: true, path }; };
+    if (isOffline()) return later();
     const { error } = await getClient().storage.from(BUCKET).upload(path, file, { contentType: mimeOf(file.name), upsert: false });
+    if (error && isNetworkError(error)) return later();
     return error ? { ok: false, error: errText(error) } : { ok: true, path };
   }
   try {
