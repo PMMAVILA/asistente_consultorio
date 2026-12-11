@@ -139,6 +139,7 @@ export function flushQueue(): Promise<void> {
       }
     }
     await updateQueueCounts();
+    if (!isOffline()) void import("../sunat/pending").then((m) => m.flushPendingEmissions()).catch(() => {}); // comprobantes electrónicos pedidos sin internet
   })().finally(() => { flushing = null; });
   return flushing;
 }

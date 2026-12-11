@@ -128,8 +128,8 @@ export function createSnapshots(kv: () => KV) {
       for (const k of await kv().keys()) if (k.startsWith("s:")) data[k.slice(2)] = await kv().get(k);
       return Object.keys(data).length ? { meta, data } : null;
     }, null),
-    /** Borra la copia (al cerrar sesión). Los cambios sin enviar (`q:`) se conservan: son trabajo que aún no llegó al servidor. */
-    clear() { pending.forEach((t) => clearTimeout(t)); pending.clear(); return safe(async () => { for (const k of await kv().keys()) if (!k.startsWith("q:")) await kv().del(k); }, undefined); },
+    /** Borra la copia (al cerrar sesión). Los cambios sin enviar (`q:`) y los comprobantes por emitir (`e:`) se conservan: son trabajo que aún no llegó al servidor. */
+    clear() { pending.forEach((t) => clearTimeout(t)); pending.clear(); return safe(async () => { for (const k of await kv().keys()) if (!/^(q|e):/.test(k)) await kv().del(k); }, undefined); },
   };
 }
 

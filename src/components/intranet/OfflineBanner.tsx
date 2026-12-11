@@ -1,6 +1,7 @@
 "use client";
 import { useOffline } from "@/lib/backend/offline";
 import { discardFailed, retryQueue } from "@/lib/backend/sync";
+import { retryPendingEmissions, usePendingEmissions } from "@/lib/sunat/pending";
 
 const fmt = (iso: string) => new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 
@@ -9,8 +10,11 @@ const btn: React.CSSProperties = { all: "unset", cursor: "pointer", fontWeight: 
 
 export default function OfflineBanner() {
   const { offline, savedAt, back, queued, failed } = useOffline();
-  if (!offline && !back && !queued) return null;
-  const warn = offline || failed > 0;
+  const emis = usePendingEmissions();
+  const toEmit = emis.filter((e) => !e.error).length;
+  const emisFailed = emis.filter((e) => e.error).length;
+  if (!offline && !back && !queued && !emis.length) return null;
+  const warn = offline || failed > 0 || emisFailed > 0;
   const pend = queued - failed;
   return (
     <div role="status" aria-live="polite" style={{ position: "sticky", top: 0, zIndex: 20, margin: "0 0 12px", padding: "10px 14px", borderRadius: 12, fontSize: 14, fontWeight: 600, lineHeight: 1.5, background: warn ? "var(--warning-bg)" : "var(--success-bg, #E6F7EF)", color: warn ? "var(--warning-fg)" : "var(--success-fg, #00704A)" }}>
@@ -19,6 +23,8 @@ export default function OfflineBanner() {
         : back || pend > 0
           ? <>{back ? "Conexión restablecida" : "Enviando cambios"}{pend > 0 ? ` · enviando ${pend} ${pend === 1 ? "cambio hecho" : "cambios hechos"} sin conexión…` : " · actualizando los datos…"}</>
           : null}
+      {toEmit > 0 && <div>{toEmit} {toEmit === 1 ? "comprobante electrónico por emitir" : "comprobantes electrónicos por emitir"}{offline ? " al volver el internet." : "…"}</div>}
+      {emisFailed > 0 && <div>{emisFailed === 1 ? "Un comprobante pendiente no se pudo emitir" : `${emisFailed} comprobantes pendientes no se pudieron emitir`} (revísalo en la cita). <button type="button" style={btn} onClick={() => void retryPendingEmissions()}>Reintentar</button></div>}
       {failed > 0 && (
         <div>
           {failed === 1 ? "Un cambio hecho sin conexión no se pudo enviar" : `${failed} cambios hechos sin conexión no se pudieron enviar`} (por ejemplo, un número de comprobante o un horario que otra persona ya usó).{" "}
