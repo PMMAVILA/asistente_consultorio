@@ -1,11 +1,14 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
+import { isNetworkError, useOffline } from "@/lib/backend/offline";
+import { getCtx } from "@/lib/backend/sync";
 import { modStore } from "@/lib/mod";
 import { hasRole } from "@/lib/roles";
 import { currentUser, sessionStore } from "@/lib/session";
+import { cancelEmission, queueEmission, retryPendingEmissions, usePendingEmissions } from "@/lib/sunat/pending";
 import type { SessionGroup } from "@/lib/receipts";
-import { type EmittedDoc, abrirComprobante, anularComprobante, documentosDe, emitirComprobante } from "@/lib/sunat/client";
+import { type EmittedDoc, abrirComprobante, anularComprobante, documentosDe, emitirComprobante, itemsOf } from "@/lib/sunat/client";
 import type { CustomerDocType } from "@/lib/sunat/types";
 import { toast } from "@/lib/toast";
 
@@ -25,6 +28,9 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
   const [docNo, setDocNo] = useState("");
   const [name, setName] = useState(defaultName);
   const code = group.code;
+  const { offline } = useOffline();
+  const pendingAll = usePendingEmissions();
+  const pending = pendingAll.find((p) => p.paymentNo === group.code && p.clinicId === getCtx()?.clinicId);
   const reload = useCallback(() => documentosDe(code).then(setDocs).catch(() => {}), [code]);
   useEffect(() => { if (isRemote) void reload(); }, [reload]);
   if (!isRemote || (!group.lines.length && !docs.length)) return null;
@@ -35,14 +41,24 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
   const docType: CustomerDocType = kind === "01" ? "6" : docNo.length === 8 ? "1" : docNo ? "4" : "0";
 
   const show = (d: EmittedDoc) => void abrirComprobante(d.serie, d.numero).then((ok) => { if (!ok) toast("Permite ventanas emergentes para ver el comprobante"); }).catch((e) => toast((e as Error).message));
+  const customer = () => ({ docType, docNo: docNo || "-", name: name.trim() || "CLIENTES VARIOS" });
+  /** Sin internet: el comprobante se guarda en este equipo y se emite solo al volver la conexión (con la fecha de hoy del cobro). */
+  async function saveForLater() {
+    const ctx = getCtx();
+    if (!ctx) return toast("Inicia sesión para guardar el comprobante");
+    await queueEmission({ paymentNo: code, clinicId: ctx.clinicId, userId: sessionStore.get()?.userId ?? "", type: kind, customer: customer(), items: itemsOf(group), at: new Date().toISOString() });
+    toast("Guardado: el comprobante se emitirá al volver el internet");
+    setOpen(false);
+  }
   async function send() {
+    if (offline) return void saveForLater();
     setBusy(true);
     try {
-      const r = await emitirComprobante(group, kind, { docType, docNo: docNo || "-", name: name.trim() || "CLIENTES VARIOS" });
+      const r = await emitirComprobante(group, kind, customer());
       toast(r.accepted ? `${r.serie}-${r.numero} aceptado por SUNAT` : `SUNAT rechazó el comprobante: ${r.description}`);
       setOpen(false);
       await reload();
-    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+    } catch (e) { if (isNetworkError(e)) await saveForLater(); else toast((e as Error).message); } finally { setBusy(false); }
   }
   async function annul(d: EmittedDoc) {
     if (!window.confirm(`¿Anular ${d.serie}-${d.numero} con una nota de crédito por el total? No se puede deshacer.`)) return;
@@ -60,13 +76,20 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
         <div key={d.serie + d.numero} role="note" style={{ fontSize: 13, padding: "8px 12px", borderRadius: 10, background: "var(--success-bg)", color: "var(--success-fg)", fontWeight: 700, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <span>{NAME[d.doc_type]} {d.serie}-{d.numero} · aceptada</span>
           <button type="button" onClick={() => show(d)} style={link}>Ver e imprimir</button>
-          {isAdmin && d === active && <button type="button" disabled={busy} onClick={() => void annul(d)} style={{ ...link, color: "var(--error-fg)" }}>Anular</button>}
+          {isAdmin && d === active && !offline && <button type="button" disabled={busy} onClick={() => void annul(d)} style={{ ...link, color: "var(--error-fg)" }}>Anular</button>}
         </div>
       ))}
-      {!active && group.lines.length > 0 && !open && (
-        <button type="button" onClick={() => setOpen(true)} style={{ cursor: "pointer", border: 0, padding: 13, minHeight: 48, borderRadius: 12, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Emitir boleta / factura electrónica</button>
+      {pending && !active && (
+        <div role="note" style={{ fontSize: 13, padding: "8px 12px", borderRadius: 10, background: "var(--warning-bg)", color: "var(--warning-fg)", fontWeight: 700, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <span>{pending.type === "01" ? "Factura" : "Boleta"} pendiente de emitir · {pending.customer.name}{pending.error ? ` · no se pudo: ${pending.error}` : offline ? " · se emitirá al volver el internet" : " · emitiendo…"}</span>
+          {pending.error && <button type="button" onClick={() => void retryPendingEmissions()} style={link}>Reintentar</button>}
+          <button type="button" onClick={() => { if (window.confirm("¿Cancelar el comprobante pendiente? No se emitirá.")) void cancelEmission(code); }} style={{ ...link, color: "var(--error-fg)" }}>Cancelar</button>
+        </div>
       )}
-      {open && !active && (
+      {!active && !pending && group.lines.length > 0 && !open && (
+        <button type="button" onClick={() => setOpen(true)} style={{ cursor: "pointer", border: 0, padding: 13, minHeight: 48, borderRadius: 12, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>{offline ? "Guardar boleta / factura para emitir al volver el internet" : "Emitir boleta / factura electrónica"}</button>
+      )}
+      {open && !active && !pending && (
         <div style={{ display: "grid", gap: 8, padding: 12, borderRadius: 12, boxShadow: "inset 0 0 0 1px var(--line)" }}>
           <select value={kind} onChange={(e) => setKind(e.target.value as "03" | "01")} style={field} aria-label="Tipo de comprobante">
             <option value="03">Boleta</option><option value="01">Factura (exige RUC)</option>
@@ -74,7 +97,7 @@ export default function EmitirSunat({ group, defaultName }: { group: SessionGrou
           <input value={docNo} onChange={(e) => setDocNo(e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={11} placeholder={kind === "01" ? "RUC (11 dígitos)" : "DNI (opcional hasta S/ 700)"} style={field} />
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre o razón social" style={field} />
           <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" disabled={busy} onClick={() => void send()} style={{ flex: 1, cursor: "pointer", border: 0, padding: 12, minHeight: 44, borderRadius: 10, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontFamily: "inherit" }}>{busy ? "Enviando a SUNAT…" : "Emitir"}</button>
+            <button type="button" disabled={busy} onClick={() => void send()} style={{ flex: 1, cursor: "pointer", border: 0, padding: 12, minHeight: 44, borderRadius: 10, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontFamily: "inherit" }}>{busy ? "Enviando a SUNAT…" : offline ? "Guardar para después" : "Emitir"}</button>
             <button type="button" disabled={busy} onClick={() => setOpen(false)} style={{ cursor: "pointer", border: 0, padding: "12px 16px", borderRadius: 10, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", fontFamily: "inherit" }}>Cancelar</button>
           </div>
         </div>

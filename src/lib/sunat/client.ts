@@ -3,26 +3,30 @@ import { getClient } from "../backend/client";
 import { getCtx } from "../backend/sync";
 import type { Customer, DocType, Item } from "./types";
 import type { SessionGroup } from "../receipts";
+import { EmitError, type EmitResult } from "./pending-core";
 
-export interface EmitResponse { serie: string; numero: number; accepted: boolean; description: string }
+export type EmitResponse = EmitResult;
 
 /** Líneas del comprobante a partir de los cobros vigentes de una cita. */
 export const itemsOf = (g: SessionGroup): Item[] => g.lines.map((p) => ({ description: p.concept, qty: 1, unitPrice: p.amount }));
 
-/** Pide al servidor emitir el comprobante electrónico de una sesión de cobro. Lanza Error con el motivo si falla. */
-export async function emitirComprobante(g: SessionGroup, type: DocType, customer: Customer): Promise<EmitResponse> {
+/** Pide al servidor emitir un comprobante electrónico. Lanza EmitError (con el estado HTTP) si el servidor lo rechaza. `issuedAt`: instante del cobro hecho sin internet. */
+export async function emitirPayload(p: { type: DocType; paymentNo: string; customer: Customer; items: Item[]; issuedAt?: string }): Promise<EmitResponse> {
   const ctx = getCtx();
   const { data } = await getClient().auth.getSession();
   if (!ctx || !data.session) throw new Error("Inicia sesión para emitir comprobantes");
   const res = await fetch("/api/sunat/emitir", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-    body: JSON.stringify({ clinicId: ctx.clinicId, type, paymentNo: g.code, customer, items: itemsOf(g) }),
+    body: JSON.stringify({ clinicId: ctx.clinicId, ...p }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? "No se pudo emitir el comprobante");
+  if (!res.ok) throw new EmitError(body.error ?? "No se pudo emitir el comprobante", res.status);
   return body as EmitResponse;
 }
+
+/** Pide al servidor emitir el comprobante electrónico de una sesión de cobro. */
+export const emitirComprobante = (g: SessionGroup, type: DocType, customer: Customer, issuedAt?: string): Promise<EmitResponse> => emitirPayload({ type, paymentNo: g.code, customer, items: itemsOf(g), ...(issuedAt ? { issuedAt } : {}) });
 
 /** Abre la representación impresa (con QR) en una ventana lista para imprimir. Devuelve false si el navegador bloqueó la ventana. */
 export async function abrirComprobante(serie: string, numero: number): Promise<boolean> {

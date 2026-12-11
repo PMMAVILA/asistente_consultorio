@@ -2,17 +2,12 @@ import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
 import { loadSunatConfig } from "@/lib/sunat/config";
 import { serieFor } from "@/lib/sunat/series";
+import { emissionStamp } from "@/lib/sunat/dates";
 import { type Customer, type Item, SunatError, emitir } from "@/lib/sunat";
 
 export const runtime = "nodejs";
 
-interface Body { clinicId: string; type: "01" | "03"; paymentNo?: string; customer: Customer; items: Item[] }
-
-/** Hora de Lima (UTC-5, sin horario de verano). */
-function limaNow() {
-  const d = new Date(Date.now() - 5 * 3600_000).toISOString();
-  return { date: d.slice(0, 10), time: d.slice(11, 19) };
-}
+interface Body { clinicId: string; type: "01" | "03"; paymentNo?: string; customer: Customer; items: Item[]; /** instante del cobro hecho sin internet: se usa como fecha de emisión si no pasaron más de 3 días */ issuedAt?: string }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -41,7 +36,7 @@ export async function POST(req: Request) {
   const { data: numero, error: nerr } = await db.rpc("sunat_next_number", { p_clinic: body.clinicId, p_serie: serie });
   if (nerr || typeof numero !== "number") return json({ error: "No se pudo reservar el correlativo" }, 403);
 
-  const { date, time } = limaNow();
+  const { date, time } = emissionStamp(Date.now(), body.issuedAt);
   const comp = { type: body.type, serie, numero, date, time, customer: body.customer, items: body.items };
   const key = { clinic_id: body.clinicId, serie, numero };
   const base = { ...key, doc_type: body.type, payment_no: body.paymentNo ?? null, customer_doc: body.customer.docNo, customer_name: body.customer.name, customer_doc_type: body.customer.docType, issued_on: date, issued_time: time, items: body.items, env: cfg.cred.env, created_by: u.user.id };

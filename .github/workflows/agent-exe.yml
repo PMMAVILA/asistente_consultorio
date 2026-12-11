@@ -1,0 +1,36 @@
+# Genera el instalador de Windows del agente de DentAssist (.exe). El resultado se descarga en la pestaña Actions → la ejecución → Artifacts.
+name: Instalador del agente (Windows)
+
+on:
+  push:
+    branches: [claude/nifty-carson-2jtoew]
+    paths: ["agent/**", ".github/workflows/agent-exe.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dentassist-agente-windows
+          path: |
+            agent/dist/*.exe
+            agent/dist/latest.yml
+            agent/dist/*.blockmap
+          if-no-files-found: error
