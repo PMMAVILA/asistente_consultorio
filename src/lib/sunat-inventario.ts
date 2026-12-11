@@ -4,6 +4,8 @@
  * Fuente: Resolución de Superintendencia N.° 234-2006/SUNAT, anexo de tablas.
  */
 export const TABLA5: Record<string, string> = { "01": "MERCADERÍA", "02": "PRODUCTO TERMINADO", "03": "MATERIAS PRIMAS Y AUXILIARES - MATERIALES", "04": "ENVASES Y EMBALAJES", "05": "SUMINISTROS DIVERSOS", "99": "OTROS (ESPECIFICAR)" };
+/** Unidades de medida del inventario (la misma lista en Inventario y en Egresos). */
+export const UNITS = ["unid.", "cajas", "paquetes", "frascos", "pares", "g", "kg", "ml", "L"] as const;
 export const TIPOS_EXISTENCIA = ["05", "03", "01", "99"] as const;
 export type TipoExistencia = (typeof TIPOS_EXISTENCIA)[number];
 export const TIPO_EXISTENCIA_DEFECTO: TipoExistencia = "05";

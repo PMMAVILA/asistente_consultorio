@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { MONTHS_LONG, labelLong, labelShort, todayISO } from "@/lib/dates";
 import { DOC_TYPES, EXPENSE_CATEGORIES, type DocType, type Expense, type ExpenseKind, type ExpenseLine, addExpense, expensesStore, needsEvidence, setEvidence, lineTotal, linesTotal, liveExpenses, restoreExpense, sumExpenses, voidExpense } from "@/lib/expenses";
+import { UNITS } from "@/lib/sunat-inventario";
 import { useToday } from "@/lib/hooks";
 import { type InvItem, money0, useMod } from "@/lib/mod";
 import { PAY_METHODS, type PayMethod } from "@/lib/payments";
@@ -55,7 +56,7 @@ export function Egresos() {
 }
 
 interface LineState { key: number; src: "Del inventario" | "Producto nuevo"; inv: string[]; name: string; u: string; qty: string; cost: string }
-const newLine = (key: number): LineState => ({ key, src: "Del inventario", inv: [], name: "", u: "", qty: "", cost: "" });
+const newLine = (key: number): LineState => ({ key, src: "Del inventario", inv: [], name: "", u: UNITS[0], qty: "", cost: "" });
 const num = (v: string) => parseFloat(v.replace(",", "."));
 
 function NewExpense({ onDone }: { onDone: () => void }) {
@@ -118,7 +119,7 @@ function NewExpense({ onDone }: { onDone: () => void }) {
               <ChipField label="Producto" value={l.src} options={["Del inventario", "Producto nuevo"] as const} onChange={(src) => patchLine(l.key, { src })} />
               {l.src === "Del inventario"
                 ? <ListField label="Elige del inventario" value={l.inv} onChange={(inv) => patchLine(l.key, { inv })} items={items} maxShown={6} hint="Escribe parte del nombre" />
-                : (<><TextField label="Nombre del producto nuevo" value={l.name} onChange={(v) => patchLine(l.key, { name: v })} /><TextField label="Unidad (caja, frasco, unidad…)" value={l.u} onChange={(v) => patchLine(l.key, { u: v })} /></>)}
+                : (<><TextField label="Nombre del producto nuevo" value={l.name} onChange={(v) => patchLine(l.key, { name: v })} /><ChipField label="Unidad de medida" value={(l.u || UNITS[0]) as (typeof UNITS)[number]} options={UNITS} onChange={(u) => patchLine(l.key, { u })} /></>)}
               <TextField label="Cantidad comprada" value={l.qty} num onChange={(v) => patchLine(l.key, { qty: v })} />
               <TextField label="Costo por unidad (S/)" value={l.cost} num onChange={(v) => patchLine(l.key, { cost: v })} />
               <span className="tnum" style={{ fontSize: 13, color: "var(--ink-500)" }}>Subtotal: <b style={{ color: "var(--ink-900)" }}>{money0(lineTotal({ qty: num(l.qty) || 0, unitCost: num(l.cost) || 0 }))}</b></span>

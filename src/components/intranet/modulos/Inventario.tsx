@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { kardexAbrir } from "@/lib/kardex-nav";
 import { valorizado, withKardex } from "@/lib/kardex";
-import { TABLA5, type TipoExistencia, TIPOS_EXISTENCIA, TIPO_EXISTENCIA_DEFECTO, docDeCompra } from "@/lib/sunat-inventario";
+import { UNITS, TABLA5, type TipoExistencia, TIPOS_EXISTENCIA, TIPO_EXISTENCIA_DEFECTO, docDeCompra } from "@/lib/sunat-inventario";
 import { todayISO } from "@/lib/dates";
 import { type InvItem, modStore, saveMod, uid, useMod } from "@/lib/mod";
 import { diffDays } from "@/lib/dates";
@@ -16,7 +16,6 @@ import { BulkMaterials } from "./BulkMaterials";
 import { GuiaExistencias } from "./GuiaExistencias";
 import { Actions, ChipField, E, Field, G, ModuleLayout, type Row, TextField, SheetSub, W } from "./kit";
 
-const UNITS = ["unid.", "cajas", "paquetes", "frascos", "pares", "g", "kg", "ml", "L"] as const;
 const FILTERS = ["Todos", "Stock bajo", "Por vencer"];
 type Sel = null | { mode: "new" } | { mode: "bulk" } | { id: string };
 
