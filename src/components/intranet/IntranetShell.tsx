@@ -1,5 +1,7 @@
 "use client";
-import { rolesLabel, rolesOf } from "@/lib/roles";
+import { hasRole, rolesLabel, rolesOf } from "@/lib/roles";
+import { useCertAlert } from "@/lib/sunat/cert-alert";
+import { certExpiryText } from "@/lib/sunat/cert-expiry";
 import Link from "next/link";
 import OfflineBanner from "./OfflineBanner";
 import { usePathname, useRouter } from "next/navigation";
@@ -68,6 +70,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
     if (drawer) drawerRef.current?.querySelector<HTMLElement>("a,button")?.focus();
   }, [drawer]);
 
+  const cert = useCertAlert(Boolean(user) && hasRole(user, "Administrador"));
   if (!mounted || !user) return null;
 
   const items = NAV.filter((n) => !n.module || canAccess(perms, rolesOf(user), n.module));
@@ -81,6 +84,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const delays = delayAlerts(appts, today, nowMin);
   // Solo hay aviso (y punto rojo) cuando algo requiere atención.
   const notices: [IconName, string, string, string, string][] = [
+    ...(cert ? [["triangle-alert", cert.level === "pronto" ? "var(--warning-fg)" : "var(--error-fg)", certExpiryText(cert).title, certExpiryText(cert).sub, "/intranet/modulos/configuracion"] as [IconName, string, string, string, string]] : []),
     ...delays.map((d): [IconName, string, string, string, string] => ["clock", "var(--warning-fg)", `Demora: ${d.current.p} sigue en atención`, `Próximo: ${d.next.p}`, "/intranet/agenda"]),
     ...(low.length ? [["package", "var(--error-fg)", `${low.length} ${low.length === 1 ? "producto con stock bajo" : "productos con stock bajo"}`, low.slice(0, 2).map((i) => i.n).join(", "), "/intranet/modulos/inventario"] as [IconName, string, string, string, string]] : []),
     ...(owedCount ? [["wallet", "var(--warning-fg)", `${owedCount} ${owedCount === 1 ? "cuenta por cobrar" : "cuentas por cobrar"}`, "Tratamientos con saldo pendiente", "/intranet/modulos/finanzas"] as [IconName, string, string, string, string]] : []),

@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import { ago, fetchServers, silentServers } from "@/lib/backend/server-status";
+import { useCertAlert } from "@/lib/sunat/cert-alert";
+import { certExpiryText } from "@/lib/sunat/cert-expiry";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { agendaStore } from "@/lib/agenda-store";
 import { STATUS_LABEL, hm, type ApptStatus } from "@/lib/agenda";
@@ -75,7 +77,9 @@ export default function Inicio() {
     { l: "Ingresos cobrados", v: money(paid), sub: "Mes en curso", h: M + "finanzas", show: can("Finanzas") },
     { l: "Stock bajo", v: String(low.length), sub: low.length ? low.slice(0, 2).map((i) => i.n).join(", ") : "Todo en orden", c: low.length ? "var(--error-fg)" : undefined, h: M + "inventario", show: can("Inventario") },
   ].filter((k) => k.show);
+  const cert = useCertAlert(isAdmin);
   const alertsAll: { t: string; sub: string; h: string; icon: IconName; c: string; show: boolean }[] = [
+    ...(cert ? [{ ...certExpiryText(cert), t: certExpiryText(cert).title, h: "/intranet/modulos/configuracion", icon: "triangle-alert" as IconName, c: cert.level === "pronto" ? "var(--warning-fg)" : "var(--error-fg)", show: true }] : []),
     ...silent.map((x) => ({ t: `El servidor «${x.name}» no avisa ${ago(x.ms)}`, sub: "Puede estar apagado o sin internet: revisa la laptop (Configuración → Respaldo → Servidor físico)", h: "/intranet/modulos/configuracion", icon: "triangle-alert" as IconName, c: "var(--error-fg)", show: true })),
     { t: `${low.length} productos con stock bajo`, sub: "Revisa el inventario y pide a proveedor", h: M + "inventario", icon: "package", c: "var(--error-fg)", show: can("Inventario") && low.length > 0 },
     { t: `${owedCount} ${owedCount === 1 ? "cuenta por cobrar" : "cuentas por cobrar"} · ${money(pendTotal)}`, sub: "Tratamientos con saldo pendiente: registra el pago desde Finanzas", h: M + "finanzas", icon: "wallet", c: "var(--warning-fg)", show: can("Finanzas") && owedCount > 0 },
