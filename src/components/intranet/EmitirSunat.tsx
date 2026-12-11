@@ -1,6 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
+import { modStore } from "@/lib/mod";
+import { hasRole } from "@/lib/roles";
+import { currentUser, sessionStore } from "@/lib/session";
 import type { SessionGroup } from "@/lib/receipts";
 import { type EmittedDoc, abrirComprobante, anularComprobante, documentosDe, emitirComprobante } from "@/lib/sunat/client";
 import type { CustomerDocType } from "@/lib/sunat/types";
@@ -11,7 +14,10 @@ const link = { cursor: "pointer", background: "transparent", border: 0, padding:
 const NAME: Record<string, string> = { "01": "Factura", "03": "Boleta", "07": "Nota de crédito" };
 
 /** Emite, reimprime y anula (nota de crédito) la boleta o factura electrónica de los cobros de una cita. Solo con la base remota activa. */
-export default function EmitirSunat({ group, defaultName, isAdmin }: { group: SessionGroup; defaultName: string; isAdmin: boolean }) {
+export default function EmitirSunat({ group, defaultName }: { group: SessionGroup; defaultName: string }) {
+  const [session] = sessionStore.useStore();
+  const [mod] = modStore.useStore();
+  const isAdmin = hasRole(currentUser(session, mod), "Administrador");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [docs, setDocs] = useState<EmittedDoc[]>([]);
