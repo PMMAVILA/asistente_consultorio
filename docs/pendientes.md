@@ -118,3 +118,8 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Pestaña Archivos → «Subir el consentimiento firmado» (foto o PDF escaneado): se guarda con el nombre «Consentimiento firmado - Paciente - fecha» y se comprime como las demás fotos. Permite varias copias.
 - El encabezado de la ficha indica «Consentimiento firmado: fecha» o «Sin consentimiento firmado guardado».
 - Pendiente (si se quiere): exigir el consentimiento firmado antes de iniciar ciertos tratamientos; escanear con la cámara del celular desde la ficha.
+
+## Consentimiento obligatorio por servicio y cámara del celular — hecho (12 dic, en vista previa)
+- Servicios → cada servicio tiene «Consentimiento firmado antes de iniciar la atención: Exigir / No exigir». Si la cita es de un servicio que lo exige y el paciente no tiene copia firmada en Archivos, «Iniciar atención» avisa y pide confirmar para seguir (urgencias); si no confirma, abre la ficha del paciente. Lógica en `src/lib/consent.ts`.
+- Archivos del paciente: botones «Tomar foto con la cámara» y «Escanear consentimiento con la cámara» (abren la cámara trasera en el celular; en computadora abren el selector de archivos). Una foto por vez; para varias hojas se repite.
+- Pendiente (si se quiere): armar varias fotos en un solo PDF; marcar por defecto los servicios quirúrgicos (extracciones, implantes, endodoncia) cuando la clínica lo decida.

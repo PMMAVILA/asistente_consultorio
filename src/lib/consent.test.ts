@@ -33,3 +33,19 @@ describe("archivo del consentimiento firmado", () => {
     expect(isConsentFile("radiografia.jpg")).toBe(false);
   });
 });
+
+import { consentRequired, hasSignedConsent } from "./consent";
+describe("exigir consentimiento antes de atender", () => {
+  it("solo exige en los servicios marcados", () => {
+    const sv = [{ name: "Extracción", consent: true }, { name: "Limpieza" }, { name: "Blanqueamiento", consent: false }];
+    expect(consentRequired(sv, "Extracción")).toBe(true);
+    expect(consentRequired(sv, "Limpieza")).toBe(false);
+    expect(consentRequired(sv, "Blanqueamiento")).toBe(false);
+    expect(consentRequired(sv, "Otro")).toBe(false);
+  });
+  it("reconoce la copia firmada entre los archivos", () => {
+    expect(hasSignedConsent(undefined)).toBe(false);
+    expect(hasSignedConsent([{ n: "rx.jpg" }])).toBe(false);
+    expect(hasSignedConsent([{ n: "rx.jpg" }, { n: "Consentimiento firmado - Ana - 2026-12-12.pdf" }])).toBe(true);
+  });
+});
