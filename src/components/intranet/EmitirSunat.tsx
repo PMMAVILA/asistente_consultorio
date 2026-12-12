@@ -10,6 +10,7 @@ import { cancelEmission, queueEmission, retryPendingEmissions, usePendingEmissio
 import type { SessionGroup } from "@/lib/receipts";
 import { setVoided } from "@/lib/finance";
 import { money } from "@/lib/payments";
+import { CorregirPago } from "./PaymentFix";
 import { confirmarAnulacion } from "@/lib/sunat/void-guard";
 import { type EmittedDoc, abrirComprobante, anularComprobante, documentosDe, emitirComprobante, itemsOf, vigente } from "@/lib/sunat/client";
 import type { CustomerDocType } from "@/lib/sunat/types";
@@ -118,6 +119,7 @@ export default function EmitirSunat({ group, defaultName, anularCobro = false }:
           </div>
         </div>
       )}
+      <CorregirPago lines={group.lines} />
       {anularCobro && isAdmin && group.lines.length > 0 && (
         <button type="button" disabled={busy} onClick={() => void voidCobro()} style={{ cursor: "pointer", border: 0, padding: 13, minHeight: 48, borderRadius: 12, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--error-fg)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>Anular cobro · {money(group.total)}</button>
       )}
