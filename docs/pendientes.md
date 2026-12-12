@@ -113,3 +113,8 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Encabezado de la ficha: tipo y número de documento, edad y, en menores, «Apoderado: nombre (documento)» (en rojo si falta). También sale en la impresión de la historia clínica y del odontograma. En el listado se muestra el tipo del documento.
 - Pacientes antiguos: los 43 con DNI de 8 dígitos quedaron con tipo «DNI» (migración). Los que no tengan tipo muestran un aviso en la ficha para completarlo en Datos.
 - Consentimiento informado imprimible: botón «Consentimiento» en la ficha del paciente (`src/lib/consent.ts`). Lista los tratamientos pendientes del plan (o deja líneas en blanco), y si el paciente es menor firma el apoderado con sus datos; se bloquea si falta registrarlo. El texto es general: la clínica debe revisarlo con su asesor legal. Antes de eso el consentimiento de datos de la reserva web lo da quien reserva (para un menor, el apoderado que llena el formulario).
+
+## Copia del consentimiento firmado en los archivos del paciente — hecho (12 dic)
+- Pestaña Archivos → «Subir el consentimiento firmado» (foto o PDF escaneado): se guarda con el nombre «Consentimiento firmado - Paciente - fecha» y se comprime como las demás fotos. Permite varias copias.
+- El encabezado de la ficha indica «Consentimiento firmado: fecha» o «Sin consentimiento firmado guardado».
+- Pendiente (si se quiere): exigir el consentimiento firmado antes de iniciar ciertos tratamientos; escanear con la cámara del celular desde la ficha.

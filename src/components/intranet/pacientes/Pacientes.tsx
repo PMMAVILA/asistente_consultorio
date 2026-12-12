@@ -7,7 +7,7 @@ import { CloseBtn, Modal, btnOutline, btnPrimary, chipStyle, fieldStyle, labelSt
 import { agendaStore } from "@/lib/agenda-store";
 import MaterialsDialog from "../agenda/MaterialsDialog";
 import { inProgress } from "@/lib/attention";
-import { type PlanItem, addItems, qtyOf, qtyName, initialDue, anamnesisStore, emptyAnam, itemBalance, discountItems, payItem, planItems, plansStore, sessionPrice, suggestedPayment } from "@/lib/clinical";
+import { type PlanItem, addItems, qtyOf, qtyName, initialDue, anamnesisStore, emptyAnam, filesStore, itemBalance, discountItems, payItem, planItems, plansStore, sessionPrice, suggestedPayment } from "@/lib/clinical";
 import { useMediaQuery } from "@/lib/media-query";
 import { activeServices, initials, parsePrice, serviceSessions, useMedia } from "@/lib/media";
 import { matUseOf } from "@/lib/materials";
@@ -25,7 +25,7 @@ import { commitDiscount } from "@/lib/discounts";
 import { ageOn, docLine, guardianError, guardianLine, isMinorRecord } from "@/lib/age";
 import { docLabel, docTypeOf } from "@/lib/doc-types";
 import { useBrand } from "@/lib/brand";
-import { consentHtml } from "@/lib/consent";
+import { consentHtml, isConsentFile } from "@/lib/consent";
 import { Anamnesis } from "./Anamnesis";
 import AtencionBanner from "./AtencionBanner";
 import NewPatientDialog from "./NewPatientDialog";
@@ -45,6 +45,7 @@ export default function Pacientes() {
   const [patients] = patientsStore.useStore();
   const [anam] = anamnesisStore.useStore();
   const [plans] = plansStore.useStore();
+  const [files] = filesStore.useStore();
   const brand = useBrand();
   const [q, setQ] = useState("");
   const [selId, setSelId] = useState<number | null>(() => {
@@ -68,6 +69,7 @@ export default function Pacientes() {
   const curV = cur ? anam[cur.id]?.v : undefined;
   const curAge = curV?.fnac ? ageOn(curV.fnac, todayStr) : null;
   const curGuardian = guardianLine(curV, todayStr);
+  const consentSigned = cur ? (files[cur.id] ?? []).filter((f) => isConsentFile(f.n)).at(-1) : undefined;
   function printConsent() {
     if (!cur) return;
     const minor = !!curV && isMinorRecord(curV, todayStr);
@@ -137,6 +139,7 @@ export default function Pacientes() {
                     <div style={{ fontSize: 24, fontWeight: 800 }}>{cur.name}</div>
                     <div className="tnum" style={{ color: "var(--ink-500)", fontSize: 14 }}>{docLine(cur)}{curAge !== null ? ` · ${curAge} años` : ""} · {cur.phone || "sin celular"}{cur.email ? ` · ${cur.email}` : ""}</div>
                     {curGuardian && <div style={{ fontSize: 13, fontWeight: 700, color: curGuardian.endsWith("registrarlo") ? "var(--error-fg)" : "var(--ink-900)" }}>{curGuardian}</div>}
+                    <div style={{ fontSize: 12, fontWeight: 700, color: consentSigned ? "var(--success-fg, var(--ink-900))" : "var(--ink-500)" }}>{consentSigned ? `Consentimiento firmado: ${labelDate(consentSigned.date)}` : "Sin consentimiento firmado guardado"}</div>
                     {cur.dni && !docTypeOf(cur) && <div style={{ fontSize: 12, fontWeight: 700, color: "var(--warning-fg)" }}>Falta el tipo de documento: complétalo en la pestaña Datos.</div>}
                   </div>
                   {matTarget && !running && <button type="button" onClick={() => setMatsFor({ a: matTarget, finish: false })} style={{ cursor: "pointer", padding: "12px 16px", borderRadius: 12, border: 0, boxShadow: "inset 0 0 0 1.5px var(--brand-300, var(--line))", background: "transparent", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", fontFamily: "inherit" }}>Liquidar materiales</button>}

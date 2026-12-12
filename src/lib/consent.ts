@@ -39,3 +39,12 @@ button{margin-bottom:14px;padding:8px 16px;font-size:14px;cursor:pointer}@media 
 <div class="f">${sig}<div>Odontólogo responsable<br>(firma y sello)</div></div>
 </body></html>`;
 }
+
+const CONSENT_PREFIX = "Consentimiento firmado";
+/** Nombre con el que se guarda la copia firmada en los archivos del paciente: «Consentimiento firmado - Nombre - 2026-12-12.pdf». */
+export function consentFileName(patient: string, date: string, original: string, n = 1): string {
+  const ext = /\.([A-Za-z0-9]{2,5})$/.exec(original)?.[1]?.toLowerCase() ?? "pdf";
+  const who = patient.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+  return `${CONSENT_PREFIX} - ${who} - ${date}${n > 1 ? ` (${n})` : ""}.${ext}`;
+}
+export const isConsentFile = (name: string) => name.startsWith(CONSENT_PREFIX);

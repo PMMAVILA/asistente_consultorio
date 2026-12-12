@@ -21,3 +21,15 @@ describe("consentimiento informado", () => {
     expect(h).toContain('class="blank"');
   });
 });
+
+import { consentFileName, isConsentFile } from "./consent";
+describe("archivo del consentimiento firmado", () => {
+  it("arma el nombre con paciente, fecha y extensión", () => {
+    expect(consentFileName("Pedrito / Soto", "2026-12-12", "scan0001.JPG")).toBe("Consentimiento firmado - Pedrito Soto - 2026-12-12.jpg");
+    expect(consentFileName("Ana Díaz", "2026-12-12", "sin-extension", 2)).toBe("Consentimiento firmado - Ana Díaz - 2026-12-12 (2).pdf");
+  });
+  it("lo reconoce por el nombre", () => {
+    expect(isConsentFile("Consentimiento firmado - Ana - 2026-12-12.pdf")).toBe(true);
+    expect(isConsentFile("radiografia.jpg")).toBe(false);
+  });
+});

@@ -19,6 +19,7 @@ import { type Payment, money, paymentsStore } from "@/lib/payments";
 import { useBrand } from "@/lib/brand";
 import { type HistoryRow, historyRows, historyTotal } from "@/lib/clinical-history";
 import { docLine, guardianLine } from "@/lib/age";
+import { consentFileName, isConsentFile } from "@/lib/consent";
 import { openHistory } from "@/lib/clinical-history-open";
 import { useMediaQuery } from "@/lib/media-query";
 import { currentUser, sessionStore } from "@/lib/session";
@@ -350,7 +351,8 @@ export function TabArchivos({ p }: { p: Patient }) {
   const [busy, setBusy] = useState(false);
   const [shrink, setShrink] = useState(() => { try { return localStorage.getItem("da-shrink-files") !== "0"; } catch { return true; } });
   const toggleShrink = (v: boolean) => { setShrink(v); try { localStorage.setItem("da-shrink-files", v ? "1" : "0"); } catch { /* sin almacenamiento */ } };
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+  const consents = list.filter((f) => isConsentFile(f.n));
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>, consent = false) {
     const picked = Array.from(e.target.files ?? []);
     e.target.value = "";
     if (!picked.length) return;
@@ -358,7 +360,8 @@ export function TabArchivos({ p }: { p: Patient }) {
     let ok = 0, saved = 0;
     for (const orig of picked) {
       const c = shrink ? await compressImage(orig) : { file: orig, before: orig.size, after: orig.size, changed: false };
-      const f = c.file;
+      let f = c.file;
+      if (consent) f = new File([f], consentFileName(p.name, todayISO(), orig.name, consents.length + ok + 1), { type: f.type });
       const id = newId();
       const r = await saveFileBlob(p.id, id, f);
       if (!r.ok) { toast(`${orig.name}: ${r.error}`); continue; }
@@ -368,6 +371,7 @@ export function TabArchivos({ p }: { p: Patient }) {
       ok++;
     }
     setBusy(false);
+    if (ok && consent) return void toast("Consentimiento firmado guardado en los archivos del paciente");
     if (ok) toast(`${ok === 1 ? "Archivo agregado" : `${ok} archivos agregados`}${saved > 0 ? ` · se ahorraron ${sizeLabel(saved)} al comprimir` : ""}`);
   }
   function remove(f: PatientFile) {
@@ -382,6 +386,10 @@ export function TabArchivos({ p }: { p: Patient }) {
       <label style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 64, borderRadius: 14, border: "1.5px dashed var(--brand-300)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.6 : 1 }}>
         <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" onChange={(e) => void onFile(e)} disabled={busy} aria-label="Subir archivo" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
         <Icon name="upload" />{busy ? "Subiendo…" : "Subir radiografía, foto o documento (JPG, PNG, WebP o PDF · hasta 15 MB)"}
+      </label>
+      <label style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 52, padding: "0 12px", textAlign: "center", borderRadius: 14, border: "1.5px dashed var(--brand-300)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.6 : 1 }}>
+        <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" onChange={(e) => void onFile(e, true)} disabled={busy} aria-label="Subir consentimiento firmado" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
+        <Icon name="file-text" />{consents.length ? `Consentimiento firmado: ${consents.length} guardado${consents.length > 1 ? "s" : ""} · subir otra copia` : "Subir el consentimiento firmado (foto o PDF escaneado)"}
       </label>
       <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, lineHeight: 1.4 }}>
         <input type="checkbox" checked={shrink} onChange={(e) => toggleShrink(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
