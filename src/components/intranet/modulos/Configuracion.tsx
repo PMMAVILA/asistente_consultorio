@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import { createStaffCode, inviteStaff } from "@/lib/backend/auth";
 import ServerSheet from "./ServerSheet";
-import { CertSheet, EmisorSheet, SolSheet, facturacionRows } from "./FacturacionSunat";
+import { CertSheet, EmisorSheet, ListaSheet, SolSheet, facturacionRows } from "./FacturacionSunat";
 import { type ConfigStatus, fetchConfigStatus } from "@/lib/sunat/client";
 import { fetchServers, overallLevel, presence, type ServerRow } from "@/lib/backend/server-status";
 import { type StorageStatus, AVG_PHOTO, fetchStorageStatus, fmtBytes, meters, overall } from "@/lib/backend/storage-status";
@@ -126,6 +126,7 @@ export function Configuracion() {
     if (tab === 8 && fx) {
       const done = () => { setSel(null); loadFx(); };
       if (id === "fx:sol") { title = "Usuario y clave SOL"; panel = <SolSheet key={id} s={fx} onDone={done} />; }
+      else if (id === "fx:lista") { title = "Comprobantes emitidos"; panel = <ListaSheet key={id} s={fx} />; }
       else if (id === "fx:cert") { title = "Certificado digital"; panel = <CertSheet key={id} s={fx} onDone={done} />; }
       else { title = "Datos del emisor"; panel = <EmisorSheet key={id} s={fx} onDone={done} />; }
     }
