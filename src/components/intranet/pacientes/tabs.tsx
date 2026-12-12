@@ -11,13 +11,14 @@ import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
 import { modStore, useMod } from "@/lib/mod";
 import PendingTag from "@/components/intranet/PendingTag";
-import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, advance, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance, deleteNote, updateNote } from "@/lib/clinical";
+import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, advance, anamnesisStore, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance, deleteNote, updateNote } from "@/lib/clinical";
 import { newId } from "@/lib/ids";
 import { isISODate, labelDate, labelShort, todayISO } from "@/lib/dates";
 import { type Patient, patchPatient, samePatientName } from "@/lib/patients";
 import { type Payment, money, paymentsStore } from "@/lib/payments";
 import { useBrand } from "@/lib/brand";
 import { type HistoryRow, historyRows, historyTotal } from "@/lib/clinical-history";
+import { docLine, guardianLine } from "@/lib/age";
 import { openHistory } from "@/lib/clinical-history-open";
 import { useMediaQuery } from "@/lib/media-query";
 import { currentUser, sessionStore } from "@/lib/session";
@@ -147,7 +148,7 @@ export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean 
           <div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{rows.length} {rows.length === 1 ? "sesión registrada" : "sesiones registradas"} · aportes {money(total)}</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" onClick={() => { if (!openHistory({ clinic: brand.name, patient: { name: p.name, dni: p.dni }, rows })) toast("Permite ventanas emergentes para imprimir la historia"); }} style={outlineBtn}>Imprimir</button>
+          <button type="button" onClick={() => { if (!openHistory({ clinic: brand.name, patient: { name: p.name, dni: p.dni, doc: p.dni ? docLine(p) : "", guardian: guardianLine(anamnesisStore.get()[p.id]?.v, todayISO()) }, rows })) toast("Permite ventanas emergentes para imprimir la historia"); }} style={outlineBtn}>Imprimir</button>
           <button type="button" onClick={() => setAdding(!adding)} style={primaryBtn}>{adding ? "Cerrar" : "+ Registrar procedimiento"}</button>
         </div>
       </div>

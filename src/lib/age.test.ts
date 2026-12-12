@@ -40,3 +40,21 @@ describe("edad por fecha de nacimiento", () => {
     expect(boletaCustomer({ tipo: "1", dni: "", name: "Rosa Pérez" }, manual).error).toMatch(/documento del apoderado/);
   });
 });
+
+import { docLine, guardianLine } from "./age";
+describe("documento y apoderado en textos", () => {
+  it("docLine usa el tipo, lo infiere por 8 dígitos o avisa", () => {
+    expect(docLine({ dni: "12345678", docType: "1" })).toBe("DNI 12345678");
+    expect(docLine({ dni: "12345678" })).toBe("DNI 12345678");
+    expect(docLine({ dni: "X1234567", docType: "7" })).toBe("Pasaporte X1234567");
+    expect(docLine({ dni: "X1234567" })).toBe("Documento X1234567");
+    expect(docLine({ dni: "" })).toBe("sin documento");
+  });
+  it("guardianLine solo aparece en menores", () => {
+    const v = { fnac: "2016-05-05", apo_tipo: "1", apo_dni: "45678912", apo_nom: "Rosa Soto Pérez" };
+    expect(guardianLine(v, "2026-12-12")).toBe("Apoderado: Rosa Soto Pérez (DNI 45678912)");
+    expect(guardianLine({ fnac: "2016-05-05" }, "2026-12-12")).toBe("Apoderado: falta registrarlo");
+    expect(guardianLine({ ...v, fnac: "1990-01-01" }, "2026-12-12")).toBe("");
+    expect(guardianLine(undefined, "2026-12-12")).toBe("");
+  });
+});

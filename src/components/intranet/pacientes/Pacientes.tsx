@@ -22,6 +22,8 @@ import { todayISO } from "@/lib/dates";
 import DiscountSection, { useChargeDiscount } from "../DiscountSection";
 import { discountLines } from "@/lib/charge-discount";
 import { commitDiscount } from "@/lib/discounts";
+import { ageOn, docLine, guardianLine } from "@/lib/age";
+import { docTypeOf } from "@/lib/doc-types";
 import { Anamnesis } from "./Anamnesis";
 import AtencionBanner from "./AtencionBanner";
 import NewPatientDialog from "./NewPatientDialog";
@@ -59,6 +61,10 @@ export default function Pacientes() {
   const ql = q.trim().toLowerCase();
   const list = patients.filter((p) => !ql || `${p.name} ${p.dni} ${p.phone}`.toLowerCase().includes(ql));
   const cur = patients.find((p) => p.id === selId) ?? null;
+  const todayStr = todayISO();
+  const curV = cur ? anam[cur.id]?.v : undefined;
+  const curAge = curV?.fnac ? ageOn(curV.fnac, todayStr) : null;
+  const curGuardian = guardianLine(curV, todayStr);
   const showList = wide || view === "list";
   const showDetail = wide || view === "detail";
   const [mod] = modStore.useStore();
@@ -89,7 +95,7 @@ export default function Pacientes() {
                   <span style={{ width: 40, height: 40, borderRadius: "50%", background: "var(--brand-100)", color: "var(--brand-800)", fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{initials(p.name)}</span>
                   <div style={{ flex: 1, fontSize: 14, minWidth: 0 }}>
                     <b>{p.name}</b>
-                    <div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{p.dni || "sin DNI"} · {p.phone || "sin celular"}</div>
+                    <div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{p.dni ? docLine(p) : "sin documento"} · {p.phone || "sin celular"}</div>
                   </div>
                   {p.web && <span style={{ padding: "3px 8px", borderRadius: 999, background: "var(--info-bg)", color: "var(--info-fg)", fontSize: 12, fontWeight: 700 }}>Web</span>}
                 </button>
@@ -112,7 +118,9 @@ export default function Pacientes() {
                   <span style={{ width: 60, height: 60, borderRadius: "50%", background: "var(--brand-100)", color: "var(--brand-800)", fontSize: 21, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>{initials(cur.name)}</span>
                   <div style={{ flex: 1, minWidth: 180 }}>
                     <div style={{ fontSize: 24, fontWeight: 800 }}>{cur.name}</div>
-                    <div className="tnum" style={{ color: "var(--ink-500)", fontSize: 14 }}>DNI {cur.dni || "—"} · {cur.phone || "sin celular"}{cur.email ? ` · ${cur.email}` : ""}</div>
+                    <div className="tnum" style={{ color: "var(--ink-500)", fontSize: 14 }}>{docLine(cur)}{curAge !== null ? ` · ${curAge} años` : ""} · {cur.phone || "sin celular"}{cur.email ? ` · ${cur.email}` : ""}</div>
+                    {curGuardian && <div style={{ fontSize: 13, fontWeight: 700, color: curGuardian.endsWith("registrarlo") ? "var(--error-fg)" : "var(--ink-900)" }}>{curGuardian}</div>}
+                    {cur.dni && !docTypeOf(cur) && <div style={{ fontSize: 12, fontWeight: 700, color: "var(--warning-fg)" }}>Falta el tipo de documento: complétalo en la pestaña Datos.</div>}
                   </div>
                   {matTarget && !running && <button type="button" onClick={() => setMatsFor({ a: matTarget, finish: false })} style={{ cursor: "pointer", padding: "12px 16px", borderRadius: 12, border: 0, boxShadow: "inset 0 0 0 1.5px var(--brand-300, var(--line))", background: "transparent", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", fontFamily: "inherit" }}>Liquidar materiales</button>}
                   <Link href={`/intranet/agenda?nueva=${encodeURIComponent(cur.name)}`} style={{ padding: "12px 16px", borderRadius: 12, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontSize: 14, whiteSpace: "nowrap" }}>Nueva cita</Link>

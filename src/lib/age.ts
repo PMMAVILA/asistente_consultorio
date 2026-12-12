@@ -1,4 +1,4 @@
-import { type DocType, docError, isDocType } from "./doc-types";
+import { type DocType, docError, docLabel, docTypeOf, isDocType } from "./doc-types";
 
 /** Mayoría de edad: debajo de esta edad la ficha clínica exige los datos del apoderado. */
 export const ADULT_AGE = 18;
@@ -43,4 +43,18 @@ export function boletaCustomer<C extends { docType: string; docNo: string; name:
   if (!guardian) return { customer: manual, error: "" };
   const error = guardianError({ apo_tipo: guardian.tipo, apo_dni: guardian.dni, apo_nom: guardian.name });
   return error ? { customer: manual, error } : { customer: { docType: guardian.tipo as DocType, docNo: guardian.dni.trim().toUpperCase(), name: guardian.name.trim().replace(/\s+/g, " ") }, error: "" };
+}
+
+/** «DNI 12345678», «Pasaporte X123456»; si falta el tipo (registro antiguo) solo «Documento …»; sin número, «sin documento». */
+export function docLine(p: { docType?: string; dni: string }): string {
+  if (!(p.dni ?? "").trim()) return "sin documento";
+  return `${docLabel(docTypeOf(p)) || "Documento"} ${p.dni}`;
+}
+
+/** «Apoderado: Rosa Soto Pérez (DNI 45678912)» si la ficha es de un menor y tiene apoderado escrito; si es menor y falta, avisa; si es adulto, "". */
+export function guardianLine(v: Record<string, string> | undefined, today: string): string {
+  if (!v || !isMinorRecord(v, today)) return "";
+  const nm = (v.apo_nom ?? "").trim();
+  if (guardianError(v)) return "Apoderado: falta registrarlo";
+  return `Apoderado: ${nm} (${docLabel(v.apo_tipo)} ${(v.apo_dni ?? "").toUpperCase()})`;
 }

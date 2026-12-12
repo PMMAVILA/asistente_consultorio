@@ -4,11 +4,12 @@ import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Modal, btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
 import { useMediaQuery } from "@/lib/media-query";
-import { addNote, filesStore, odontogramStore } from "@/lib/clinical";
+import { addNote, anamnesisStore, filesStore, odontogramStore } from "@/lib/clinical";
 import { newId } from "@/lib/ids";
 import { odontogramPng } from "@/lib/odontogram-image";
 import { saveFileBlob, sizeLabel } from "@/lib/patient-files";
 import { labelShort, todayISO } from "@/lib/dates";
+import { docLine, guardianLine } from "@/lib/age";
 import { useMod } from "@/lib/mod";
 import {
   CATALOGO, COLOR_HEX, DEF, editarCuadro, recuadros, restablecerCuadro, type Chart, type Estado, type Finding, type Kind, type OdoV2, colorOf, desdeAnterior, emptyV2, copiar, fijar, isUpperTooth, nuevoId, observar, poner, puenteValido, quitar, reabrir, reiniciar, textoHallazgo, validTooth,
@@ -65,7 +66,7 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
       const nombre = cual === "initial" ? "inicial" : "evolución";
       const blob = await odontogramPng({
         svg: renderToStaticMarkup(<OdoChart items={ch.items} forPrint />), title: `ODONTOGRAMA ${cual === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}`,
-        subtitle: `${p.name}${p.dni ? " · DNI " + p.dni : ""} · ${motivo} · ${fechaCorta(todayISO())}`, lines: ch.items.map(textoHallazgo), spec: ch.spec,
+        subtitle: `${p.name}${p.dni ? " · " + docLine(p) : ""} · ${motivo} · ${fechaCorta(todayISO())}`, lines: ch.items.map(textoHallazgo), spec: ch.spec,
         obs: (ch.obs ?? []).map((x) => `${x.tooth ? "Pieza " + x.tooth + ": " : ""}${x.text}`), ...(expedicion ? { expedicion: fechaCorta(expedicion) } : {}),
       });
       const file = new File([blob], `Odontograma ${nombre} - ${motivo} - ${todayISO()}.png`, { type: "image/png" });
@@ -133,7 +134,8 @@ export function Odontograma({ p, onSaved }: { p: Patient; onSaved: () => void })
     if (!w) return toast("Permite ventanas emergentes para imprimir");
     const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
     const lines = ch.items.map(textoHallazgo);
-    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Odontograma · ${esc(p.name)}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#111}h1{font-size:18px;margin:0}.s{color:#555;font-size:13px;margin:2px 0 12px}svg{width:100%;height:auto}li{font-size:13px;margin:2px 0}.f{display:flex;gap:40px;margin-top:36px;font-size:12px}.f div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body><h1>ODONTOGRAMA ${cual === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}</h1><div class="s">${esc(p.name)}${p.dni ? " · DNI " + esc(p.dni) : ""}${ch.locked ? " · fijado el " + esc(labelShort(ch.locked.at.slice(0, 10))) : ""}</div>${svg}<p style="font-size:13px"><b>ESPECIFICACIONES:</b> ${esc(ch.spec) || "—"}</p><ul>${lines.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>${(ch.obs ?? []).length ? `<p style="font-size:13px"><b>OBSERVACIONES:</b></p><ul>${(ch.obs ?? []).map((x) => `<li>${x.tooth ? "Pieza " + x.tooth + ": " : ""}${esc(x.text)} <small>(${esc(labelShort(x.at.slice(0, 10)))}${x.by ? " · " + esc(x.by) : ""})</small></li>`).join("")}</ul>` : ""}<div class="f"><div>Odontólogo responsable (firma y sello)</div><div>Fecha de expedición: <b>${esc(fechaCorta(expedicion))}</b></div></div><script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`);
+    const apo = guardianLine(anamnesisStore.get()[p.id]?.v, todayISO());
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Odontograma · ${esc(p.name)}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#111}h1{font-size:18px;margin:0}.s{color:#555;font-size:13px;margin:2px 0 12px}svg{width:100%;height:auto}li{font-size:13px;margin:2px 0}.f{display:flex;gap:40px;margin-top:36px;font-size:12px}.f div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body><h1>ODONTOGRAMA ${cual === "initial" ? "INICIAL" : "· EVOLUCIÓN DEL TRATAMIENTO"}</h1><div class="s">${esc(p.name)}${p.dni ? " · " + esc(docLine(p)) : ""}${apo ? "<br>" + esc(apo) : ""}${ch.locked ? " · fijado el " + esc(labelShort(ch.locked.at.slice(0, 10))) : ""}</div>${svg}<p style="font-size:13px"><b>ESPECIFICACIONES:</b> ${esc(ch.spec) || "—"}</p><ul>${lines.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>${(ch.obs ?? []).length ? `<p style="font-size:13px"><b>OBSERVACIONES:</b></p><ul>${(ch.obs ?? []).map((x) => `<li>${x.tooth ? "Pieza " + x.tooth + ": " : ""}${esc(x.text)} <small>(${esc(labelShort(x.at.slice(0, 10)))}${x.by ? " · " + esc(x.by) : ""})</small></li>`).join("")}</ul>` : ""}<div class="f"><div>Odontólogo responsable (firma y sello)</div><div>Fecha de expedición: <b>${esc(fechaCorta(expedicion))}</b></div></div><script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`);
     w.document.close();
   }
   function imprimir(expedicion: string) {
