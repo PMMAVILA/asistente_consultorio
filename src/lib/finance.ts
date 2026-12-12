@@ -37,10 +37,12 @@ export function setVoided(p: Payment, voided: boolean) {
 }
 
 /** Corrige el monto y/o el método de un cobro ya registrado; si pertenece a un tratamiento del plan, su «pagado» se ajusta por la diferencia. */
-export function correctPayment(p: Payment, next: { amount: number; method: PayMethod }): { ok: true } | { ok: false; error: string } {
+export function correctPayment(p: Payment, next: { amount: number; method: PayMethod; concept?: string }): { ok: true } | { ok: false; error: string } {
   const amount = round2(next.amount);
   if (p.voided) return { ok: false, error: "El pago está anulado: restablécelo antes de corregirlo" };
   if (!(amount > 0)) return { ok: false, error: "El monto debe ser mayor a S/ 0 (si el pago no corresponde, anúlalo)" };
+  const concept = next.concept === undefined ? p.concept : next.concept.trim();
+  if (concept.length < 2) return { ok: false, error: "Escribe el concepto del pago" };
   if (p.itemId && p.patientId !== undefined) {
     const it = planItems(plansStore.get()[p.patientId]).find((x) => x.id === p.itemId);
     if (it) {
@@ -48,7 +50,7 @@ export function correctPayment(p: Payment, next: { amount: number; method: PayMe
       if (amount > max + 0.005) return { ok: false, error: `El pago supera el saldo del tratamiento (máximo ${money(max)})` };
     }
   }
-  paymentsStore.update((l) => l.map((x) => (x.id === p.id ? { ...x, amount, method: next.method } : x)));
+  paymentsStore.update((l) => l.map((x) => (x.id === p.id ? { ...x, amount, method: next.method, concept } : x)));
   const delta = round2(amount - p.amount);
   if (delta !== 0 && p.itemId && p.patientId !== undefined) {
     const pid = p.patientId, item = p.itemId;

@@ -50,6 +50,13 @@ describe("corregir y retornar pagos del plan", () => {
     expect(paymentsStore.get()[0]).toMatchObject({ amount: 70, method: "Yape" });
     expect(item().paid).toBe(150);
   });
+  it("corregir también cambia el concepto y no admite uno vacío", () => {
+    const p = pay(5, 100);
+    paymentsStore.set([p]);
+    expect(correctPayment(p, { amount: 100, method: "Efectivo", concept: "  Limpieza  " }).ok).toBe(true);
+    expect(paymentsStore.get()[0].concept).toBe("Limpieza");
+    expect(correctPayment(p, { amount: 100, method: "Efectivo", concept: " " }).ok).toBe(false);
+  });
   it("no deja corregir a un monto inválido, a más del saldo ni un pago anulado", () => {
     const p = pay(4, 100);
     paymentsStore.set([p]);

@@ -1,6 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type ConfigStatus, saveConfig } from "@/lib/sunat/client";
+import { type DocRow, DOC_NAME, comprobantesDelMes, resumen } from "@/lib/sunat/list";
+import { money } from "@/lib/payments";
+import { todayISO } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { Actions, E, Field, G, N, type Row, SheetSub, TextField, W } from "./kit";
 
@@ -18,6 +21,7 @@ export function facturacionRows(s: ConfigStatus | null): Row[] {
     { id: "fx:emisor", t: "Datos del emisor", sub: c.ruc ? `RUC ${c.ruc} · ${c.razonSocial}` : "RUC, razón social y entorno (pruebas o producción)", badge: c.ruc ? (c.env === "prod" ? "Producción" : "Pruebas") : "Falta", tone: !c.ruc ? E : c.env === "prod" ? G : W },
     { id: "fx:sol", t: "Usuario y clave SOL", sub: c.solUser ? `Usuario ${c.solUser}` : "Usuario secundario de SUNAT Operaciones en Línea", badge: c.hasSolPass ? "Guardada" : "Falta", tone: c.hasSolPass ? G : E },
     cert,
+    { id: "fx:lista", t: "Comprobantes emitidos", sub: "Lista por mes de boletas, facturas y notas de crédito, con Excel para tu contador", badge: "Ver", tone: N },
     ...(s.envFallback && !(c.ruc && c.hasSolPass && c.hasCert) ? [{ id: "fx:env", t: "Configuración del servidor", sub: "Mientras esto esté incompleto se usan los datos de prueba del servidor", badge: "En uso", tone: N } as Row] : []),
   ];
 }
@@ -97,6 +101,52 @@ export function CertSheet({ s, onDone }: { s: ConfigStatus; onDone: () => void }
       <TextField label="Contraseña del certificado" value={pass} onChange={setPass} type="password" />
       {!s.vaultReady && <SheetSub sub="El servidor aún no tiene la llave de cifrado: no se puede guardar. Avisa al responsable técnico." badge="No disponible" tone={E} />}
       <Actions items={[{ t: sv.busy ? "Validando…" : "Guardar certificado", kind: "p", icon: "save", off: sv.busy || !s.vaultReady, run: () => void upload() }]} />
+    </>
+  );
+}
+
+export function ListaSheet({ s }: { s: ConfigStatus }) {
+  const [month, setMonth] = useState(todayISO().slice(0, 7));
+  const [loaded, setLoaded] = useState<{ month: string; rows: DocRow[] } | null>(null);
+  const rows = loaded?.month === month ? loaded.rows : null;
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    comprobantesDelMes(month).then((r) => { if (alive) setLoaded({ month, rows: r }); }).catch((e) => { if (alive) { setLoaded({ month, rows: [] }); toast((e as Error).message); } });
+    return () => { alive = false; };
+  }, [month]);
+  const sum = rows ? resumen(rows) : null;
+  async function excel() {
+    if (!rows?.length) return;
+    setBusy(true);
+    try {
+      const { buildComprobantesWorkbook } = await import("@/lib/sunat/list-xlsx");
+      const blob = await buildComprobantesWorkbook({ clinic: s.stored.razonSocial, ruc: s.stored.ruc, month, rows });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `comprobantes-${month}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast("Excel descargado");
+    } catch { toast("No se pudo generar el Excel"); } finally { setBusy(false); }
+  }
+  return (
+    <>
+      <SheetSub sub="Comprobantes electrónicos emitidos desde DentAssist (series B001, F001, BC01, FC01). No aparecen en el listado «EB01» del portal SOL: aquí está el completo." />
+      <Field label="Mes">
+        <input type="month" aria-label="Mes" value={month} max={todayISO().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ height: 48, borderRadius: 12, border: 0, boxShadow: "inset 0 0 0 1px var(--line)", padding: "0 14px", fontSize: 16, background: "var(--surface)", color: "inherit", fontFamily: "inherit" }} />
+      </Field>
+      {sum && rows!.length > 0 && <SheetSub sub={`Ventas ${money(sum.ventas)} − notas de crédito ${money(sum.notas)} = neto ${money(sum.neto)}${sum.rechazados ? ` · ${sum.rechazados} rechazado(s)` : ""}`} />}
+      {rows === null && <SheetSub sub="Cargando…" />}
+      {rows?.length === 0 && <SheetSub sub="No hay comprobantes en este mes." />}
+      <div className="tnum" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+        {rows?.map((d) => (
+          <div key={d.serie + d.numero} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 10px", borderRadius: 10, boxShadow: "inset 0 0 0 1px var(--line)" }}>
+            <span style={{ minWidth: 0 }}><b>{d.serie}-{d.numero}</b> · {DOC_NAME[d.doc_type]}<br /><span style={{ color: "var(--ink-500)" }}>{d.issued_on?.split("-").reverse().join("/")} · {d.customer_name || "CLIENTES VARIOS"}{d.ref_serie ? ` · anula ${d.ref_serie}-${d.ref_numero}` : ""}</span></span>
+            <span style={{ textAlign: "right", whiteSpace: "nowrap" }}><b>{money(d.total)}</b><br /><span style={{ color: d.status === "aceptado" ? "var(--success-fg)" : d.status === "rechazado" ? "var(--error-fg)" : "var(--warning-fg)" }}>{d.status === "aceptado" ? "Aceptado" : d.status === "rechazado" ? "Rechazado" : "Pendiente"}</span></span>
+          </div>
+        ))}
+      </div>
+      <Actions items={[{ t: busy ? "Generando…" : "Descargar Excel del mes", kind: "p", icon: "download", off: busy || !rows?.length, run: () => void excel() }]} />
     </>
   );
 }
