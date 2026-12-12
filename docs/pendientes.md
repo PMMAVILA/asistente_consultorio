@@ -96,3 +96,8 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Vista de la cita (agenda): el bloque de materiales liquidados ahora es una tabla con material, cantidad, costo y costo total de la cita, con fecha de liquidación y la opción de deshacer.
 - Kardex: las salidas «Consumo en atención» (y su anulación) muestran el código de la cita en el detalle, también en la hoja impresa y en el Excel.
 - Pendiente: consumo automático según una «receta» de materiales por servicio.
+
+## Ficha clínica: edad y apoderado de menores — hecho (12 dic)
+- Historia inicial → Filiación: la edad se calcula sola con la fecha de nacimiento (años cumplidos, hora de Lima) y deja de ser editable cuando hay fecha; la fecha no puede ser futura. Sin fecha, la edad se sigue escribiendo a mano.
+- Si el paciente tiene menos de 18 años aparece la tarjeta «Apoderado (paciente menor de edad)» con DNI (8 dígitos) y nombres y apellidos completos (al menos dos palabras). Son obligatorios para marcar la historia como completada, y el avance de la historia lo señala como faltante. Se guardan en la propia historia (`apo_dni`, `apo_nom`). Lógica en `src/lib/age.ts` (+ pruebas).
+- Pendiente (si se quiere): mostrar el apoderado en el encabezado de la ficha y en el comprobante/consentimiento; exigir también para citas de menores creadas desde la agenda; aceptar carné de extranjería del apoderado.
