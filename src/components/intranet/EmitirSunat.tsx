@@ -14,6 +14,10 @@ import { CorregirPago } from "./PaymentFix";
 import { confirmarAnulacion } from "@/lib/sunat/void-guard";
 import { type EmittedDoc, abrirComprobante, anularComprobante, documentosDe, emitirComprobante, itemsOf, vigente } from "@/lib/sunat/client";
 import type { CustomerDocType } from "@/lib/sunat/types";
+import { anamnesisStore } from "@/lib/clinical";
+import { boletaCustomer, isMinorRecord } from "@/lib/age";
+import { todayISO } from "@/lib/dates";
+import { patientsStore } from "@/lib/patients";
 import { toast } from "@/lib/toast";
 
 const field = { padding: "10px 12px", minHeight: 44, borderRadius: 10, border: "1px solid var(--line)", fontFamily: "inherit", fontSize: 14, background: "var(--surface, #fff)", color: "inherit" } as const;
@@ -32,6 +36,11 @@ export default function EmitirSunat({ group, defaultName, anularCobro = false }:
   const [docNo, setDocNo] = useState("");
   const [name, setName] = useState(defaultName);
   const code = group.code;
+  // Boleta de un menor de edad: va a nombre de su apoderado (DNI y nombres de la historia inicial). La factura (RUC) no cambia.
+  const [patients] = patientsStore.useStore();
+  const [anams] = anamnesisStore.useStore();
+  const anam = anams[patients.find((x) => x.name === defaultName)?.id ?? -1];
+  const guardian = anam && isMinorRecord(anam.v, todayISO()) ? { tipo: (anam.v.apo_tipo ?? "").trim(), dni: (anam.v.apo_dni ?? "").trim(), name: (anam.v.apo_nom ?? "").trim() } : undefined;
   const { offline } = useOffline();
   const pendingAll = usePendingEmissions();
   const pending = pendingAll.find((p) => p.paymentNo === group.code && p.clinicId === getCtx()?.clinicId);
@@ -44,9 +53,15 @@ export default function EmitirSunat({ group, defaultName, anularCobro = false }:
   const docType: CustomerDocType = kind === "01" ? "6" : docNo.length === 8 ? "1" : docNo ? "4" : "0";
 
   const show = (d: EmittedDoc) => void abrirComprobante(d.serie, d.numero).then((ok) => { if (!ok) toast("Permite ventanas emergentes para ver el comprobante"); }).catch((e) => toast((e as Error).message));
-  const customer = () => ({ docType, docNo: docNo || "-", name: name.trim() || "CLIENTES VARIOS" });
+  const byGuardian = !!guardian && kind === "03";
+  const manual = { docType, docNo: docNo || "-", name: name.trim() || "CLIENTES VARIOS" };
+  const billed = boletaCustomer(byGuardian ? guardian : undefined, manual);
+  const guardianMissing = billed.error;
+  const customer = () => billed.customer;
+  const needGuardian = () => "Paciente menor de edad: " + guardianMissing.charAt(0).toLowerCase() + guardianMissing.slice(1) + " en su Historia inicial";
   /** Sin internet: el comprobante se guarda en este equipo y se emite solo al volver la conexión (con la fecha de hoy del cobro). */
   async function saveForLater() {
+    if (guardianMissing) return toast(needGuardian());
     const ctx = getCtx();
     if (!ctx) return toast("Inicia sesión para guardar el comprobante");
     await queueEmission({ paymentNo: code, clinicId: ctx.clinicId, userId: sessionStore.get()?.userId ?? "", type: kind, customer: customer(), items: itemsOf(group), at: new Date().toISOString() });
@@ -54,6 +69,7 @@ export default function EmitirSunat({ group, defaultName, anularCobro = false }:
     setOpen(false);
   }
   async function send() {
+    if (guardianMissing) return toast(needGuardian());
     if (offline) return void saveForLater();
     setBusy(true);
     try {
@@ -111,10 +127,17 @@ export default function EmitirSunat({ group, defaultName, anularCobro = false }:
           <select value={kind} onChange={(e) => setKind(e.target.value as "03" | "01")} style={field} aria-label="Tipo de comprobante">
             <option value="03">Boleta</option><option value="01">Factura (exige RUC)</option>
           </select>
-          <input value={docNo} onChange={(e) => setDocNo(e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={11} placeholder={kind === "01" ? "RUC (11 dígitos)" : "DNI (opcional hasta S/ 700)"} style={field} />
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre o razón social" style={field} />
+          {byGuardian && (
+            <div role="note" style={{ fontSize: 13, fontWeight: 600, padding: "8px 12px", borderRadius: 10, background: guardianMissing ? "var(--warning-bg)" : "var(--surface-2, var(--brand-50))", color: guardianMissing ? "var(--warning-fg)" : "var(--ink-700)" }}>
+              {guardianMissing
+                ? <>{defaultName} es menor de edad. {guardianMissing} en su Historia inicial para poder emitir la boleta.</>
+                : <>{defaultName} es menor de edad: la boleta se emite a nombre de su apoderado.</>}
+            </div>
+          )}
+          <input value={byGuardian ? guardian!.dni : docNo} readOnly={byGuardian} onChange={(e) => setDocNo(e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={11} placeholder={kind === "01" ? "RUC (11 dígitos)" : "DNI (opcional hasta S/ 700)"} aria-label={byGuardian ? "Documento del apoderado" : "Documento del cliente"} style={byGuardian ? { ...field, background: "var(--brand-50)", fontWeight: 700 } : field} />
+          <input value={byGuardian ? guardian!.name : name} readOnly={byGuardian} onChange={(e) => setName(e.target.value)} placeholder="Nombre o razón social" aria-label={byGuardian ? "Nombres del apoderado" : "Nombre o razón social"} style={byGuardian ? { ...field, background: "var(--brand-50)", fontWeight: 700 } : field} />
           <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" disabled={busy} onClick={() => void send()} style={{ flex: 1, cursor: "pointer", border: 0, padding: 12, minHeight: 44, borderRadius: 10, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontFamily: "inherit" }}>{busy ? "Enviando a SUNAT…" : offline ? "Guardar para después" : "Emitir"}</button>
+            <button type="button" disabled={busy || !!guardianMissing} onClick={() => void send()} style={{ flex: 1, cursor: "pointer", border: 0, padding: 12, minHeight: 44, borderRadius: 10, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontFamily: "inherit" }}>{busy ? "Enviando a SUNAT…" : offline ? "Guardar para después" : "Emitir"}</button>
             <button type="button" disabled={busy} onClick={() => setOpen(false)} style={{ cursor: "pointer", border: 0, padding: "12px 16px", borderRadius: 10, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", fontFamily: "inherit" }}>Cancelar</button>
           </div>
         </div>

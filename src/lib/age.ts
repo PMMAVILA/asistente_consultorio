@@ -1,3 +1,5 @@
+import { type DocType, docError, isDocType } from "./doc-types";
+
 /** Mayoría de edad: debajo de esta edad la ficha clínica exige los datos del apoderado. */
 export const ADULT_AGE = 18;
 
@@ -17,15 +19,28 @@ export function ageOn(birth: string, today: string): number | null {
 
 export const isMinor = (age: number | null): boolean => age !== null && age < ADULT_AGE;
 
-/** Datos del apoderado de un menor: DNI de 8 dígitos y nombres y apellidos completos (al menos dos palabras). Devuelve el mensaje de lo que falta, o "". */
+/** Datos del apoderado de un menor: tipo y número de documento válidos y nombres y apellidos completos (al menos dos palabras). Devuelve el mensaje de lo que falta, o "". */
 export function guardianError(v: Record<string, string>): string {
-  const dni = (v.apo_dni ?? "").trim();
   const words = (v.apo_nom ?? "").trim().split(/\s+/).filter((w) => w.length >= 2);
+  const doc = docError(v.apo_tipo, v.apo_dni ?? "");
   const out: string[] = [];
-  if (!/^\d{8}$/.test(dni)) out.push("el DNI del apoderado (8 dígitos)");
+  if (doc) out.push(isDocType(v.apo_tipo) ? "el documento del apoderado (" + doc.charAt(0).toLowerCase() + doc.slice(1) + ")" : "el tipo y número de documento del apoderado");
   if (words.length < 2) out.push("los nombres y apellidos completos del apoderado");
   return out.length ? "Falta " + out.join(" y ") : "";
 }
 
 /** ¿La ficha pertenece a un menor de edad según la fecha de nacimiento ingresada? */
-export const isMinorRecord = (v: Record<string, string>, today: string) => isMinor(ageOn(v.fnac ?? "", today));
+export function isMinorRecord(v: Record<string, string>, today: string): boolean {
+  const age = ageOn(v.fnac ?? "", today);
+  if (age !== null) return isMinor(age);
+  // Sin fecha de nacimiento válida: vale la edad escrita a mano.
+  const manual = /^\d{1,3}$/.test((v.edad ?? "").trim()) ? Number((v.edad ?? "").trim()) : null;
+  return isMinor(manual);
+}
+
+/** Cliente de una boleta: si el paciente es menor de edad (`guardian` presente) va el apoderado con su DNI; si faltan sus datos, `error` dice qué falta. Sin `guardian`, el cliente es el indicado a mano. */
+export function boletaCustomer<C extends { docType: string; docNo: string; name: string }>(guardian: { tipo: string; dni: string; name: string } | undefined, manual: C): { customer: C | { docType: DocType; docNo: string; name: string }; error: string } {
+  if (!guardian) return { customer: manual, error: "" };
+  const error = guardianError({ apo_tipo: guardian.tipo, apo_dni: guardian.dni, apo_nom: guardian.name });
+  return error ? { customer: manual, error } : { customer: { docType: guardian.tipo as DocType, docNo: guardian.dni.trim().toUpperCase(), name: guardian.name.trim().replace(/\s+/g, " ") }, error: "" };
+}

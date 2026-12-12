@@ -5,7 +5,10 @@ import { defineStore } from "./store";
 export interface Patient {
   id: number;
   name: string;
+  /** número de documento de identidad */
   dni: string;
+  /** tipo de documento: 1 DNI · 4 carné de extranjería · 7 pasaporte (en registros antiguos se deduce del número) */
+  docType?: "1" | "4" | "7";
   phone: string;
   email?: string;
   /** creado desde la reserva web */

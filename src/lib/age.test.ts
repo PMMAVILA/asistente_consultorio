@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageOn, guardianError, isMinor, isMinorRecord } from "./age";
+import { ageOn, boletaCustomer, guardianError, isMinor, isMinorRecord } from "./age";
 
 describe("edad por fecha de nacimiento", () => {
   it("cuenta años cumplidos, no días/365", () => {
@@ -21,11 +21,22 @@ describe("edad por fecha de nacimiento", () => {
     expect(isMinor(null)).toBe(false);
     expect(isMinorRecord({ fnac: "2010-05-01" }, "2026-12-12")).toBe(true);
     expect(isMinorRecord({}, "2026-12-12")).toBe(false);
+    expect(isMinorRecord({ edad: "9" }, "2026-12-12")).toBe(true); // sin fecha vale la edad escrita a mano
+    expect(isMinorRecord({ fnac: "1990-01-01", edad: "9" }, "2026-12-12")).toBe(false); // la fecha manda
   });
   it("el apoderado exige DNI de 8 dígitos y nombres completos", () => {
-    expect(guardianError({})).toMatch(/DNI.*y los nombres/);
-    expect(guardianError({ apo_dni: "1234567", apo_nom: "Rosa Pérez" })).toBe("Falta el DNI del apoderado (8 dígitos)");
-    expect(guardianError({ apo_dni: "12345678", apo_nom: "Rosa" })).toBe("Falta los nombres y apellidos completos del apoderado");
-    expect(guardianError({ apo_dni: "12345678", apo_nom: "Rosa Pérez Díaz" })).toBe("");
+    expect(guardianError({})).toMatch(/tipo y número de documento.*y los nombres/);
+    expect(guardianError({ apo_tipo: "1", apo_dni: "1234567", apo_nom: "Rosa Pérez" })).toBe("Falta el documento del apoderado (el DNI debe tener 8 dígitos)");
+    expect(guardianError({ apo_tipo: "1", apo_dni: "12345678", apo_nom: "Rosa" })).toBe("Falta los nombres y apellidos completos del apoderado");
+    expect(guardianError({ apo_dni: "12345678", apo_nom: "Rosa Pérez" })).toMatch(/tipo y número de documento/); // sin tipo no vale
+    expect(guardianError({ apo_tipo: "1", apo_dni: "12345678", apo_nom: "Rosa Pérez Díaz" })).toBe("");
+    expect(guardianError({ apo_tipo: "7", apo_dni: "AB123456", apo_nom: "Rosa Pérez" })).toBe(""); // pasaporte
+  });
+  it("la boleta de un menor sale con el DNI y los nombres del apoderado", () => {
+    const manual = { docType: "0", docNo: "-", name: "CLIENTES VARIOS" };
+    expect(boletaCustomer(undefined, manual)).toEqual({ customer: manual, error: "" });
+    expect(boletaCustomer({ tipo: "1", dni: "12345678", name: "  Rosa  Pérez Díaz " }, manual)).toEqual({ customer: { docType: "1", docNo: "12345678", name: "Rosa Pérez Díaz" }, error: "" });
+    expect(boletaCustomer({ tipo: "4", dni: "001234567", name: "Rosa Pérez" }, manual).customer).toMatchObject({ docType: "4", docNo: "001234567" }); // carné de extranjería
+    expect(boletaCustomer({ tipo: "1", dni: "", name: "Rosa Pérez" }, manual).error).toMatch(/documento del apoderado/);
   });
 });

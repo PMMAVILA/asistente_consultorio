@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { type Anamnesis as AnamData, HABITOS, RISKS, SUFRE, TXT_ACLAR, TXT_CIERRE, TXT_EGEN, TXT_ESTO, TXT_INICIO, VITALES, type YNQ, type TXTQ, addNote, anamProgress, anamnesisStore, derivedAlerts, emptyAnam, patchAnam } from "@/lib/clinical";
-import { ageOn, guardianError, isMinor } from "@/lib/age";
+import { ageOn, guardianError, isMinorRecord } from "@/lib/age";
+import { DOC_TYPES, type DocType, docError, docTypeOf, isDocType, normalizeDoc } from "@/lib/doc-types";
 import { todayISO } from "@/lib/dates";
 import { useDoctors } from "@/lib/doctors";
 import { type Patient, patchPatient } from "@/lib/patients";
@@ -18,7 +19,7 @@ export function Anamnesis({ p, onGoPlan }: { p: Patient; onGoPlan: () => void })
   const today = todayISO();
   const { pct, missing } = anamProgress(a, today);
   const age = ageOn(a.v.fnac ?? "", today);
-  const minor = isMinor(age);
+  const minor = isMinorRecord(a.v, today);
   const futureBirth = !!a.v.fnac && age === null;
   const apoErr = minor ? guardianError(a.v) : "";
   const derived = derivedAlerts(a);
@@ -111,7 +112,12 @@ export function Anamnesis({ p, onGoPlan }: { p: Patient; onGoPlan: () => void })
             {input("Nombre y apellido", p.name, (v) => patchPatient(p.id, { name: v }), { span: true })}
             {input(age !== null ? "Edad (años, calculada)" : "Edad (años)", age !== null ? String(age) : (a.v.edad ?? ""), (v) => setV("edad", v), { mode: "numeric", readOnly: age !== null })}
             {input("Dirección", a.v.dir ?? "", (v) => setV("dir", v), { span: true })}
-            {input("DNI", p.dni, (v) => patchPatient(p.id, { dni: v.replace(/\D/g, "").slice(0, 8) }), { mode: "numeric" })}
+            <label className={s.field}>Tipo de documento
+              <select value={docTypeOf(p) ?? ""} onChange={(e) => patchPatient(p.id, { docType: (e.target.value || undefined) as DocType | undefined, dni: normalizeDoc(e.target.value, p.dni) })} className={s.input} aria-invalid={!isDocType(docTypeOf(p))}>
+                <option value="">Elige…</option>{DOC_TYPES.map((d) => <option key={d.code} value={d.code}>{d.label}</option>)}
+              </select>
+            </label>
+            {input("Número de documento", p.dni, (v) => patchPatient(p.id, { dni: normalizeDoc(docTypeOf(p), v) }), { mode: docTypeOf(p) === "1" ? "numeric" : undefined, error: !!p.dni && !!docError(docTypeOf(p), p.dni) })}
             {input("Lugar de nacimiento", a.v.lugar ?? "", (v) => setV("lugar", v))}
             {input("Fecha de nacimiento", a.v.fnac ?? "", (v) => setV("fnac", v), { type: "date", max: today, error: futureBirth })}
             {input("Teléfono", a.v.telf ?? "", (v) => setV("telf", v))}
@@ -130,7 +136,12 @@ export function Anamnesis({ p, onGoPlan }: { p: Patient; onGoPlan: () => void })
         <>
           <div role="note" style={{ fontSize: 13, fontWeight: 600, color: "var(--warning-fg)", background: "var(--warning-bg)", padding: "8px 12px", borderRadius: 10 }}>El paciente tiene {age} {age === 1 ? "año" : "años"} (menor de 18). Registra al apoderado que firma y responde por la atención.</div>
           <div className={s.g2}>
-            {input("DNI del apoderado", a.v.apo_dni ?? "", (v) => setV("apo_dni", v.replace(/\D/g, "").slice(0, 8)), { mode: "numeric", error: !/^\d{8}$/.test(a.v.apo_dni ?? "") && !!(a.v.apo_dni ?? "") })}
+            <label className={s.field}>Tipo de documento del apoderado
+              <select value={a.v.apo_tipo ?? ""} onChange={(e) => patchAnam(p.id, { v: { ...a.v, apo_tipo: e.target.value, apo_dni: normalizeDoc(e.target.value, a.v.apo_dni ?? "") } })} className={s.input} aria-invalid={!isDocType(a.v.apo_tipo)}>
+                <option value="">Elige…</option>{DOC_TYPES.map((d) => <option key={d.code} value={d.code}>{d.label}</option>)}
+              </select>
+            </label>
+            {input("Número de documento del apoderado", a.v.apo_dni ?? "", (v) => setV("apo_dni", normalizeDoc(a.v.apo_tipo, v)), { mode: a.v.apo_tipo === "1" ? "numeric" : undefined, error: !!(a.v.apo_dni ?? "") && !!docError(a.v.apo_tipo, a.v.apo_dni ?? "") })}
             {input("Nombres y apellidos completos del apoderado", a.v.apo_nom ?? "", (v) => setV("apo_nom", v), { span: true, placeholder: "Nombres y apellidos tal como figuran en su DNI" })}
           </div>
           {apoErr && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 700 }}>{apoErr}. Es obligatorio para completar la historia.</div>}

@@ -1,5 +1,6 @@
 "use client";
 import { hasRole } from "@/lib/roles";
+import { DOC_TYPES, type DocType, docTypeOf, normalizeDoc } from "@/lib/doc-types";
 import ItemPayments from "../ItemPayments";
 import EmitirSunat from "../EmitirSunat";
 import PaymentFix from "../PaymentFix";
@@ -213,7 +214,12 @@ export function TabDatos({ p }: { p: Patient }) {
     <>
       <div className={s.g2}>
         {field("Nombre completo", p.name, (v) => patchPatient(p.id, { name: v }))}
-        {field("DNI", p.dni, (v) => patchPatient(p.id, { dni: v.replace(/\D/g, "").slice(0, 8) }))}
+        <label className={s.field}>Tipo de documento
+          <select value={docTypeOf(p) ?? ""} onChange={(e) => patchPatient(p.id, { docType: (e.target.value || undefined) as DocType | undefined, dni: normalizeDoc(e.target.value, p.dni) })} className={s.input} style={{ height: 46, fontSize: 15, borderRadius: 12, padding: "0 14px" }}>
+            <option value="">Elige…</option>{DOC_TYPES.map((d) => <option key={d.code} value={d.code}>{d.label}</option>)}
+          </select>
+        </label>
+        {field("Número de documento", p.dni, (v) => patchPatient(p.id, { dni: normalizeDoc(docTypeOf(p), v) }))}
         {field("Celular", p.phone, (v) => patchPatient(p.id, { phone: v }))}
         {field("Correo", p.email ?? "", (v) => patchPatient(p.id, { email: v }))}
         {field("Alertas médicas", p.alerts.join(", "), (v) => patchPatient(p.id, { alerts: v.split(",").map((x) => x.trim()).filter(Boolean) }))}

@@ -101,3 +101,9 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Historia inicial → Filiación: la edad se calcula sola con la fecha de nacimiento (años cumplidos, hora de Lima) y deja de ser editable cuando hay fecha; la fecha no puede ser futura. Sin fecha, la edad se sigue escribiendo a mano.
 - Si el paciente tiene menos de 18 años aparece la tarjeta «Apoderado (paciente menor de edad)» con DNI (8 dígitos) y nombres y apellidos completos (al menos dos palabras). Son obligatorios para marcar la historia como completada, y el avance de la historia lo señala como faltante. Se guardan en la propia historia (`apo_dni`, `apo_nom`). Lógica en `src/lib/age.ts` (+ pruebas).
 - Pendiente (si se quiere): mostrar el apoderado en el encabezado de la ficha y en el comprobante/consentimiento; exigir también para citas de menores creadas desde la agenda; aceptar carné de extranjería del apoderado.
+
+## Tipo de documento y apoderado obligatorio de menores — hecho (12 dic)
+- Registro de paciente (Pacientes y «Nueva cita»): obligatorio elegir tipo de documento (DNI, carné de extranjería o pasaporte) con validación por tipo, y fecha de nacimiento. Columna nueva `patients.doc_type` (migración `20261212100000_patients_doc_type.sql`, aplicada). También editable en Historia inicial y Datos.
+- Menor de 18: el apoderado (tipo y número de documento, nombres y apellidos completos) es obligatorio al registrar; «Iniciar atención» se bloquea sin esos datos.
+- Boleta de un menor: se emite al documento y nombre del apoderado (con su tipo de documento).
+- Pendiente: reserva web (`Reserva.tsx`) sigue pidiendo solo DNI y no maneja menores; mostrar apoderado en el encabezado de la ficha y en el consentimiento; completar el tipo de documento de pacientes antiguos (hoy se infiere DNI si tiene 8 dígitos).
