@@ -391,6 +391,14 @@ export function TabArchivos({ p }: { p: Patient }) {
         <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" onChange={(e) => void onFile(e, true)} disabled={busy} aria-label="Subir consentimiento firmado" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
         <Icon name="file-text" />{consents.length ? `Consentimiento firmado: ${consents.length} guardado${consents.length > 1 ? "s" : ""} · subir otra copia` : "Subir el consentimiento firmado (foto o PDF escaneado)"}
       </label>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {([["Tomar foto con la cámara", false], ["Escanear consentimiento con la cámara", true]] as const).map(([t, consent]) => (
+          <label key={t} style={{ position: "relative", ...iconBtn, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.6 : 1 }}>
+            <input type="file" accept="image/*" capture="environment" onChange={(e) => void onFile(e, consent)} disabled={busy} aria-label={t} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
+            <Icon name="camera" size={16} />{t}
+          </label>
+        ))}
+      </div>
       <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, lineHeight: 1.4 }}>
         <input type="checkbox" checked={shrink} onChange={(e) => toggleShrink(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
         <span>Comprimir las fotos antes de guardarlas (recomendado): pesan mucho menos y se ven igual en pantalla. Las más grandes se reducen a 2560 px. Los PDF no se modifican. Desmárcalo si necesitas la imagen original.</span>

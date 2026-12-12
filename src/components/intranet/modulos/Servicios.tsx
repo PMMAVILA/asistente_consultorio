@@ -68,7 +68,7 @@ export function Servicios() {
 }
 
 function ServForm({ rec, onDone }: { rec?: Service; onDone: () => void }) {
-  const [f, setF] = useState({ code: rec?.code ?? nextServiceCode(resolveMedia(mediaStore.get()).services), name: rec?.name ?? "", desc: rec?.desc ?? "", dur: String(rec?.dur ?? 30), price: rec?.price ?? "", sessions: String(rec?.sessions ?? 1), initial: rec?.initial ? String(rec.initial) : "", on: rec ? (rec.on !== false ? "Activo" : "Inactivo") : "Activo", web: (rec ? visOf(rec) : SERVICE_VIS[0]) as ServiceVis });
+  const [f, setF] = useState({ code: rec?.code ?? nextServiceCode(resolveMedia(mediaStore.get()).services), name: rec?.name ?? "", desc: rec?.desc ?? "", dur: String(rec?.dur ?? 30), price: rec?.price ?? "", sessions: String(rec?.sessions ?? 1), initial: rec?.initial ? String(rec.initial) : "", on: rec ? (rec.on !== false ? "Activo" : "Inactivo") : "Activo", web: (rec ? visOf(rec) : SERVICE_VIS[0]) as ServiceVis, consent: rec?.consent ? "Exigir" : "No exigir" });
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   function save() {
     if (!f.name.trim()) return toast("Indica el nombre");
@@ -78,7 +78,7 @@ function ServForm({ rec, onDone }: { rec?: Service; onDone: () => void }) {
     const code = f.code.trim().toUpperCase();
     if (!code) return toast("Indica el código");
     if (list.some((s) => s.id !== rec?.id && s.code?.toUpperCase() === code)) return toast(`El código ${code} ya lo usa otro servicio`);
-    const item: Service = { id: rec?.id ?? Math.max(0, ...list.map((s) => s.id)) + 1, code, name: f.name.trim(), desc: f.desc.trim(), price: f.price.trim(), sessions: Math.max(1, Math.round(Number(f.sessions)) || 1), ...(ini > 0 ? { initial: ini } : {}), dur: Math.max(15, Number(f.dur) || 30), on: f.on === "Activo", ...visFlags(f.web) };
+    const item: Service = { id: rec?.id ?? Math.max(0, ...list.map((s) => s.id)) + 1, code, name: f.name.trim(), desc: f.desc.trim(), price: f.price.trim(), sessions: Math.max(1, Math.round(Number(f.sessions)) || 1), ...(ini > 0 ? { initial: ini } : {}), dur: Math.max(15, Number(f.dur) || 30), on: f.on === "Activo", ...(f.consent === "Exigir" ? { consent: true } : {}), ...visFlags(f.web) };
     saveServices(rec ? list.map((s) => (s.id === rec.id ? item : s)) : [...list, item]);
     toast(rec ? "Servicio actualizado" : "Servicio creado");
     onDone();
@@ -94,6 +94,7 @@ function ServForm({ rec, onDone }: { rec?: Service; onDone: () => void }) {
       <TextField label="Pago inicial (S/, opcional · ej. ortodoncia)" value={f.initial} num onChange={(v) => set({ initial: v })} />
       {parsePrice(f.price) > 0 && <div className="tnum" style={{ fontSize: 13, color: "var(--ink-500)" }}>{parseFloat(f.initial) > 0 ? `Pago inicial ${money0(parseFloat(f.initial))} + ` : ""}cada sesión: {money0(sessionValue({ price: f.price, sessions: Number(f.sessions), initial: parseFloat(f.initial) || 0 }))} ({parseFloat(f.initial) > 0 ? `(${f.price} − ${f.initial})` : f.price} ÷ {Math.max(1, Math.round(Number(f.sessions)) || 1)})</div>}
       <ChipField label="Visibilidad para el paciente (el landing admite pocos servicios; la reserva, todos)" value={f.web} options={SERVICE_VIS} onChange={(web) => set({ web })} />
+      <ChipField label="Consentimiento firmado antes de iniciar la atención (se guarda en Archivos del paciente)" value={f.consent as "Exigir" | "No exigir"} options={["No exigir", "Exigir"] as const} onChange={(consent) => set({ consent })} />
       <ChipField label="Estado" value={f.on as "Activo" | "Inactivo"} options={["Activo", "Inactivo"] as const} onChange={(on) => set({ on })} />
       <Actions items={[
         { t: rec ? "Guardar cambios" : "Guardar servicio", run: save, kind: "p", icon: "save" },

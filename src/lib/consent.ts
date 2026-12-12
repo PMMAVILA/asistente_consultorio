@@ -48,3 +48,9 @@ export function consentFileName(patient: string, date: string, original: string,
   return `${CONSENT_PREFIX} - ${who} - ${date}${n > 1 ? ` (${n})` : ""}.${ext}`;
 }
 export const isConsentFile = (name: string) => name.startsWith(CONSENT_PREFIX);
+
+/** ¿El servicio de la cita exige consentimiento firmado antes de atender? (se busca por nombre en el catálogo) */
+export const consentRequired = (services: { name: string; consent?: boolean }[], serviceName: string): boolean =>
+  services.some((x) => x.name === serviceName && x.consent === true);
+/** ¿El paciente ya tiene guardada una copia del consentimiento firmado? */
+export const hasSignedConsent = (files: { n: string }[] | undefined): boolean => (files ?? []).some((f) => isConsentFile(f.n));
