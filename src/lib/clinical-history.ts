@@ -48,7 +48,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const money = (n: number) => "S/ " + n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 
 /** Historia clínica lista para imprimir, con las columnas del cuaderno: fecha, procedimiento, odontólogo y aportes. */
-export function historyHtml(i: { clinic: string; patient: { name: string; dni?: string }; rows: HistoryRow[]; date: (iso: string) => string; today: string }): string {
+export function historyHtml(i: { clinic: string; patient: { name: string; dni?: string; doc?: string; guardian?: string }; rows: HistoryRow[]; date: (iso: string) => string; today: string }): string {
   const body = i.rows.length
     ? i.rows.map((r) => `<tr><td class="f">${esc(i.date(r.note.date))}</td><td class="p">${esc(r.note.t)}${r.note.edited ? '<div class="e">(corregido)</div>' : ""}</td><td class="o">${esc(r.note.doc ?? "")}</td><td class="a">${r.aporte > 0 ? money(r.aporte) : ""}${r.src === "manual" && r.aporte > 0 ? '<div class="t">(anotado)</div>' : ""}${r.src === "cobros" ? `<div class="t">${esc([...new Set(r.pagos.map((p) => p.no))].join(", "))}</div>` : ""}</td></tr>`).join("")
     : '<tr><td colspan="4" style="text-align:center;color:#888;padding:24px">Sin registros todavía.</td></tr>';
@@ -61,7 +61,7 @@ td.f{white-space:nowrap;width:78px}td.p{white-space:pre-wrap;line-height:1.45}td
 tfoot td{font-weight:700;background:#f7f7f7}.foot{margin-top:14px;color:#888;font-size:11px}
 button{margin-bottom:14px;padding:8px 16px;font-size:14px;cursor:pointer}@media print{button{display:none}body{margin:10mm}tr{page-break-inside:avoid}}
 </style></head><body><button onclick="window.print()">Imprimir / guardar PDF</button>
-<h1>${esc(i.clinic)} · Historia clínica</h1><div class="sub">Paciente: <b>${esc(i.patient.name)}</b>${i.patient.dni ? ` · DNI ${esc(i.patient.dni)}` : ""}</div>
+<h1>${esc(i.clinic)} · Historia clínica</h1><div class="sub">Paciente: <b>${esc(i.patient.name)}</b>${i.patient.doc ? ` · ${esc(i.patient.doc)}` : i.patient.dni ? ` · DNI ${esc(i.patient.dni)}` : ""}${i.patient.guardian ? `<br>${esc(i.patient.guardian)}` : ""}</div>
 <table><thead><tr><th>Fecha</th><th>Procedimiento</th><th>Odontólogo</th><th>Aportes</th></tr></thead><tbody>${body}</tbody>
 <tfoot><tr><td colspan="3" style="text-align:right">Total de aportes</td><td class="a">${money(historyTotal(i.rows))}</td></tr></tfoot></table>
 <div class="foot">Generado el ${esc(i.date(i.today))} · Los aportes salen de los cobros registrados en cada sesión (se indica el comprobante); los marcados «anotado» son montos escritos a mano de registros anteriores al sistema.</div></body></html>`;

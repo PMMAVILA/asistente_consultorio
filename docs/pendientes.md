@@ -96,3 +96,25 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 - Vista de la cita (agenda): el bloque de materiales liquidados ahora es una tabla con material, cantidad, costo y costo total de la cita, con fecha de liquidación y la opción de deshacer.
 - Kardex: las salidas «Consumo en atención» (y su anulación) muestran el código de la cita en el detalle, también en la hoja impresa y en el Excel.
 - Pendiente: consumo automático según una «receta» de materiales por servicio.
+
+## Ficha clínica: edad y apoderado de menores — hecho (12 dic)
+- Historia inicial → Filiación: la edad se calcula sola con la fecha de nacimiento (años cumplidos, hora de Lima) y deja de ser editable cuando hay fecha; la fecha no puede ser futura. Sin fecha, la edad se sigue escribiendo a mano.
+- Si el paciente tiene menos de 18 años aparece la tarjeta «Apoderado (paciente menor de edad)» con DNI (8 dígitos) y nombres y apellidos completos (al menos dos palabras). Son obligatorios para marcar la historia como completada, y el avance de la historia lo señala como faltante. Se guardan en la propia historia (`apo_dni`, `apo_nom`). Lógica en `src/lib/age.ts` (+ pruebas).
+- Pendiente (si se quiere): mostrar el apoderado en el encabezado de la ficha y en el comprobante/consentimiento; exigir también para citas de menores creadas desde la agenda; aceptar carné de extranjería del apoderado.
+
+## Tipo de documento y apoderado obligatorio de menores — hecho (12 dic)
+- Registro de paciente (Pacientes y «Nueva cita»): obligatorio elegir tipo de documento (DNI, carné de extranjería o pasaporte) con validación por tipo, y fecha de nacimiento. Columna nueva `patients.doc_type` (migración `20261212100000_patients_doc_type.sql`, aplicada). También editable en Historia inicial y Datos.
+- Menor de 18: el apoderado (tipo y número de documento, nombres y apellidos completos) es obligatorio al registrar; «Iniciar atención» se bloquea sin esos datos.
+- Boleta de un menor: se emite al documento y nombre del apoderado (con su tipo de documento).
+- Pendiente: reserva web (`Reserva.tsx`) sigue pidiendo solo DNI y no maneja menores; mostrar apoderado en el encabezado de la ficha y en el consentimiento; completar el tipo de documento de pacientes antiguos (hoy se infiere DNI si tiene 8 dígitos).
+
+## Reserva web con tipo de documento y menores; apoderado visible; tipo de documento de pacientes antiguos — hecho (12 dic)
+- Reserva web («Tus datos»): tipo de documento (DNI, carné de extranjería, pasaporte), número validado por tipo y fecha de nacimiento obligatoria. Si el paciente es menor de 18 años aparece el bloque «Apoderado» (tipo, número y nombres completos), obligatorio. El servidor lo exige también (`guardian_required`) y guarda en la historia inicial la fecha de nacimiento y el apoderado, sin pisar lo que ya tenía la ficha. Migración `20261212110000_reserva_web_documento_apoderado.sql` (aplicada): `public_book` con parámetros opcionales (la web anterior sigue funcionando), `public_lookup`/`public_portal` aceptan carné y pasaporte; Clientes pide «Número de documento».
+- Encabezado de la ficha: tipo y número de documento, edad y, en menores, «Apoderado: nombre (documento)» (en rojo si falta). También sale en la impresión de la historia clínica y del odontograma. En el listado se muestra el tipo del documento.
+- Pacientes antiguos: los 43 con DNI de 8 dígitos quedaron con tipo «DNI» (migración). Los que no tengan tipo muestran un aviso en la ficha para completarlo en Datos.
+- Consentimiento informado imprimible: botón «Consentimiento» en la ficha del paciente (`src/lib/consent.ts`). Lista los tratamientos pendientes del plan (o deja líneas en blanco), y si el paciente es menor firma el apoderado con sus datos; se bloquea si falta registrarlo. El texto es general: la clínica debe revisarlo con su asesor legal. Antes de eso el consentimiento de datos de la reserva web lo da quien reserva (para un menor, el apoderado que llena el formulario).
+
+## Copia del consentimiento firmado en los archivos del paciente — hecho (12 dic)
+- Pestaña Archivos → «Subir el consentimiento firmado» (foto o PDF escaneado): se guarda con el nombre «Consentimiento firmado - Paciente - fecha» y se comprime como las demás fotos. Permite varias copias.
+- El encabezado de la ficha indica «Consentimiento firmado: fecha» o «Sin consentimiento firmado guardado».
+- Pendiente (si se quiere): exigir el consentimiento firmado antes de iniciar ciertos tratamientos; escanear con la cámara del celular desde la ficha.

@@ -1,6 +1,8 @@
 "use client";
 import { newId } from "./ids";
 import { defineStore } from "./store";
+import { guardianError, isMinorRecord } from "./age";
+import { todayISO } from "./dates";
 
 // ───────────── Notas de la historia clínica ─────────────
 /**
@@ -204,13 +206,14 @@ export const ALERT_LABEL: Record<string, string> = {
 const YN_KEYS = [...RISKS, ...SUFRE, ...HABITOS].map((x) => x[0]);
 const KEY_TEXTS = ["motivo", "antec", "enf"];
 
-export function anamProgress(a: Anamnesis) {
+export function anamProgress(a: Anamnesis, today: string = todayISO()) {
   const answered = YN_KEYS.filter((k) => a.yn[k]).length;
   const texts = KEY_TEXTS.filter((k) => (a.v[k] ?? "").trim()).length;
   const pct = Math.round(((answered + texts) / (YN_KEYS.length + KEY_TEXTS.length)) * 100);
   const missing = [
     YN_KEYS.length - answered ? `${YN_KEYS.length - answered} preguntas sin responder` : "",
     !(a.v.motivo ?? "").trim() ? "falta el motivo de consulta" : "",
+    isMinorRecord(a.v, today) ? guardianError(a.v) && "menor de edad: " + guardianError(a.v).replace(/^Falta /, "falta ") : "",
   ].filter(Boolean).join(" · ");
   return { pct, missing };
 }

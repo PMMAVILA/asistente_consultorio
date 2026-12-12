@@ -5,7 +5,10 @@ import { defineStore } from "./store";
 export interface Patient {
   id: number;
   name: string;
+  /** número de documento de identidad */
   dni: string;
+  /** tipo de documento: 1 DNI · 4 carné de extranjería · 7 pasaporte (en registros antiguos se deduce del número) */
+  docType?: "1" | "4" | "7";
   phone: string;
   email?: string;
   /** creado desde la reserva web */
@@ -29,9 +32,9 @@ export const seedPatients = (): Patient[] => [
 export const patientsStore = defineStore<Patient[]>("da-patients-v1", seedPatients, { remote: { name: "patients", empty: () => [] } });
 
 /** Crea el paciente si el DNI no existe todavía. */
-export function ensurePatient(p: Pick<Patient, "name" | "dni" | "phone"> & { web?: boolean; email?: string }) {
+export function ensurePatient(p: Pick<Patient, "name" | "dni" | "phone"> & { web?: boolean; email?: string; docType?: Patient["docType"] }) {
   patientsStore.update((list) =>
-    list.some((x) => x.dni === p.dni) ? list : [...list, { id: newId(), name: p.name, dni: p.dni, phone: p.phone, ...(p.email ? { email: p.email } : {}), web: p.web, alerts: [] }],
+    list.some((x) => x.dni === p.dni) ? list : [...list, { id: newId(), name: p.name, dni: p.dni, phone: p.phone, ...(p.email ? { email: p.email } : {}), ...(p.docType ? { docType: p.docType } : {}), web: p.web, alerts: [] }],
   );
 }
 

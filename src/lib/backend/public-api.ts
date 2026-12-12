@@ -3,7 +3,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Appt } from "../agenda";
 import { addAppts, agendaStore } from "../agenda-store";
 import { addDays, todayISO } from "../dates";
-import { anamnesisStore, notesStore, plansStore, planItems } from "../clinical";
+import { anamnesisStore, patchAnam, notesStore, plansStore, planItems } from "../clinical";
+import type { DocType } from "../doc-types";
 import { ensurePatient, patchPatient, patientsStore } from "../patients";
 import { paymentsStore } from "../payments";
 import type { PortalData } from "../portal";
@@ -40,7 +41,8 @@ export function useBusy(): Appt[] {
   return isRemote ? remote : local.appts;
 }
 
-export interface BookInput { doc: number | null; date: string; slot: number; dur: number; service: string; name: string; dni: string; phone: string; email?: string }
+export interface BookInput { doc: number | null; date: string; slot: number; dur: number; service: string; name: string; dni: string; phone: string; email?: string;
+  docType?: DocType; birth?: string; guardian?: { tipo: DocType; dni: string; name: string } }
 /** `existing`: el DNI ya era paciente de la clínica; `name` es el nombre con el que quedó registrado. */
 export type BookResult = { ok: true; ref: string; doc: number; existing: boolean; name: string } | { ok: false; taken: boolean; error: string };
 
@@ -55,11 +57,23 @@ export async function bookPublic(b: BookInput, doctorIds: number[]): Promise<Boo
     const [a] = addAppts([{ date: b.date, doc, slot: b.slot, dur: b.dur, p: name, s: b.service, st: "pendiente", web: true, dni: b.dni, phone: b.phone }]);
     if (known) {
       if (b.email && !known.email) patchPatient(known.id, { email: b.email });
-    } else ensurePatient({ name: b.name, dni: b.dni, phone: b.phone, email: b.email, web: true });
+      if (!known.docType && b.docType) patchPatient(known.id, { docType: b.docType });
+    } else {
+      ensurePatient({ name: b.name, dni: b.dni, phone: b.phone, email: b.email, web: true, docType: b.docType });
+    }
+    const pid = known?.id ?? patientsStore.get().find((p) => p.dni === b.dni)?.id;
+    if (pid && b.birth) {
+      // Lo que ya estaba escrito en la historia no se pisa.
+      const v: Record<string, string> = { fnac: b.birth };
+      if (b.guardian) Object.assign(v, { apo_tipo: b.guardian.tipo, apo_dni: b.guardian.dni, apo_nom: b.guardian.name });
+      const old = anamnesisStore.get()[pid]?.v ?? {};
+      patchAnam(pid, { v: { ...v, ...Object.fromEntries(Object.entries(old).filter(([, x]) => x !== "")) } });
+    }
     return { ok: true, ref: String(a.id), doc, existing: !!known, name };
   }
   const { data, error } = await getClient().rpc("public_book", {
     p_slug: CLINIC_SLUG, p_doctor: b.doc, p_date: b.date, p_slot: b.slot, p_dur: b.dur, p_service: b.service, p_name: b.name, p_dni: b.dni, p_phone: b.phone, p_email: b.email?.trim() || null,
+    p_doc_type: b.docType ?? "1", p_birth: b.birth || null, p_apo_tipo: b.guardian?.tipo ?? null, p_apo_dni: b.guardian?.dni ?? null, p_apo_nom: b.guardian?.name ?? null,
   });
   if (error) {
     const taken = error.message.includes("slot_taken");
@@ -70,8 +84,11 @@ export async function bookPublic(b: BookInput, doctorIds: number[]): Promise<Boo
 }
 
 const BOOK_ERRORS: Record<string, string> = {
-  too_many_pending: "Ya tienes 3 citas pendientes con este DNI. Confirma o cancela alguna para reservar otra.",
-  invalid_dni: "El DNI debe tener 8 dígitos",
+  too_many_pending: "Ya tienes 3 citas pendientes con este documento. Confirma o cancela alguna para reservar otra.",
+  invalid_dni: "Revisa el número de documento",
+  invalid_doc_type: "Elige el tipo de documento",
+  invalid_birth: "Revisa la fecha de nacimiento",
+  guardian_required: "Para un menor de edad indica el documento y los nombres completos del apoderado",
   invalid_hours: "Ese horario está fuera del horario de atención",
   invalid_email: "Revisa el correo electrónico",
   invalid_phone: "Revisa el número de teléfono",

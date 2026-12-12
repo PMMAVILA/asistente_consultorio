@@ -8,8 +8,8 @@ import type { PayMethod, Payment } from "../payments";
 /** Conversores entre los modelos de la app y las filas de Supabase (todo bigint viaja como número: caben en 2^53). */
 export interface Row { [k: string]: unknown }
 
-export const patientToRow = (c: string, p: Patient): Row => ({ clinic_id: c, id: p.id, name: p.name, dni: p.dni, phone: p.phone, email: p.email ?? null, web: !!p.web, alerts: p.alerts });
-export const rowToPatient = (r: Row): Patient => ({ id: Number(r.id), name: r.name as string, dni: (r.dni as string) ?? "", phone: (r.phone as string) ?? "", ...(r.email ? { email: r.email as string } : {}), ...(r.web ? { web: true } : {}), alerts: (r.alerts as string[]) ?? [] });
+export const patientToRow = (c: string, p: Patient): Row => ({ clinic_id: c, id: p.id, name: p.name, dni: p.dni, doc_type: p.docType ?? null, phone: p.phone, email: p.email ?? null, web: !!p.web, alerts: p.alerts });
+export const rowToPatient = (r: Row): Patient => ({ id: Number(r.id), name: r.name as string, dni: (r.dni as string) ?? "", ...(r.doc_type ? { docType: r.doc_type as "1" | "4" | "7" } : {}), phone: (r.phone as string) ?? "", ...(r.email ? { email: r.email as string } : {}), ...(r.web ? { web: true } : {}), alerts: (r.alerts as string[]) ?? [] });
 
 export const apptToRow = (c: string, a: Appt): Row => ({ clinic_id: c, id: a.id, date: a.date, doctor_id: a.doc, slot: a.slot, dur: a.dur, patient_name: a.p, service: a.s, status: a.st, web: !!a.web, notes: a.notes ?? null, dni: a.dni ?? null, phone: a.phone ?? null, started_at: a.t0 ?? null, ended_at: a.t1 ?? null });
 export const rowToAppt = (r: Row): Appt => ({

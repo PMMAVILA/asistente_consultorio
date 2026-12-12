@@ -37,7 +37,7 @@ export default function Clientes() {
   const [desc, setDesc] = useState(true);
   const [birthTried, setBirthTried] = useState(false);
 
-  const okDni = /^\d{8}$/.test(f.dni);
+  const okDni = /^[A-Z0-9]{6,12}$/.test(f.dni);
   const okPhone = f.phone.replace(/\D/g, "").length >= 9;
 
   async function load(dni: string, phone: string, birth?: string) {
@@ -136,12 +136,12 @@ export default function Clientes() {
           <>
             <div>
               <h1 style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 800, letterSpacing: "-.02em", margin: 0 }}>Clientes</h1>
-              <p style={{ color: "var(--ink-500)", margin: "6px 0 0", lineHeight: 1.5 }}>Consulta tu historial de citas, tus comprobantes de pago y los resultados de tus atenciones. Ingresa el DNI y el teléfono que registraste en la clínica.</p>
+              <p style={{ color: "var(--ink-500)", margin: "6px 0 0", lineHeight: 1.5 }}>Consulta tu historial de citas, tus comprobantes de pago y los resultados de tus atenciones. Ingresa tu documento y el teléfono que registraste en la clínica.</p>
             </div>
             <form onSubmit={enter} noValidate style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600 }}>DNI
-                <input inputMode="numeric" maxLength={8} autoComplete="off" value={f.dni} onChange={(e) => setF({ ...f, dni: e.target.value.replace(/\D/g, "") })} style={{ ...field, border: bd(okDni) }} />
-                {tried && !okDni && <span role="alert" style={{ color: "var(--error-fg)", fontSize: 13 }}>El DNI tiene 8 dígitos</span>}
+              <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600 }}>Número de documento (DNI, carné de extranjería o pasaporte)
+                <input maxLength={12} autoComplete="off" value={f.dni} onChange={(e) => setF({ ...f, dni: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })} style={{ ...field, border: bd(okDni) }} />
+                {tried && !okDni && <span role="alert" style={{ color: "var(--error-fg)", fontSize: 13 }}>Revisa tu número de documento</span>}
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600 }}>Teléfono
                 <input type="tel" autoComplete="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} style={{ ...field, border: bd(okPhone) }} />

@@ -14,19 +14,21 @@ import { useToday } from "@/lib/hooks";
 import { useDoctors } from "@/lib/doctors";
 import { bookServices, initials, serviceSlots, useMedia } from "@/lib/media";
 import { defineStore } from "@/lib/store";
+import { DOC_TYPES, docError, normalizeDoc, isDocType, type DocType } from "@/lib/doc-types";
+import { ageOn, isMinor } from "@/lib/age";
 
 const ICONS: IconName[] = ["smile", "sparkles", "sun", "shield-check", "stethoscope"];
 const TITLES = ["Elige un servicio", "¿Con qué doctor?", "Elige día y hora", "Tus datos"];
 const LABELS = ["PASO 1 DE 5", "PASO 2 DE 5 · OPCIONAL", "PASO 3 DE 5", "PASO 4 DE 5"];
 
 type DocChoice = "any" | number | null;
-interface Form { name: string; dni: string; phone: string; email?: string }
+interface Form { name: string; dtype?: DocType; dni: string; birth?: string; phone: string; email?: string; apoTipo?: DocType; apoDni?: string; apoNom?: string }
 interface Booked { ref: string; doc: number; existing: boolean; name: string }
 /** Tramos de 15 min: 0 = 00:00. */
 const PERIODS: [string, number, number][] = [["Madrugada", 0, 24], ["Mañana", 24, 48], ["Tarde", 48, 72], ["Noche", 72, 96]];
 
 interface Draft { booked?: Booked; step: number; svcId: number | null; doc: DocChoice; date: string | null; slot: number | null; consent: boolean; f: Form }
-const EMPTY: Draft = { step: 0, svcId: null, doc: null, date: null, slot: null, consent: false, f: { name: "", dni: "", phone: "", email: "" } };
+const EMPTY: Draft = { step: 0, svcId: null, doc: null, date: null, slot: null, consent: false, f: { name: "", dtype: undefined, dni: "", phone: "", email: "" } };
 /** Borrador de la reserva: persiste en la sesión del navegador (se pierde al cerrar la pestaña). */
 const draftStore = defineStore<Draft>("da-draft-v1", () => EMPTY, { session: true });
 
@@ -74,21 +76,25 @@ export default function Reserva() {
     });
   })();
 
+  const age = today && d.f.birth ? ageOn(d.f.birth, today) : null;
+  const minor = isMinor(age);
   const valid = {
     name: d.f.name.trim().length > 4,
-    dni: /^\d{8}$/.test(d.f.dni),
+    dni: !docError(d.f.dtype, d.f.dni),
+    birth: age !== null && age <= 120,
+    guardian: !minor || (isDocType(d.f.apoTipo) && !docError(d.f.apoTipo, d.f.apoDni ?? "") && /^\S{2,}( \S{2,})+$/.test((d.f.apoNom ?? "").trim().replace(/\s+/g, " "))),
     phone: d.f.phone.replace(/\D/g, "").length >= 9,
     email: !(d.f.email ?? "").trim() || isEmail((d.f.email ?? "").trim()),
   };
   const can = [d.svcId !== null && docs.length > 0, d.doc !== null, d.slot !== null, true, false][d.step];
-  const formOk = valid.name && valid.dni && valid.phone && valid.email && d.consent;
+  const formOk = valid.name && valid.dni && valid.birth && valid.guardian && valid.phone && valid.email && d.consent;
 
   async function book() {
     if (!d.date || d.slot === null || !svc || d.doc === null || sending) return;
     setSending(true);
     setBookErr("");
     // El servidor valida de nuevo: otra persona pudo reservar mientras se llenaba el formulario.
-    const res = await bookPublic({ doc: d.doc === "any" ? null : d.doc, date: d.date, slot: d.slot, dur, service: svc.name, name: d.f.name.trim(), dni: d.f.dni, phone: d.f.phone, email: (d.f.email ?? "").trim() || undefined }, doctorIds);
+    const res = await bookPublic({ doc: d.doc === "any" ? null : d.doc, date: d.date, slot: d.slot, dur, service: svc.name, name: d.f.name.trim(), dni: d.f.dni, docType: d.f.dtype, birth: d.f.birth, ...(minor && isDocType(d.f.apoTipo) ? { guardian: { tipo: d.f.apoTipo, dni: d.f.apoDni ?? "", name: (d.f.apoNom ?? "").trim().replace(/\s+/g, " ") } } : {}), phone: d.f.phone, email: (d.f.email ?? "").trim() || undefined }, doctorIds);
     setSending(false);
     if (!res.ok) {
       if (res.taken) {
@@ -226,11 +232,38 @@ export default function Reserva() {
         {d.step === 3 && (
           <>
             <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>Nombre completo
-              <input value={d.f.name} onChange={(e) => patch({ f: { ...d.f, name: e.target.value } })} placeholder="Como figura en tu DNI" autoComplete="name" style={input(bd(valid.name))} />
+              <input value={d.f.name} onChange={(e) => patch({ f: { ...d.f, name: e.target.value } })} placeholder="Como figura en tu documento" autoComplete="name" style={input(bd(valid.name))} />
             </label>
-            <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>DNI
-              <input value={d.f.dni} onChange={(e) => patch({ f: { ...d.f, dni: e.target.value.replace(/\D/g, "").slice(0, 8) } })} inputMode="numeric" placeholder="8 dígitos" style={input(bd(valid.dni))} />
+            <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>Tipo de documento
+              <select value={d.f.dtype ?? ""} onChange={(e) => { const t = isDocType(e.target.value) ? e.target.value : undefined; patch({ f: { ...d.f, dtype: t, dni: normalizeDoc(t, d.f.dni) } }); }} style={input(bd(!!d.f.dtype))}>
+                <option value="">Elige…</option>
+                {DOC_TYPES.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
+              </select>
             </label>
+            <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>Número de documento
+              <input value={d.f.dni} onChange={(e) => patch({ f: { ...d.f, dni: normalizeDoc(d.f.dtype, e.target.value) } })} inputMode={d.f.dtype === "1" ? "numeric" : "text"} placeholder={DOC_TYPES.find((t) => t.code === d.f.dtype)?.hint ?? "Elige primero el tipo"} autoComplete="off" style={input(bd(valid.dni))} />
+            </label>
+            <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>Fecha de nacimiento
+              <input type="date" value={d.f.birth ?? ""} max={today ?? undefined} onChange={(e) => patch({ f: { ...d.f, birth: e.target.value } })} style={input(bd(valid.birth))} />
+              {valid.birth && <span style={{ fontWeight: 500, color: "var(--ink-500)" }}>{age} años</span>}
+            </label>
+            {minor && (
+              <fieldset style={{ border: 0, borderRadius: 14, background: "var(--brand-50)", padding: 14, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+                <legend style={{ fontSize: 13, fontWeight: 800, padding: "0 6px" }}>Apoderado (obligatorio: el paciente es menor de edad)</legend>
+                <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>Tipo de documento del apoderado
+                  <select value={d.f.apoTipo ?? ""} onChange={(e) => { const t = isDocType(e.target.value) ? e.target.value : undefined; patch({ f: { ...d.f, apoTipo: t, apoDni: normalizeDoc(t, d.f.apoDni ?? "") } }); }} style={input(bd(!!d.f.apoTipo))}>
+                    <option value="">Elige…</option>
+                    {DOC_TYPES.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>Número de documento del apoderado
+                  <input value={d.f.apoDni ?? ""} onChange={(e) => patch({ f: { ...d.f, apoDni: normalizeDoc(d.f.apoTipo, e.target.value) } })} placeholder={DOC_TYPES.find((t) => t.code === d.f.apoTipo)?.hint ?? "Elige primero el tipo"} autoComplete="off" style={input(bd(!docError(d.f.apoTipo, d.f.apoDni ?? "")))} />
+                </label>
+                <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>Nombres y apellidos del apoderado
+                  <input value={d.f.apoNom ?? ""} onChange={(e) => patch({ f: { ...d.f, apoNom: e.target.value } })} autoComplete="off" style={input(bd(valid.guardian))} />
+                </label>
+              </fieldset>
+            )}
             <label style={{ fontSize: 13, fontWeight: 700, display: "flex", flexDirection: "column", gap: 5 }}>Celular (WhatsApp)
               <input value={d.f.phone} onChange={(e) => patch({ f: { ...d.f, phone: e.target.value } })} inputMode="tel" placeholder="987 654 321" autoComplete="tel" style={input(bd(valid.phone))} />
             </label>

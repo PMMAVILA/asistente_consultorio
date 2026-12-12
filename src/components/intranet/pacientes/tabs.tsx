@@ -1,5 +1,6 @@
 "use client";
 import { hasRole } from "@/lib/roles";
+import { DOC_TYPES, type DocType, docTypeOf, normalizeDoc } from "@/lib/doc-types";
 import ItemPayments from "../ItemPayments";
 import EmitirSunat from "../EmitirSunat";
 import PaymentFix from "../PaymentFix";
@@ -10,13 +11,15 @@ import { agendaStore } from "@/lib/agenda-store";
 import { useDoctors } from "@/lib/doctors";
 import { modStore, useMod } from "@/lib/mod";
 import PendingTag from "@/components/intranet/PendingTag";
-import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, advance, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance, deleteNote, updateNote } from "@/lib/clinical";
+import { type ClinicalNote, type PatientFile, type PlanItem, type TreatmentPlan, advance, anamnesisStore, filesStore, initialDue, itemBalance, notesStore, planItems, planPaid, plansStore, removeItem, sessionPrice, unadvance, deleteNote, updateNote } from "@/lib/clinical";
 import { newId } from "@/lib/ids";
 import { isISODate, labelDate, labelShort, todayISO } from "@/lib/dates";
 import { type Patient, patchPatient, samePatientName } from "@/lib/patients";
 import { type Payment, money, paymentsStore } from "@/lib/payments";
 import { useBrand } from "@/lib/brand";
 import { type HistoryRow, historyRows, historyTotal } from "@/lib/clinical-history";
+import { docLine, guardianLine } from "@/lib/age";
+import { consentFileName, isConsentFile } from "@/lib/consent";
 import { openHistory } from "@/lib/clinical-history-open";
 import { useMediaQuery } from "@/lib/media-query";
 import { currentUser, sessionStore } from "@/lib/session";
@@ -146,7 +149,7 @@ export function TabHistoria({ p, autoFocus }: { p: Patient; autoFocus?: boolean 
           <div className="tnum" style={{ fontSize: 12, color: "var(--ink-500)" }}>{rows.length} {rows.length === 1 ? "sesión registrada" : "sesiones registradas"} · aportes {money(total)}</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" onClick={() => { if (!openHistory({ clinic: brand.name, patient: { name: p.name, dni: p.dni }, rows })) toast("Permite ventanas emergentes para imprimir la historia"); }} style={outlineBtn}>Imprimir</button>
+          <button type="button" onClick={() => { if (!openHistory({ clinic: brand.name, patient: { name: p.name, dni: p.dni, doc: p.dni ? docLine(p) : "", guardian: guardianLine(anamnesisStore.get()[p.id]?.v, todayISO()) }, rows })) toast("Permite ventanas emergentes para imprimir la historia"); }} style={outlineBtn}>Imprimir</button>
           <button type="button" onClick={() => setAdding(!adding)} style={primaryBtn}>{adding ? "Cerrar" : "+ Registrar procedimiento"}</button>
         </div>
       </div>
@@ -213,7 +216,12 @@ export function TabDatos({ p }: { p: Patient }) {
     <>
       <div className={s.g2}>
         {field("Nombre completo", p.name, (v) => patchPatient(p.id, { name: v }))}
-        {field("DNI", p.dni, (v) => patchPatient(p.id, { dni: v.replace(/\D/g, "").slice(0, 8) }))}
+        <label className={s.field}>Tipo de documento
+          <select value={docTypeOf(p) ?? ""} onChange={(e) => patchPatient(p.id, { docType: (e.target.value || undefined) as DocType | undefined, dni: normalizeDoc(e.target.value, p.dni) })} className={s.input} style={{ height: 46, fontSize: 15, borderRadius: 12, padding: "0 14px" }}>
+            <option value="">Elige…</option>{DOC_TYPES.map((d) => <option key={d.code} value={d.code}>{d.label}</option>)}
+          </select>
+        </label>
+        {field("Número de documento", p.dni, (v) => patchPatient(p.id, { dni: normalizeDoc(docTypeOf(p), v) }))}
         {field("Celular", p.phone, (v) => patchPatient(p.id, { phone: v }))}
         {field("Correo", p.email ?? "", (v) => patchPatient(p.id, { email: v }))}
         {field("Alertas médicas", p.alerts.join(", "), (v) => patchPatient(p.id, { alerts: v.split(",").map((x) => x.trim()).filter(Boolean) }))}
@@ -343,7 +351,8 @@ export function TabArchivos({ p }: { p: Patient }) {
   const [busy, setBusy] = useState(false);
   const [shrink, setShrink] = useState(() => { try { return localStorage.getItem("da-shrink-files") !== "0"; } catch { return true; } });
   const toggleShrink = (v: boolean) => { setShrink(v); try { localStorage.setItem("da-shrink-files", v ? "1" : "0"); } catch { /* sin almacenamiento */ } };
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+  const consents = list.filter((f) => isConsentFile(f.n));
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>, consent = false) {
     const picked = Array.from(e.target.files ?? []);
     e.target.value = "";
     if (!picked.length) return;
@@ -351,7 +360,8 @@ export function TabArchivos({ p }: { p: Patient }) {
     let ok = 0, saved = 0;
     for (const orig of picked) {
       const c = shrink ? await compressImage(orig) : { file: orig, before: orig.size, after: orig.size, changed: false };
-      const f = c.file;
+      let f = c.file;
+      if (consent) f = new File([f], consentFileName(p.name, todayISO(), orig.name, consents.length + ok + 1), { type: f.type });
       const id = newId();
       const r = await saveFileBlob(p.id, id, f);
       if (!r.ok) { toast(`${orig.name}: ${r.error}`); continue; }
@@ -361,6 +371,7 @@ export function TabArchivos({ p }: { p: Patient }) {
       ok++;
     }
     setBusy(false);
+    if (ok && consent) return void toast("Consentimiento firmado guardado en los archivos del paciente");
     if (ok) toast(`${ok === 1 ? "Archivo agregado" : `${ok} archivos agregados`}${saved > 0 ? ` · se ahorraron ${sizeLabel(saved)} al comprimir` : ""}`);
   }
   function remove(f: PatientFile) {
@@ -375,6 +386,10 @@ export function TabArchivos({ p }: { p: Patient }) {
       <label style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 64, borderRadius: 14, border: "1.5px dashed var(--brand-300)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.6 : 1 }}>
         <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" onChange={(e) => void onFile(e)} disabled={busy} aria-label="Subir archivo" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
         <Icon name="upload" />{busy ? "Subiendo…" : "Subir radiografía, foto o documento (JPG, PNG, WebP o PDF · hasta 15 MB)"}
+      </label>
+      <label style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 52, padding: "0 12px", textAlign: "center", borderRadius: 14, border: "1.5px dashed var(--brand-300)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.6 : 1 }}>
+        <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" onChange={(e) => void onFile(e, true)} disabled={busy} aria-label="Subir consentimiento firmado" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
+        <Icon name="file-text" />{consents.length ? `Consentimiento firmado: ${consents.length} guardado${consents.length > 1 ? "s" : ""} · subir otra copia` : "Subir el consentimiento firmado (foto o PDF escaneado)"}
       </label>
       <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, lineHeight: 1.4 }}>
         <input type="checkbox" checked={shrink} onChange={(e) => toggleShrink(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
