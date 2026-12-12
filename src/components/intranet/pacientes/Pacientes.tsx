@@ -18,12 +18,14 @@ import { atOnDay } from "@/lib/finance";
 import { type Appt, apptWhenShort } from "@/lib/agenda";
 import { apptCode, todaysApptOf } from "@/lib/receipts";
 import { toast } from "@/lib/toast";
-import { todayISO } from "@/lib/dates";
+import { labelDate, todayISO } from "@/lib/dates";
 import DiscountSection, { useChargeDiscount } from "../DiscountSection";
 import { discountLines } from "@/lib/charge-discount";
 import { commitDiscount } from "@/lib/discounts";
-import { ageOn, docLine, guardianLine } from "@/lib/age";
-import { docTypeOf } from "@/lib/doc-types";
+import { ageOn, docLine, guardianError, guardianLine, isMinorRecord } from "@/lib/age";
+import { docLabel, docTypeOf } from "@/lib/doc-types";
+import { useBrand } from "@/lib/brand";
+import { consentHtml } from "@/lib/consent";
 import { Anamnesis } from "./Anamnesis";
 import AtencionBanner from "./AtencionBanner";
 import NewPatientDialog from "./NewPatientDialog";
@@ -43,6 +45,7 @@ export default function Pacientes() {
   const [patients] = patientsStore.useStore();
   const [anam] = anamnesisStore.useStore();
   const [plans] = plansStore.useStore();
+  const brand = useBrand();
   const [q, setQ] = useState("");
   const [selId, setSelId] = useState<number | null>(() => {
     const id = Number(params.get("id"));
@@ -65,6 +68,20 @@ export default function Pacientes() {
   const curV = cur ? anam[cur.id]?.v : undefined;
   const curAge = curV?.fnac ? ageOn(curV.fnac, todayStr) : null;
   const curGuardian = guardianLine(curV, todayStr);
+  function printConsent() {
+    if (!cur) return;
+    const minor = !!curV && isMinorRecord(curV, todayStr);
+    if (minor && curV && guardianError(curV)) return toast("Paciente menor de edad: registra primero al apoderado en su Historia inicial");
+    const w = window.open("", "_blank");
+    if (!w) return toast("Permite ventanas emergentes para imprimir");
+    const pend = planItems(plans[cur.id]).filter((it) => it.done < it.total).map((it) => it.name);
+    w.document.write(consentHtml({
+      clinic: brand.name, ruc: brand.ruc, address: brand.address, date: labelDate(todayStr), treatments: pend,
+      patient: { name: cur.name, doc: docLine(cur), age: curAge },
+      ...(minor && curV ? { guardian: { name: (curV.apo_nom ?? "").trim().replace(/\s+/g, " "), doc: `${docLabel(curV.apo_tipo)} ${(curV.apo_dni ?? "").toUpperCase()}` } } : {}),
+    }));
+    w.document.close();
+  }
   const showList = wide || view === "list";
   const showDetail = wide || view === "detail";
   const [mod] = modStore.useStore();
@@ -123,6 +140,7 @@ export default function Pacientes() {
                     {cur.dni && !docTypeOf(cur) && <div style={{ fontSize: 12, fontWeight: 700, color: "var(--warning-fg)" }}>Falta el tipo de documento: complétalo en la pestaña Datos.</div>}
                   </div>
                   {matTarget && !running && <button type="button" onClick={() => setMatsFor({ a: matTarget, finish: false })} style={{ cursor: "pointer", padding: "12px 16px", borderRadius: 12, border: 0, boxShadow: "inset 0 0 0 1.5px var(--brand-300, var(--line))", background: "transparent", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", fontFamily: "inherit" }}>Liquidar materiales</button>}
+                  <button type="button" onClick={printConsent} style={{ cursor: "pointer", padding: "12px 16px", borderRadius: 12, border: 0, boxShadow: "inset 0 0 0 1.5px var(--brand-300, var(--line))", background: "transparent", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", fontFamily: "inherit" }}>Consentimiento</button>
                   <Link href={`/intranet/agenda?nueva=${encodeURIComponent(cur.name)}`} style={{ padding: "12px 16px", borderRadius: 12, background: "var(--grad-btn)", color: "#fff", fontWeight: 700, fontSize: 14, whiteSpace: "nowrap" }}>Nueva cita</Link>
                 </div>
                 {running && (
