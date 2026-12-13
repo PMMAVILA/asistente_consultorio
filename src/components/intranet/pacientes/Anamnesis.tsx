@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { type Anamnesis as AnamData, HABITOS, RISKS, SUFRE, TXT_ACLAR, TXT_CIERRE, TXT_EGEN, TXT_ESTO, TXT_INICIO, VITALES, type YNQ, type TXTQ, addNote, anamProgress, anamnesisStore, derivedAlerts, emptyAnam, patchAnam } from "@/lib/clinical";
+import { ageOn, guardianError, isMinorRecord } from "@/lib/age";
+import { DOC_TYPES, type DocType, docError, docTypeOf, isDocType, normalizeDoc } from "@/lib/doc-types";
 import { todayISO } from "@/lib/dates";
 import { useDoctors } from "@/lib/doctors";
 import { type Patient, patchPatient } from "@/lib/patients";
@@ -10,17 +12,16 @@ import s from "./pac.module.css";
 
 const NAV: [string, string][] = [["Ingreso", "ingreso"], ["Filiación", "filiacion"], ["Riesgos", "riesgos"], ["Sufre de", "sufre"], ["Hábitos", "habitos"], ["Examen general", "egen"], ["Estomatológico", "esto"], ["Plan", "cierre"]];
 
-function ageFrom(iso: string, today: string): string {
-  const b = Date.parse(iso), t = Date.parse(today);
-  return Number.isFinite(b) && Number.isFinite(t) ? String(Math.max(0, Math.floor((t - b) / 31557600000))) : "";
-}
-
 export function Anamnesis({ p, onGoPlan }: { p: Patient; onGoPlan: () => void }) {
   const [all] = anamnesisStore.useStore();
   const a: AnamData = all[p.id] ?? emptyAnam();
   const docs = useDoctors();
   const today = todayISO();
-  const { pct, missing } = anamProgress(a);
+  const { pct, missing } = anamProgress(a, today);
+  const age = ageOn(a.v.fnac ?? "", today);
+  const minor = isMinorRecord(a.v, today);
+  const futureBirth = !!a.v.fnac && age === null;
+  const apoErr = minor ? guardianError(a.v) : "";
   const derived = derivedAlerts(a);
   const docId = a.v.doc ?? String(docs[0]?.id ?? "");
 
@@ -38,6 +39,8 @@ export function Anamnesis({ p, onGoPlan }: { p: Patient; onGoPlan: () => void })
       return toast("Historia inicial reabierta");
     }
     if (!(a.v.motivo ?? "").trim()) return toast("Indica al menos el motivo de consulta");
+    if (futureBirth) return toast("La fecha de nacimiento no es válida");
+    if (apoErr) { document.getElementById("an-apoderado")?.scrollIntoView({ behavior: "smooth", block: "center" }); return toast("Paciente menor de edad: " + apoErr.charAt(0).toLowerCase() + apoErr.slice(1)); }
     const doc = docs.find((d) => String(d.id) === docId)?.full ?? "Odontólogo tratante";
     addNote(p.id, `Historia clínica inicial completada · ${doc} · ${pct}% del cuestionario`, today);
     patchAnam(p.id, { done: true });
@@ -71,9 +74,9 @@ export function Anamnesis({ p, onGoPlan }: { p: Patient; onGoPlan: () => void })
   const card = (id: string, title: string | null, children: ReactNode) => (
     <div className={s.card}>{title && <h3 className={s.cardT} id={`an-${id}`}>{title}</h3>}{children}</div>
   );
-  const input = (label: string, value: string, set: (v: string) => void, opts: { type?: string; span?: boolean; mode?: "numeric" } = {}) => (
+  const input = (label: string, value: string, set: (v: string) => void, opts: { type?: string; span?: boolean; mode?: "numeric"; readOnly?: boolean; max?: string; error?: boolean; placeholder?: string } = {}) => (
     <label key={label} className={`${s.field} ${opts.span ? s.span2 : ""}`}>{label}
-      <input type={opts.type ?? "text"} value={value} onChange={(e) => set(e.target.value)} className={s.input} inputMode={opts.mode} />
+      <input type={opts.type ?? "text"} value={value} onChange={(e) => set(e.target.value)} className={s.input} inputMode={opts.mode} readOnly={opts.readOnly} max={opts.max} placeholder={opts.placeholder} aria-invalid={opts.error || undefined} style={opts.error ? { boxShadow: "inset 0 0 0 2px var(--error-fg)" } : opts.readOnly ? { background: "var(--brand-50)", fontWeight: 700 } : undefined} />
     </label>
   );
   const jump = (id: string) => document.getElementById("an-" + id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -107,20 +110,41 @@ export function Anamnesis({ p, onGoPlan }: { p: Patient; onGoPlan: () => void })
         <>
           <div className={s.g2}>
             {input("Nombre y apellido", p.name, (v) => patchPatient(p.id, { name: v }), { span: true })}
-            {input("Edad (años)", a.v.fnac ? ageFrom(a.v.fnac, today) : (a.v.edad ?? ""), (v) => setV("edad", v), { mode: "numeric" })}
+            {input(age !== null ? "Edad (años, calculada)" : "Edad (años)", age !== null ? String(age) : (a.v.edad ?? ""), (v) => setV("edad", v), { mode: "numeric", readOnly: age !== null })}
             {input("Dirección", a.v.dir ?? "", (v) => setV("dir", v), { span: true })}
-            {input("DNI", p.dni, (v) => patchPatient(p.id, { dni: v.replace(/\D/g, "").slice(0, 8) }), { mode: "numeric" })}
+            <label className={s.field}>Tipo de documento
+              <select value={docTypeOf(p) ?? ""} onChange={(e) => patchPatient(p.id, { docType: (e.target.value || undefined) as DocType | undefined, dni: normalizeDoc(e.target.value, p.dni) })} className={s.input} aria-invalid={!isDocType(docTypeOf(p))}>
+                <option value="">Elige…</option>{DOC_TYPES.map((d) => <option key={d.code} value={d.code}>{d.label}</option>)}
+              </select>
+            </label>
+            {input("Número de documento", p.dni, (v) => patchPatient(p.id, { dni: normalizeDoc(docTypeOf(p), v) }), { mode: docTypeOf(p) === "1" ? "numeric" : undefined, error: !!p.dni && !!docError(docTypeOf(p), p.dni) })}
             {input("Lugar de nacimiento", a.v.lugar ?? "", (v) => setV("lugar", v))}
-            {input("Fecha de nacimiento", a.v.fnac ?? "", (v) => setV("fnac", v), { type: "date" })}
+            {input("Fecha de nacimiento", a.v.fnac ?? "", (v) => setV("fnac", v), { type: "date", max: today, error: futureBirth })}
             {input("Teléfono", a.v.telf ?? "", (v) => setV("telf", v))}
             {input("Celular", p.phone, (v) => patchPatient(p.id, { phone: v }))}
           </div>
+          {futureBirth && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>La fecha de nacimiento no es válida o es posterior a hoy.</div>}
           <div style={{ fontSize: 12, fontWeight: 700 }}>Sexo</div>
           <div style={{ display: "flex", gap: 8 }}>
             {([["Masculino", "M"], ["Femenino", "F"]] as const).map(([t, v]) => (
               <button key={v} type="button" aria-pressed={a.v.sexo === v} onClick={() => setV("sexo", v)} style={{ cursor: "pointer", minHeight: 44, minWidth: 120, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 10, fontWeight: 700, fontSize: 14, border: 0, fontFamily: "inherit", background: a.v.sexo === v ? "var(--grad-btn)" : "var(--surface)", color: a.v.sexo === v ? "#fff" : "var(--ink-900)", boxShadow: a.v.sexo === v ? "none" : "inset 0 0 0 1px var(--line)" }}>{t}</button>
             ))}
           </div>
+        </>)}
+
+      {minor && card("apoderado", "APODERADO (PACIENTE MENOR DE EDAD)",
+        <>
+          <div role="note" style={{ fontSize: 13, fontWeight: 600, color: "var(--warning-fg)", background: "var(--warning-bg)", padding: "8px 12px", borderRadius: 10 }}>El paciente tiene {age} {age === 1 ? "año" : "años"} (menor de 18). Registra al apoderado que firma y responde por la atención.</div>
+          <div className={s.g2}>
+            <label className={s.field}>Tipo de documento del apoderado
+              <select value={a.v.apo_tipo ?? ""} onChange={(e) => patchAnam(p.id, { v: { ...a.v, apo_tipo: e.target.value, apo_dni: normalizeDoc(e.target.value, a.v.apo_dni ?? "") } })} className={s.input} aria-invalid={!isDocType(a.v.apo_tipo)}>
+                <option value="">Elige…</option>{DOC_TYPES.map((d) => <option key={d.code} value={d.code}>{d.label}</option>)}
+              </select>
+            </label>
+            {input("Número de documento del apoderado", a.v.apo_dni ?? "", (v) => setV("apo_dni", normalizeDoc(a.v.apo_tipo, v)), { mode: a.v.apo_tipo === "1" ? "numeric" : undefined, error: !!(a.v.apo_dni ?? "") && !!docError(a.v.apo_tipo, a.v.apo_dni ?? "") })}
+            {input("Nombres y apellidos completos del apoderado", a.v.apo_nom ?? "", (v) => setV("apo_nom", v), { span: true, placeholder: "Nombres y apellidos tal como figuran en su DNI" })}
+          </div>
+          {apoErr && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 700 }}>{apoErr}. Es obligatorio para completar la historia.</div>}
         </>)}
 
       {card("inicio", null, TXT_INICIO.map(text))}

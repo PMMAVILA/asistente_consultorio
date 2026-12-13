@@ -108,4 +108,11 @@ describe("pago inicial", () => {
     expect(suggestedPayment({ ...it0, paid: 1400 })).toBe(170);
     expect(suggestedPayment({ ...it0, paid: 3400 })).toBe(40);
   });
+
+  it("progreso: un menor de edad sin apoderado queda con ese faltante", () => {
+    const hoy = "2026-12-12";
+    expect(anamProgress({ v: { fnac: "2015-03-01", motivo: "dolor" }, yn: {} }, hoy).missing).toContain("menor de edad: falta el tipo y número de documento del apoderado y los nombres y apellidos completos del apoderado");
+    expect(anamProgress({ v: { fnac: "2015-03-01", motivo: "dolor", apo_tipo: "1", apo_dni: "12345678", apo_nom: "Rosa Pérez Díaz" }, yn: {} }, hoy).missing).not.toContain("menor de edad");
+    expect(anamProgress({ v: { fnac: "1990-03-01", motivo: "dolor" }, yn: {} }, hoy).missing).not.toContain("menor de edad");
+  });
 });

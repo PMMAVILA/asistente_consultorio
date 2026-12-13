@@ -11,6 +11,10 @@ import { labelShort } from "@/lib/dates";
 import { modStore } from "@/lib/mod";
 import { activeServices, useMedia } from "@/lib/media";
 import { patientOf, patientsStore } from "@/lib/patients";
+import { anamnesisStore, filesStore } from "@/lib/clinical";
+import { consentRequired, hasSignedConsent } from "@/lib/consent";
+import { guardianError, isMinorRecord } from "@/lib/age";
+import { todayISO } from "@/lib/dates";
 import { money, paymentsStore } from "@/lib/payments";
 import { useBrand } from "@/lib/brand";
 import { openSessionReceipt } from "@/lib/receipts-open";
@@ -38,6 +42,10 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
   const [patients] = patientsStore.useStore();
   const group = sessionGroup(a.id, payments, [a]);
   const patient = patientOf(patients, a);
+  const [anams] = anamnesisStore.useStore();
+  const anam = patient ? anams[patient.id] : undefined;
+  // Para atender a un menor de edad es obligatorio tener registrado a su apoderado.
+  const guardianMissing = anam && isMinorRecord(anam.v, todayISO()) ? guardianError(anam.v) : "";
   const openPatient = (inAttention = true) => router.push(`/intranet/pacientes?id=${patient!.id}${inAttention ? `&atencion=${a.id}` : ""}`);
   const isAdmin = hasRole(currentUser(session, mod), "Administrador");
 
@@ -115,6 +123,9 @@ export default function ApptDetail({ a, doctor, alerts, paid, onResize, onResche
       <div style={{ flex: 1 }} />
       {canStart && !a.t0 && (
         <button type="button" onClick={() => {
+          if (guardianMissing) { toast(`Paciente menor de edad: ${guardianMissing.charAt(0).toLowerCase()}${guardianMissing.slice(1)}. Regístralo en su Historia inicial antes de atender.`); openPatient(); return; }
+          if (patient && consentRequired(media.services, a.s) && !hasSignedConsent(filesStore.get()[patient.id])
+              && !window.confirm(`«${a.s}» exige el consentimiento firmado y ${patient.name} no tiene una copia guardada.\n\nImprímelo desde su ficha (Consentimiento), hazlo firmar y súbelo en Archivos.\n\n¿Iniciar la atención de todos modos (por ejemplo, en una urgencia)?`)) { openPatient(); return; }
           startAttention(a);
           if (patient) { toast("Atención iniciada · ficha del paciente"); openPatient(); }
           else toast("Atención iniciada. Este paciente aún no tiene ficha: regístralo en Pacientes.");
