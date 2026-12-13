@@ -112,9 +112,9 @@ export function ListaSheet({ s }: { s: ConfigStatus }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let alive = true;
-    comprobantesDelMes(month).then((r) => { if (alive) setLoaded({ month, rows: r }); }).catch((e) => { if (alive) { setLoaded({ month, rows: [] }); toast((e as Error).message); } });
+    comprobantesDelMes(month, s.stored.env).then((r) => { if (alive) setLoaded({ month, rows: r }); }).catch((e) => { if (alive) { setLoaded({ month, rows: [] }); toast((e as Error).message); } });
     return () => { alive = false; };
-  }, [month]);
+  }, [month, s.stored.env]);
   const sum = rows ? resumen(rows) : null;
   async function excel() {
     if (!rows?.length) return;
@@ -131,7 +131,7 @@ export function ListaSheet({ s }: { s: ConfigStatus }) {
   }
   return (
     <>
-      <SheetSub sub="Comprobantes electrónicos emitidos desde DentAssist (series B001, F001, BC01, FC01). No aparecen en el listado «EB01» del portal SOL: aquí está el completo." />
+      <SheetSub sub={`Comprobantes electrónicos emitidos desde DentAssist en ${s.stored.env === "prod" ? "producción (series B001, F001, BC01, FC01)" : "el entorno de pruebas (no tienen validez)"}. No aparecen en el listado «EB01» del portal SOL: aquí está el completo.`} />
       <Field label="Mes">
         <input type="month" aria-label="Mes" value={month} max={todayISO().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ height: 48, borderRadius: 12, border: 0, boxShadow: "inset 0 0 0 1px var(--line)", padding: "0 14px", fontSize: 16, background: "var(--surface)", color: "inherit", fontFamily: "inherit" }} />
       </Field>
