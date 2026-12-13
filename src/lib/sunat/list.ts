@@ -24,3 +24,16 @@ export function resumen(rows: DocRow[]) {
   const notas = r2(ok.filter((d) => d.doc_type === "07").reduce((n, d) => n + d.total, 0));
   return { ventas, notas, neto: r2(ventas - notas), rechazados: rows.filter((d) => d.status === "rechazado").length };
 }
+
+/** Comprobante SUNAT vigente (serie-número) de cada cobro, por código de cita o número del cobro; lo anulado con nota de crédito no cuenta. */
+export async function comprobantesPorCobro(): Promise<Record<string, string>> {
+  const ctx = getCtx();
+  if (!ctx) return {};
+  const { data, error } = await getClient().from("sunat_documents").select("serie, numero, doc_type, payment_no, status, ref_serie, ref_numero").eq("clinic_id", ctx.clinicId).eq("env", "prod").eq("status", "aceptado").limit(5000);
+  if (error) return {};
+  const rows = (data ?? []) as { serie: string; numero: number; doc_type: string; payment_no: string | null; ref_serie: string | null; ref_numero: number | null }[];
+  const anulados = new Set(rows.filter((d) => d.doc_type === "07").map((d) => `${d.ref_serie}-${d.ref_numero}`));
+  const out: Record<string, string> = {};
+  for (const d of rows) if (d.doc_type !== "07" && d.payment_no && !anulados.has(`${d.serie}-${d.numero}`)) out[d.payment_no] = `${d.serie}-${d.numero}`;
+  return out;
+}

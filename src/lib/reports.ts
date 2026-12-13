@@ -92,7 +92,7 @@ export function bucketLabel(l: string): string {
   return /^\d{4}-\d{2}$/.test(l) ? `${MONTHS_SHORT[Number(l.slice(5, 7)) - 1]} ${l.slice(0, 4)}` : l;
 }
 
-export function buildReports(i: { today: string; period: Period; custom?: Range; appts: Appt[]; payments: Payment[]; patients: Patient[]; doctors: Doctor[]; /** catálogo, para mostrar el código de cada tratamiento */ services?: Service[]; /** liquidaciones de materiales de las atenciones */ mats?: MatUse[]; /** inventario actual (stock) */ inv?: InvItem[]; /** planes de tratamiento (para cuentas por cobrar) */ plans?: Record<number, TreatmentPlan>; /** egresos (registro de compras) */ expenses?: Expense[] }): { reports: Report[]; summary: Summary; range: Range } {
+export function buildReports(i: { today: string; period: Period; custom?: Range; appts: Appt[]; payments: Payment[]; patients: Patient[]; doctors: Doctor[]; /** catálogo, para mostrar el código de cada tratamiento */ services?: Service[]; /** liquidaciones de materiales de las atenciones */ mats?: MatUse[]; /** inventario actual (stock) */ inv?: InvItem[]; /** planes de tratamiento (para cuentas por cobrar) */ plans?: Record<number, TreatmentPlan>; /** egresos (registro de compras) */ expenses?: Expense[]; /** comprobante SUNAT vigente (serie-número) de cada cobro, por código de cita o número del cobro */ sunat?: Record<string, string> }): { reports: Report[]; summary: Summary; range: Range } {
   const range = periodRange(i.today, i.period, i.custom);
   // Los bloqueos de horario (almuerzo, reuniones) no son citas: no entran a ningún reporte.
   const appts = i.appts.filter((a) => a.st !== "bloqueo" && inRange(a.date, range));
@@ -225,6 +225,7 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
   }
   const idRows = [...byDay.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([d, r]): Cell[] => [d, r.n, ...methodCols.map((m) => round2(r.m[m] ?? 0)), round2(Object.values(r.m).reduce((n, v) => n + v, 0))]);
   const idTotal: Cell[] = ["Total", pays.length, ...methodCols.map((m) => round2(pays.filter((p) => p.method === m).reduce((n, p) => n + p.amount, 0))), income];
+  const sn = (p: Payment) => i.sunat?.[p.apptId ? apptCode(p.apptId) : p.no] ?? "—";
   const apptOf = (id?: number) => i.appts.find((a) => a.id === id);
 
   // Pagos por sesión: una fila por cita (o por comprobante, si el pago no fue de una cita)
@@ -235,7 +236,7 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
   for (const p of pays.slice().sort((x, y) => x.at.localeCompare(y.at))) byNo.set(p.no, [...(byNo.get(p.no) ?? []), p]);
   const receiptRows: Cell[][] = [...byNo.values()].map((l): Cell[] => {
     const f = l[0];
-    return [limaDateOf(f.at), horaDe(f.at), f.apptId ? apptCode(f.apptId) : "—", f.no, f.patient, [...new Set(l.map((x) => x.concept))].join(" + "), [...new Set(l.map((x) => codeOf(x.concept)))].filter((c) => c !== "—").join(" + ") || "—", apptOf(f.apptId) ? docName(apptOf(f.apptId)!.doc) : "—", [...new Set(l.map((x) => x.method))].join(" + "), round2(l.reduce((n, x) => n + x.amount, 0))];
+    return [limaDateOf(f.at), horaDe(f.at), f.apptId ? apptCode(f.apptId) : "—", f.no, sn(f), f.patient, [...new Set(l.map((x) => x.concept))].join(" + "), [...new Set(l.map((x) => codeOf(x.concept)))].filter((c) => c !== "—").join(" + ") || "—", apptOf(f.apptId) ? docName(apptOf(f.apptId)!.doc) : "—", [...new Set(l.map((x) => x.method))].join(" + "), round2(l.reduce((n, x) => n + x.amount, 0))];
   });
   const sesRows: Cell[][] = [...groups.values()].map((list): Cell[] => {
     const first = list[0], ap = apptOf(first.apptId);
@@ -281,7 +282,7 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
       {
         id: "ing", title: "Ingresos por servicio", sub: "Soles cobrados en el periodo",
         summary: { columns: ["Servicio", "Código", "Cobros", "Monto (S/)", "% del total"], rows: ingRows, total: ["Total", "", pays.length, income, ingRows.length ? 100 : 0], money: [3], pct: [4] },
-        detail: { title: "Cobros del periodo", table: { columns: ["Fecha", "Código de cita", "Comprobante", "Paciente", "Servicio", "Código", "Método", "Monto (S/)"], rows: pays.slice().sort((x, y) => x.at.localeCompare(y.at)).map((p): Cell[] => [limaDateOf(p.at), p.apptId ? apptCode(p.apptId) : "—", p.no, p.patient, p.concept, codeOf(p.concept), p.method, p.amount]), total: ["Total", "", "", "", "", "", "", income], money: [7] } },
+        detail: { title: "Cobros del periodo", table: { columns: ["Fecha", "Código de cita", "Comprobante", "Comprobante SUNAT", "Paciente", "Servicio", "Código", "Método", "Monto (S/)"], rows: pays.slice().sort((x, y) => x.at.localeCompare(y.at)).map((p): Cell[] => [limaDateOf(p.at), p.apptId ? apptCode(p.apptId) : "—", p.no, sn(p), p.patient, p.concept, codeOf(p.concept), p.method, p.amount]), total: ["Total", "", "", "", "", "", "", "", "", income], money: [9] } },
       },
       {
         id: "nue", title: "Pacientes nuevos", sub: "Pacientes registrados en el periodo (los creados antes de usar el sistema no tienen fecha)",
@@ -296,7 +297,7 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
       {
         id: "ingd", title: "Ingresos detallados", sub: "Cobros por día y método de pago, con el detalle de cada comprobante",
         summary: { columns: ["Fecha", "Cobros", ...methodCols.map((m) => m + " (S/)"), "Total (S/)"], rows: idRows, total: idTotal, money: [...methodCols.map((_, k) => k + 2), methodCols.length + 2] },
-        detail: { title: "Comprobantes (uno por cita o sesión)", table: { columns: ["Fecha", "Hora", "Código de cita", "Comprobante", "Paciente", "Tratamientos", "Códigos", "Doctor", "Método", "Monto (S/)"], rows: receiptRows, total: ["Total", "", "", "", "", "", "", "", "", income], money: [9] } },
+        detail: { title: "Comprobantes (uno por cita o sesión)", table: { columns: ["Fecha", "Hora", "Código de cita", "Comprobante", "Comprobante SUNAT", "Paciente", "Tratamientos", "Códigos", "Doctor", "Método", "Monto (S/)"], rows: receiptRows, total: ["Total", "", "", "", "", "", "", "", "", "", income], money: [10] } },
       },
       {
         id: "mat", title: "Uso de materiales", sub: "Materiales liquidados en las atenciones del periodo, por producto, y su stock actual",
@@ -311,7 +312,7 @@ export function buildReports(i: { today: string; period: Period; custom?: Range;
       {
         id: "ses", title: "Pagos por sesión", sub: "Cobros agrupados por cita (código CIT-…): tratamientos, comprobantes, métodos y total de cada sesión",
         summary: { columns: ["Código de cita", "Fecha", "Hora", "Paciente", "Doctor", "Tratamientos cobrados", "Comprobantes", "Métodos", "Monto (S/)"], rows: sesRows, total: ["Total", "", "", "", "", "", "", "", income], money: [8] },
-        detail: { title: "Cobros de cada sesión", table: { columns: ["Código de cita", "Fecha", "Hora", "Comprobante", "Paciente", "Tratamiento", "Código", "Método", "Monto (S/)"], rows: pays.slice().sort((x, y) => (x.apptId ?? 0) - (y.apptId ?? 0) || x.at.localeCompare(y.at)).map((p): Cell[] => [p.apptId ? apptCode(p.apptId) : "—", limaDateOf(p.at), horaDe(p.at), p.no, p.patient, p.concept, codeOf(p.concept), p.method, p.amount]), total: ["Total", "", "", "", "", "", "", "", income], money: [8] } },
+        detail: { title: "Cobros de cada sesión", table: { columns: ["Código de cita", "Fecha", "Hora", "Comprobante", "Comprobante SUNAT", "Paciente", "Tratamiento", "Código", "Método", "Monto (S/)"], rows: pays.slice().sort((x, y) => (x.apptId ?? 0) - (y.apptId ?? 0) || x.at.localeCompare(y.at)).map((p): Cell[] => [p.apptId ? apptCode(p.apptId) : "—", limaDateOf(p.at), horaDe(p.at), p.no, sn(p), p.patient, p.concept, codeOf(p.concept), p.method, p.amount]), total: ["Total", "", "", "", "", "", "", "", income], money: [8] } },
       },
       receivablesReport({ today: i.today, patients: i.patients, plans: i.plans ?? {}, payments: i.payments, services: i.services }),
       ...expenseReports({ range, pays, expenses: i.expenses ?? [] }),
