@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isRemote } from "@/lib/backend/config";
+import { comprobantesPorCobro } from "@/lib/sunat/list";
 import Icon from "@/components/ui/Icon";
 import { agendaStore } from "@/lib/agenda-store";
 import { MONTHS_LONG, labelShort } from "@/lib/dates";
@@ -121,10 +123,12 @@ export function Reportes() {
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState("ing");
   const [q, setQ] = useState("");
+  const [sunat, setSunat] = useState<Record<string, string>>({});
+  useEffect(() => { if (isRemote) void comprobantesPorCobro().then(setSunat).catch(() => {}); }, []);
 
   if (!today) return null;
   const range0 = period === 3 && !custom.from && !custom.to ? { from: today.slice(0, 8) + "01", to: today } : custom;
-  const { reports, summary, range } = buildReports({ today, period, custom: period === 3 ? range0 : undefined, appts, payments, patients, doctors, services: media.services, mats: mod.mats, inv: mod.inv, plans, expenses });
+  const { reports, summary, range } = buildReports({ today, period, custom: period === 3 ? range0 : undefined, appts, payments, patients, doctors, services: media.services, mats: mod.mats, inv: mod.inv, plans, expenses, sunat });
   const periodLabel = period === 1 ? `${MONTHS_LONG[Number(today.slice(5, 7)) - 1]} ${today.slice(0, 4)}` : period === 2 ? `año ${today.slice(0, 4)}` : `${labelShort(range.from)} al ${labelShort(range.to)}`;
   const money = (n: number) => "S/ " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const shown = reports.find((r) => r.id === sel) ?? reports[0];

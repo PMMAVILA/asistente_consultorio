@@ -108,3 +108,14 @@ describe("reportes con datos reales", () => {
     expect(v.reports.find((x) => x.id === "ing")!.summary.total).toEqual(["Total", "", 3, 590, 100]);
   });
 });
+
+describe("comprobante SUNAT en los reportes de ingresos", () => {
+  it("muestra el número vigente de SUNAT junto al número interno del cobro", () => {
+    const payments = [pay(1, new Date("2026-10-12T15:00:00Z").toISOString(), "Limpieza", 80), pay(2, new Date("2026-10-13T15:00:00Z").toISOString(), "Resina", 60)];
+    const r = buildReports({ today: TODAY, period: 1, appts: [], payments, patients: [], doctors: docs, sunat: { B1: "B001-12" } });
+    const rows = r.reports.find((x) => x.id === "ing")!.detail.table;
+    const col = rows.columns.indexOf("Comprobante SUNAT");
+    expect(col).toBeGreaterThan(0);
+    expect(rows.rows.map((x) => x[col])).toEqual(["B001-12", "—"]);
+  });
+});
