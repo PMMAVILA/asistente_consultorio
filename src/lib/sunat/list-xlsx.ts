@@ -14,12 +14,12 @@ export async function buildComprobantesWorkbook(i: { clinic: string; ruc: string
   const s = resumen(i.rows);
   const data: XCell[][] = [
     [bold("COMPROBANTES ELECTRÓNICOS EMITIDOS")], [txt(`${i.clinic} · RUC ${i.ruc} · Periodo ${i.month}`)], [],
-    [head("Fecha"), head("Tipo (Tabla 10)"), head("Tipo"), head("Serie"), head("Número"), head("Documento del cliente"), head("Cliente"), head("Base imponible"), head("IGV"), head("Total"), head("Estado SUNAT"), head("Anula a"), head("Entorno")],
-    ...i.rows.map((d) => [txt(fecha(d.issued_on)), txt(DOC_ID[d.doc_type] ?? d.doc_type), txt(DOC_NAME[d.doc_type] ?? d.doc_type), txt(d.serie), { value: d.numero, type: Number } as XCell, txt(d.customer_doc ?? ""), txt(d.customer_name ?? ""), money(d.total - d.igv), money(d.igv), money(d.total), txt(d.status === "aceptado" ? "Aceptado" : d.status === "rechazado" ? `Rechazado${d.cdr_code ? ` (${d.cdr_code})` : ""}` : "Pendiente"), txt(d.ref_serie ? `${d.ref_serie}-${d.ref_numero}` : ""), txt(d.env === "prod" ? "Producción" : "Pruebas")]),
+    [head("Fecha"), head("Tipo (Tabla 10)"), head("Tipo"), head("Comprobante"), head("Serie"), head("Número"), head("Documento del cliente"), head("Cliente"), head("Base imponible"), head("IGV"), head("Total"), head("Estado SUNAT"), head("Anula a"), head("Entorno")],
+    ...i.rows.map((d) => [txt(fecha(d.issued_on)), txt(DOC_ID[d.doc_type] ?? d.doc_type), txt(DOC_NAME[d.doc_type] ?? d.doc_type), txt(`${d.serie}-${d.numero}`), txt(d.serie), { value: d.numero, type: Number } as XCell, txt(d.customer_doc ?? ""), txt(d.customer_name ?? ""), money(d.total - d.igv), money(d.igv), money(d.total), txt(d.status === "aceptado" ? "Aceptado" : d.status === "rechazado" ? `Rechazado${d.cdr_code ? ` (${d.cdr_code})` : ""}` : "Pendiente"), txt(d.ref_serie ? `${d.ref_serie}-${d.ref_numero}` : ""), txt(d.env === "prod" ? "Producción" : "Pruebas")]),
     [],
-    [bold("Ventas aceptadas"), ...Array(8).fill(txt("")), money(s.ventas, true)],
-    [bold("Notas de crédito aceptadas"), ...Array(8).fill(txt("")), money(s.notas, true)],
-    [bold("Neto del mes"), ...Array(8).fill(txt("")), money(s.neto, true)],
+    [bold("Ventas aceptadas"), ...Array(9).fill(txt("")), money(s.ventas, true)],
+    [bold("Notas de crédito aceptadas"), ...Array(9).fill(txt("")), money(s.notas, true)],
+    [bold("Neto del mes"), ...Array(9).fill(txt("")), money(s.neto, true)],
   ];
-  return writeXlsxFile([{ data, sheet: "Comprobantes", columns: [{ width: 12 }, { width: 14 }, { width: 16 }, { width: 8 }, { width: 10 }, { width: 16 }, { width: 34 }, { width: 14 }, { width: 12 }, { width: 14 }, { width: 18 }, { width: 14 }, { width: 12 }] }]).toBlob();
+  return writeXlsxFile([{ data, sheet: "Comprobantes", columns: [{ width: 12 }, { width: 14 }, { width: 16 }, { width: 14 }, { width: 8 }, { width: 10 }, { width: 16 }, { width: 34 }, { width: 14 }, { width: 12 }, { width: 14 }, { width: 18 }, { width: 14 }, { width: 12 }] }]).toBlob();
 }
