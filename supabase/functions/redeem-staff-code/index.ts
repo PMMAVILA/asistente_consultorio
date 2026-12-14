@@ -27,6 +27,7 @@ Deno.serve(async (req) => {
     await admin.rpc("consume_staff_code", { p_staff: staffId });
     return json({ ok: true });
   } catch (e) {
-    return json({ error: "server", detail: String(e) }, 500);
+    console.error(e);
+    return json({ error: "server" }, 500);
   }
 });

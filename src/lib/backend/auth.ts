@@ -12,8 +12,8 @@ import { registerOfflineShell } from "./shell";
 import { agentReady } from "./agent";
 import { checkPassword, makeVerifier, verifierKey, type Verifier } from "./offline-auth";
 
-/** loading: comprobando · anon: sin sesión · denied: con cuenta pero sin ficha de personal · ready: datos cargados */
-export type AuthStatus = "off" | "loading" | "anon" | "denied" | "ready" | "nodata";
+/** loading: comprobando · anon: sin sesión · mfa: falta el código del doble factor · denied: con cuenta pero sin ficha de personal · ready: datos cargados */
+export type AuthStatus = "off" | "loading" | "anon" | "mfa" | "denied" | "ready" | "nodata";
 export interface AuthState { status: AuthStatus; email?: string }
 
 let state: AuthState = { status: isRemote ? "loading" : "off" };
@@ -78,6 +78,15 @@ async function enter(session: SbSession | null) {
     return;
   }
   if (readyFor === session.user.id) return;
+  // Doble factor: si la cuenta lo activó, la base no entrega datos hasta verificar el código (aal2). Se lee de la sesión local, sin red.
+  if (!isOffline()) {
+    const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+      readyFor = null; stopRealtime(db); setCtx(null); stopReceiptPool(); resetAll(); sessionStore.set(null);
+      set({ status: "mfa", email: session.user.email });
+      return;
+    }
+  }
   set({ status: "loading", email: session.user.email });
   const { data, error } = await db.from("staff").select("id, clinic_id").eq("user_id", session.user.id).eq("active", true).limit(1);
   const row = data?.[0] as { id: string; clinic_id: string } | undefined;
@@ -243,4 +252,46 @@ export async function signInWithGoogle(): Promise<string> {
   if (!(await googleEnabled())) return "El acceso con Google aún no está activado. Entra con tu correo y contraseña.";
   const { error } = await getClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + "/intranet" } });
   return error ? "No se pudo iniciar con Google. Intenta de nuevo o usa tu correo y contraseña." : "";
+}
+
+// ───────────── Doble factor (TOTP: Google Authenticator, Microsoft Authenticator, Authy…) ─────────────
+
+/** Verifica el código de 6 dígitos al iniciar sesión. Al aceptarse, la sesión sube a aal2 y la app entra sola. */
+export async function verifyMfa(code: string): Promise<string> {
+  const db = getClient();
+  const { data, error } = await db.auth.mfa.listFactors();
+  const factor = data?.totp?.find((f) => f.status === "verified");
+  if (error || !factor) return "No se encontró el doble factor de esta cuenta";
+  const r = await db.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.replace(/\D/g, "") });
+  if (r.error) return /rate|too many/i.test(r.error.message) ? "Demasiados intentos. Espera unos minutos" : "Código incorrecto o vencido";
+  return "";
+}
+
+/** ¿Esta cuenta tiene el doble factor activo? Devuelve el id del factor verificado (o null). */
+export async function mfaFactor(): Promise<string | null> {
+  const { data } = await getClient().auth.mfa.listFactors();
+  return data?.totp?.find((f) => f.status === "verified")?.id ?? null;
+}
+
+/** Empieza a activar el doble factor: devuelve el QR (SVG) y la clave para escribirla a mano en la app de códigos. */
+export async function mfaEnroll(): Promise<{ id: string; qr: string; secret: string } | { error: string }> {
+  const db = getClient();
+  // Quita intentos anteriores sin terminar (si no, Supabase rechaza un nuevo factor con el mismo nombre).
+  const { data: list } = await db.auth.mfa.listFactors();
+  for (const f of list?.all ?? []) if (f.status !== "verified") await db.auth.mfa.unenroll({ factorId: f.id });
+  const { data, error } = await db.auth.mfa.enroll({ factorType: "totp", friendlyName: "DentAssist " + new Date().toISOString().slice(0, 10) });
+  if (error || !data) return { error: "No se pudo iniciar la activación. Intenta de nuevo" };
+  return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+}
+
+/** Confirma la activación con el primer código de la app. */
+export async function mfaConfirm(factorId: string, code: string): Promise<string> {
+  const { error } = await getClient().auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\D/g, "") });
+  return error ? "Código incorrecto. Revisa que la hora del celular sea automática" : "";
+}
+
+/** Desactiva el doble factor (Supabase lo permite solo con la sesión ya verificada con código). */
+export async function mfaDisable(factorId: string): Promise<string> {
+  const { error } = await getClient().auth.mfa.unenroll({ factorId });
+  return error ? "No se pudo desactivar. Vuelve a iniciar sesión con tu código e intenta de nuevo" : "";
 }

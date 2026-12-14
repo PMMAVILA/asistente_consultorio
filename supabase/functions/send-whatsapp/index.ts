@@ -23,12 +23,19 @@ const TEMPLATES: Record<string, string> = {
   comprobante: "envio_comprobante",
   ...JSON.parse(Deno.env.get("WHATSAPP_TEMPLATES") ?? "{}"),
 };
+/** Compara secretos en tiempo constante (no revela por el tiempo de respuesta cuántos caracteres coinciden). */
+function sameSecret(a: string | null, b: string): boolean {
+  const x = new TextEncoder().encode(a ?? ""), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) d |= (x[i] ?? 0) ^ y[i];
+  return d === 0;
+}
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 
 Deno.serve(async (req) => {
   const apiKey = Deno.env.get("YCLOUD_API_KEY"), from = Deno.env.get("YCLOUD_FROM"), secret = Deno.env.get("CRON_SECRET");
   if (!apiKey || !from || !secret) return json({ error: "not_configured" }, 503);
-  if (req.headers.get("x-cron-secret") !== secret) return json({ error: "unauthorized" }, 401);
+  if (!sameSecret(req.headers.get("x-cron-secret"), secret)) return json({ error: "unauthorized" }, 401);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const { data: rows, error } = await db.from("outbox").select("clinic_id, id, kind, phone, text")

@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -15,6 +16,7 @@ const nextConfig: NextConfig = {
         ],
       },
       { source: "/intranet/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }, { key: "X-Robots-Tag", value: "noindex" }] },
       { source: "/clientes", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
       { source: "/mi-cita/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
       { source: "/mis-citas", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },

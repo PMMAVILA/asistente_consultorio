@@ -42,10 +42,15 @@ type Body =
 export async function POST(req: Request) {
   const c = clientFor(req);
   if (!c) return json({ error: "Sin sesión" }, 401);
+  // Límite de tamaño (un certificado .pfx pesa unos pocos KB) para no procesar cuerpos enormes.
+  if (Number(req.headers.get("content-length") ?? 0) > 512 * 1024) return json({ error: "Archivo demasiado grande" }, 413);
   let b: Body;
   try { b = await req.json(); } catch { return json({ error: "JSON inválido" }, 400); }
   const { data: u } = await c.db.auth.getUser(c.token);
   if (!u.user) return json({ error: "Sesión inválida" }, 401);
+  // Antes de descifrar o procesar nada: solo el administrador de esa clínica.
+  const { data: isAdmin } = await c.db.rpc("sunat_can_void", { p_clinic: b.clinicId });
+  if (isAdmin !== true) return json({ error: "Solo el administrador puede cambiar esta configuración" }, 403);
 
   let patch: Record<string, string | null>;
   try {

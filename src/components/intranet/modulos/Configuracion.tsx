@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { isRemote } from "@/lib/backend/config";
 import { createStaffCode, inviteStaff } from "@/lib/backend/auth";
 import ServerSheet from "./ServerSheet";
+import MfaSheet from "./MfaSheet";
 import { CertSheet, EmisorSheet, ListaSheet, SolSheet, facturacionRows } from "./FacturacionSunat";
 import { type ConfigStatus, fetchConfigStatus } from "@/lib/sunat/client";
 import { fetchServers, overallLevel, presence, type ServerRow } from "@/lib/backend/server-status";
@@ -103,6 +104,7 @@ export function Configuracion() {
     ];
     return [
       ...NOTIF.map(([k, t, s]) => ({ id: `n:${k}`, t, sub: s, badge: d.notif[k] ? "Activa" : "Apagada", tone: d.notif[k] ? G : N })),
+      ...(isRemote ? [{ id: "mfa:me", t: "Doble factor de tu cuenta", sub: "Pide un código de 6 dígitos del celular, además de la contraseña, al iniciar sesión", badge: "Configurar", tone: N }] : []),
       ...(isRemote ? [{ id: "push:device", t: "Avisos en este dispositivo", sub: "Te avisa en el celular o la computadora cuando entra una reserva web", badge: push === "activo" ? "Activos" : push === "bloqueado" ? "Bloqueados" : "Apagados", tone: push === "activo" ? G : push === "bloqueado" ? E : N }] : []),
     ];
   })().filter((r) => !q.trim() || `${r.t} ${r.sub}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -138,6 +140,7 @@ export function Configuracion() {
     else if (tab === 1) { title = "mode" in sel ? "Invitar usuario" : (d.users.find((u) => u.id === id)?.nom ?? ""); panel = <UserForm key={id || "new"} rec={d.users.find((u) => u.id === id)} onDone={() => setSel(null)} />; }
     else if (tab === 2) { title = "mode" in sel ? "Nueva sede" : (d.sedes.find((z) => z.id === id)?.n ?? ""); panel = <SedeForm key={id || "new"} rec={d.sedes.find((z) => z.id === id)} onDone={() => setSel(null)} />; }
     else if (tab === 4) { const c = d.desc.codes.find((x) => x.id === id), g = d.desc.camps.find((x) => x.id === id); title = "mode" in sel ? "Nuevo descuento" : (c?.code ?? g?.n ?? ""); panel = <DiscountForm key={id || "new"} code={c} camp={g} onDone={() => setSel(null)} />; }
+    else if (tab === 3 && id === "mfa:me") { title = "Doble factor (código del celular)"; panel = <MfaSheet />; }
     else if (tab === 3 && id === "push:device") { title = "Avisos en este dispositivo"; panel = <PushSheet state={push} onChange={refreshPush} />; }
     else if (tab === 3) { const k = id.slice(2) as keyof typeof d.notif; const n = NOTIF.find((x) => x[0] === k); if (n) { title = n[1]; panel = <NotifSheet n={n} on={d.notif[k]} onDone={() => setSel(null)} />; } }
     else if (tab === 5 && id.startsWith("usr:")) { const u = d.users.find((x) => `usr:${x.id}` === id); if (u) { title = `Perfiles de ${u.nom || u.mail}`; panel = <ProfilesSheet key={u.id} rec={u} onDone={() => setSel(null)} />; } }

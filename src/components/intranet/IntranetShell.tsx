@@ -48,9 +48,12 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const user = currentUser(session, mod);
 
   useEffect(() => {
-    const settled = auth.status === "off" || auth.status === "ready" || auth.status === "anon" || auth.status === "denied" || auth.status === "nodata";
+    const settled = auth.status === "off" || auth.status === "ready" || auth.status === "anon" || auth.status === "mfa" || auth.status === "denied" || auth.status === "nodata";
     if (mounted && settled && !user) router.replace("/intranet");
   }, [mounted, user, router, auth.status]);
+
+  // Sesión que caduca por inactividad: sin usar la app durante IDLE_MIN minutos (en ninguna pestaña) se cierra sola.
+  useIdleSignOut(Boolean(user));
 
   // Cada vez que se entra a un módulo se actualizan los datos desde el servidor (modo remoto).
   useEffect(() => {
@@ -307,4 +310,31 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
+}
+
+const IDLE_MIN = 30;
+const IDLE_KEY = "da-last-activity";
+function useIdleSignOut(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    let last = 0;
+    const mark = () => {
+      const now = Date.now();
+      if (now - last < 15000) return; // como mucho una escritura cada 15 s
+      last = now;
+      try { localStorage.setItem(IDLE_KEY, String(now)); } catch { /* almacenamiento bloqueado */ }
+    };
+    mark();
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true }));
+    const timer = setInterval(() => {
+      let at = last;
+      try { at = Math.max(at, Number(localStorage.getItem(IDLE_KEY)) || 0); } catch { /* sin almacenamiento */ }
+      if (Date.now() - at > IDLE_MIN * 60_000) {
+        toast(`Sesión cerrada por ${IDLE_MIN} minutos sin actividad`);
+        signOut();
+      }
+    }, 30_000);
+    return () => { events.forEach((e) => window.removeEventListener(e, mark)); clearInterval(timer); };
+  }, [active]);
 }
