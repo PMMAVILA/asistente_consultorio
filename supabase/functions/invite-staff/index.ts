@@ -23,7 +23,10 @@ Deno.serve(async (req) => {
     const { data: me } = await admin.from("staff").select("clinic_id").eq("user_id", who.user.id).eq("active", true).eq("rol", "Administrador");
     const clinics = (me ?? []).map((r) => r.clinic_id);
     if (!clinics.length) return json({ error: "forbidden" }, 403);
-    const { data: target } = await admin.from("staff").select("id, user_id").in("clinic_id", clinics).eq("active", true).ilike("mail", email).limit(1).maybeSingle();
+    // Si el administrador activó el doble factor, la sesión debe estar verificada con el código (aal2), igual que en la base.
+    const aal = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal;
+    if ((who.user.factors ?? []).some((f) => f.status === "verified") && aal !== "aal2") return json({ error: "mfa_required" }, 403);
+    const { data: target } = await admin.from("staff").select("id, user_id").in("clinic_id", clinics).eq("active", true).ilike("mail", email.replace(/[\\%_]/g, (c) => "\\" + c)).limit(1).maybeSingle();
     if (!target) return json({ error: "not_staff" }, 404);
     if (target.user_id) return json({ error: "already_linked" }, 409);
 
@@ -35,6 +38,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: true });
   } catch (e) {
-    return json({ error: "server", detail: String(e) }, 500);
+    console.error(e);
+    return json({ error: "server" }, 500);
   }
 });

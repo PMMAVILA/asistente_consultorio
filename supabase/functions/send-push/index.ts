@@ -11,6 +11,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3";
 
+/** Compara secretos en tiempo constante (no revela por el tiempo de respuesta cuántos caracteres coinciden). */
+function sameSecret(a: string | null, b: string): boolean {
+  const x = new TextEncoder().encode(a ?? ""), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) d |= (x[i] ?? 0) ^ y[i];
+  return d === 0;
+}
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 const DAY_START_MIN = 9 * 60, SLOT_MIN = 15; // el tramo 0 es las 09:00 y cada tramo dura 15 min
 const hm = (slot: number) => { const m = DAY_START_MIN + slot * SLOT_MIN; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
@@ -18,7 +25,7 @@ const hm = (slot: number) => { const m = DAY_START_MIN + slot * SLOT_MIN; return
 Deno.serve(async (req) => {
   const secret = Deno.env.get("PUSH_SECRET"), pub = Deno.env.get("VAPID_PUBLIC_KEY"), priv = Deno.env.get("VAPID_PRIVATE_KEY");
   if (!secret || !pub || !priv) return json({ error: "not_configured" }, 503);
-  if (req.headers.get("x-push-secret") !== secret) return json({ error: "unauthorized" }, 401);
+  if (!sameSecret(req.headers.get("x-push-secret"), secret)) return json({ error: "unauthorized" }, 401);
 
   const body = (await req.json().catch(() => null)) as { type?: string; table?: string; record?: Record<string, unknown> } | null;
   const r = body?.record;

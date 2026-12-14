@@ -1,6 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
+import { type SupabaseClient, createClient } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
-import { loadSunatConfig } from "@/lib/sunat/config";
+import { type SunatConfig, loadSunatConfig } from "@/lib/sunat/config";
 import { serieFor } from "@/lib/sunat/series";
 import { emissionStamp } from "@/lib/sunat/dates";
 import { type Customer, type Item, SunatError, emitir } from "@/lib/sunat";
@@ -24,6 +24,21 @@ export async function POST(req: Request) {
   const cfg = await loadSunatConfig(db, body.clinicId);
   if (!cfg) return json({ error: "Falta configurar la facturación electrónica (Configuración → Facturación SUNAT)" }, 503);
 
+  // Un solo envío a la vez por cobro: un doble clic o dos equipos no pueden emitir dos comprobantes por el mismo pago.
+  if (body.paymentNo) {
+    const { data: locked, error: lerr } = await db.rpc("sunat_lock_payment", { p_clinic: body.clinicId, p_payment_no: body.paymentNo });
+    // PGRST202: la base aún no tiene la función (migración pendiente); se sigue sin el bloqueo para no frenar la emisión.
+    if (lerr && lerr.code !== "PGRST202") return json({ error: "Sin acceso a esta clínica" }, 403);
+    if (!lerr && locked !== true) return json({ error: "Este cobro ya se está enviando a SUNAT. Espera unos segundos y revisa la lista de comprobantes" }, 409);
+  }
+  try {
+    return await emit(db, body, cfg, u.user.id);
+  } finally {
+    if (body.paymentNo) await db.rpc("sunat_unlock_payment", { p_clinic: body.clinicId, p_payment_no: body.paymentNo });
+  }
+}
+
+async function emit(db: SupabaseClient, body: Body, cfg: SunatConfig, userId: string): Promise<Response> {
   if (body.paymentNo) {
     // Bloquea solo si hay un comprobante vigente: aceptado y sin nota de crédito aceptada que lo anule.
     const { data: prev } = await db.from("sunat_documents").select("serie, numero, doc_type, ref_serie, ref_numero").eq("clinic_id", body.clinicId).eq("payment_no", body.paymentNo).eq("status", "aceptado");
@@ -39,7 +54,7 @@ export async function POST(req: Request) {
   const { date, time } = emissionStamp(Date.now(), body.issuedAt);
   const comp = { type: body.type, serie, numero, date, time, customer: body.customer, items: body.items };
   const key = { clinic_id: body.clinicId, serie, numero };
-  const base = { ...key, doc_type: body.type, payment_no: body.paymentNo ?? null, customer_doc: body.customer.docNo, customer_name: body.customer.name, customer_doc_type: body.customer.docType, issued_on: date, issued_time: time, items: body.items, env: cfg.cred.env, created_by: u.user.id };
+  const base = { ...key, doc_type: body.type, payment_no: body.paymentNo ?? null, customer_doc: body.customer.docNo, customer_name: body.customer.name, customer_doc_type: body.customer.docType, issued_on: date, issued_time: time, items: body.items, env: cfg.cred.env, created_by: userId };
   try {
     const r = await emitir(cfg.issuer, comp, cfg.cred);
     await db.from("sunat_documents").insert({ ...base, total: r.totals.total, igv: r.totals.igv, digest: r.digest, status: r.cdr.accepted ? "aceptado" : "rechazado", cdr_code: r.cdr.code, cdr_description: r.cdr.description, xml: r.xml, cdr_xml: r.cdr.xml });

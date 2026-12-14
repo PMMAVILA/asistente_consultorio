@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import BrandMark from "@/components/BrandMark";
 import ThemeToggle from "@/components/ThemeToggle";
 import Icon from "@/components/ui/Icon";
-import { sendReset, signInWithGoogle, signInWithPassword, useAuth } from "@/lib/backend/auth";
+import { sendReset, signInWithGoogle, signInWithPassword, signOutRemote, useAuth, verifyMfa } from "@/lib/backend/auth";
 import { isRemote } from "@/lib/backend/config";
 import { useMounted } from "@/lib/hooks";
 import { useMedia } from "@/lib/media";
@@ -28,7 +28,7 @@ export default function Login() {
   const [session] = sessionStore.useStore();
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<View>("login");
-  const [f, setF] = useState({ email: "", pass: "", rec: "" });
+  const [f, setF] = useState({ email: "", pass: "", rec: "", code: "" });
   const [error, setError] = useState("");
   const [recErr, setRecErr] = useState(false);
 
@@ -54,6 +54,16 @@ export default function Login() {
     router.push("/intranet/inicio");
   }
 
+  async function mfa(e: React.FormEvent) {
+    e.preventDefault();
+    if (f.code.replace(/\D/g, "").length !== 6) return setError("Escribe los 6 dígitos de tu app de autenticación");
+    setError("");
+    setBusy(true);
+    const err = await verifyMfa(f.code);
+    setBusy(false);
+    if (err) setError(err); // si es correcto, la sesión pasa a verificada y la app entra sola
+  }
+
   async function google() {
     if (!isRemote) return toast("El acceso con Google se activa al conectar la autenticación");
     setError("");
@@ -77,7 +87,22 @@ export default function Login() {
         <div style={{ position: "absolute", top: 12, right: 12 }}><ThemeToggle /></div>
         <BrandMark />
 
-        {view === "login" && (
+        {isRemote && auth.status === "mfa" && (
+          <form onSubmit={mfa} noValidate style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            <div>
+              <h1 style={h1}>Código de verificación</h1>
+              <div style={{ color: "var(--ink-500)", marginTop: 4 }}>Abre tu app de autenticación y escribe el código de 6 dígitos de DentAssist.</div>
+            </div>
+            <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600 }}>Código
+              <input inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, "").slice(0, 6) })} style={input()} />
+            </label>
+            {error && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{error}</div>}
+            <button type="submit" disabled={busy} style={{ ...primary, opacity: busy ? 0.7 : 1 }}>{busy ? "Verificando…" : "Verificar"}</button>
+            <button type="button" style={{ ...link, textAlign: "center" }} onClick={() => { setF({ ...f, code: "", pass: "" }); setError(""); void signOutRemote(); }}>Usar otra cuenta</button>
+          </form>
+        )}
+
+        {view === "login" && !(isRemote && auth.status === "mfa") && (
           <form onSubmit={login} noValidate style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             <div>
               <h1 style={h1}>Bienvenido de nuevo</h1>

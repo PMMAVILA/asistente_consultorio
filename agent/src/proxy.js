@@ -99,6 +99,8 @@ function createProxy({ upstream, cacheDir, dataDir = path.join(cacheDir, "..", "
 
   const server = http.createServer(async (req, res) => {
     if (!allowedHost(req.headers.host)) { res.writeHead(403).end(); return; } // contra DNS rebinding
+    // Solo rutas del propio sitio («/algo»): nada de URL absolutas ni «//otro-host» que pudieran salir hacia otro servidor.
+    if (!req.url.startsWith("/") || req.url.startsWith("//") || req.url.includes("\\")) { res.writeHead(400).end(); return; }
     try {
       if (req.url.startsWith("/agent/")) return await agentApi(req, res);
       if (req.method === "GET" || req.method === "HEAD") {
