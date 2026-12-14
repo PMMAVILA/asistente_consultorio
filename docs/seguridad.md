@@ -28,7 +28,7 @@ Migración: `supabase/migrations/20261214100000_seguridad_reserva_sunat_mfa.sql`
 
 ## Pendiente a mano (panel de Supabase)
 
-1. **Authentication → Providers → Email:** «Confirm email» ACTIVADO. El disparador `link_staff` vincula la cuenta a la ficha del personal por correo: si no se confirma el correo, alguien podría registrarse con el correo de un empleado que aún no creó su cuenta.
+1. ~~**Authentication → Providers → Email:** «Confirm email» activado.~~ Verificado el 14-12-2026. Es importante porque el disparador `link_staff` vincula la cuenta a la ficha del personal por correo: no desactivarlo.
 2. **Authentication → Multi-Factor:** TOTP activado (viene activado por defecto).
 3. **Authentication → Password security:** activar «Leaked password protection» (aviso del linter; requiere plan Pro).
 4. **Authentication → Sessions:** si el plan lo permite, «Time-box user sessions» (p. ej. 12 h) e «Inactivity timeout».
