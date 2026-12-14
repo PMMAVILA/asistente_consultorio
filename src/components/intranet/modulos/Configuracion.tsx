@@ -96,7 +96,6 @@ export function Configuracion() {
     if (tab === 2) return d.sedes.map((z) => ({ id: z.id, t: z.n, sub: `${z.dir} · ${z.h}`, badge: "Editar", tone: N }));
     if (tab === 5) return [
       ...ROLES.map((r) => ({ id: `role:${r}`, t: `Perfil ${r}`, sub: "Define a qué módulos tiene acceso", badge: "Editar", tone: N })),
-      ...d.users.map((u) => ({ id: `usr:${u.id}`, t: `${u.nom || u.mail}`, sub: `Perfiles: ${rolesLabel(u)}`, badge: rolesOf(u).length > 1 ? `${rolesOf(u).length} perfiles` : "Asignar", tone: rolesOf(u).length > 1 ? G : N })),
     ];
     if (tab === 4) return [
       ...d.desc.codes.map((c) => ({ id: c.id, t: c.code, sub: `${c.type === "%" ? `${c.val}%` : money0(c.val)} · usado ${c.used || 0}${c.max ? ` de ${c.max}` : " veces"}`, badge: c.on ? "Activo" : "Inactivo", tone: c.on ? G : N })),
@@ -143,7 +142,6 @@ export function Configuracion() {
     else if (tab === 3 && id === "mfa:me") { title = "Doble factor (código del celular)"; panel = <MfaSheet />; }
     else if (tab === 3 && id === "push:device") { title = "Avisos en este dispositivo"; panel = <PushSheet state={push} onChange={refreshPush} />; }
     else if (tab === 3) { const k = id.slice(2) as keyof typeof d.notif; const n = NOTIF.find((x) => x[0] === k); if (n) { title = n[1]; panel = <NotifSheet n={n} on={d.notif[k]} onDone={() => setSel(null)} />; } }
-    else if (tab === 5 && id.startsWith("usr:")) { const u = d.users.find((x) => `usr:${x.id}` === id); if (u) { title = `Perfiles de ${u.nom || u.mail}`; panel = <ProfilesSheet key={u.id} rec={u} onDone={() => setSel(null)} />; } }
     else if (tab === 5) { title = "Roles y permisos"; panel = <RolesSheet initial={id.slice(5) as Role} />; }
     else if (tab === 6) {
       if ("mode" in sel) { title = "Cierre especial"; panel = <ClosureForm onDone={() => setSel(null)} />; }
@@ -568,37 +566,6 @@ function ProfilesPicker({ value, onChange }: { value: Role[]; onChange: (r: Role
         {roles.length ? <><b>Perfil principal: {principalRole(roles)}</b>{roles.length > 1 ? ` · suma los accesos de ${roles.join(" + ")}` : ""}<br />Verá: {modules.length ? modules.join(", ") : "solo el Inicio"}{roles.includes("Administrador") && !modules.includes("Configuración") ? " y Configuración" : ""}.</> : "Elige al menos un perfil."}
       </div>
     </div>
-  );
-}
-
-/** Perfiles de una persona del equipo: se pueden sumar según la necesidad (por ejemplo, el dueño es Administrador y Doctor). */
-function ProfilesSheet({ rec, onDone }: { rec: StaffUser; onDone: () => void }) {
-  const { data: d } = useMod();
-  const [roles, setRoles] = useState<Role[]>(rolesOf(rec));
-  const [titulo, setTitulo] = useState(rec.titulo ?? "");
-  const [cmp, setCmp] = useState(rec.cmp ?? "");
-  const isDoc = roles.includes("Doctor");
-  const admins = d.users.filter((u) => u.rol === "Administrador" && u.on).length;
-  function save() {
-    if (!roles.length) return toast("Elige al menos un perfil");
-    if (isDoc && !titulo) return toast("Elige el tratamiento: Dr. o Dra.");
-    if (isDoc && !/^\d{4,6}$/.test(cmp.trim())) return toast("Indica el N.º de colegiatura (4 a 6 dígitos)");
-    if (rec.rol === "Administrador" && principalRole(roles) !== "Administrador" && admins <= 1) return toast("Debe quedar al menos un administrador");
-    const agenda = rec.agenda ?? (isDoc && !isRemote ? nextAgenda(d.users) : undefined);
-    const { roles: _r, titulo: _t, ...base } = rec; void _r; void _t;
-    const item: StaffUser = { ...base, rol: principalRole(roles), cmp: isDoc ? cmp.trim() : rec.cmp, ...(roles.length > 1 ? { roles: normalizeRoles(roles) } : {}), ...(isDoc ? { titulo } : rec.titulo ? { titulo: rec.titulo } : {}), ...(agenda ? { agenda } : {}) };
-    const prev = modStore.get();
-    saveMod({ ...prev, users: prev.users.map((u) => (u.id === rec.id ? item : u)) }, `Perfiles de ${rec.nom.split(" ")[0]} actualizados: ${normalizeRoles(roles).join(" + ")}`, prev);
-    onDone();
-  }
-  return (
-    <>
-      <SheetSub sub="Marca todos los perfiles que necesite esta persona. Los accesos se suman: por ejemplo, el dueño puede ser Administrador y Doctor a la vez." badge={`${roles.length} ${roles.length === 1 ? "perfil" : "perfiles"}`} tone={G} />
-      <ProfilesPicker value={roles} onChange={setRoles} />
-      {isDoc && <ChipField label="Tratamiento" value={titulo as "Dr." | "Dra."} options={["Dr.", "Dra."] as const} onChange={setTitulo} />}
-      {isDoc && <TextField label="N.º de colegiatura (CMP)" value={cmp} num onChange={setCmp} />}
-      <Actions items={[{ t: "Guardar perfiles", kind: "p", icon: "save", run: save }]} />
-    </>
   );
 }
 
