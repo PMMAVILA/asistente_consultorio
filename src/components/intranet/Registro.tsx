@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { authMessage, bootstrapClinic, passwordProblem, signInWithPassword, signUp, useAuth } from "@/lib/backend/auth";
-import { CLINIC_SLUG, isRemote } from "@/lib/backend/config";
+import { clinicSlug, isRemote } from "@/lib/backend/config";
 import { isEmail } from "@/lib/session";
 import AuthCard, { field, labelStyle, primaryBtn } from "./AuthCard";
 
@@ -57,14 +57,14 @@ export default function Registro() {
     if (!c.code.trim()) return setError("Ingresa el código de configuración");
     setError("");
     setBusy(true);
-    const err = await bootstrapClinic({ code: c.code.trim(), slug: CLINIC_SLUG, name: c.name.trim(), nom: c.nom.trim(), dni: c.dni, tel: c.tel });
+    const err = await bootstrapClinic({ code: c.code.trim(), slug: clinicSlug(), name: c.name.trim(), nom: c.nom.trim(), dni: c.dni, tel: c.tel });
     setBusy(false);
     if (err) setError(BOOT_ERRORS[err.message] ?? err.message);
   }
 
   if (auth.status === "denied") {
     return (
-      <AuthCard title="Configura tu clínica" sub={`Sesión: ${auth.email}. Con el código de configuración que te entregamos se crea la clínica «${CLINIC_SLUG}» y tú quedas como administrador.`}>
+      <AuthCard title="Configura tu clínica" sub={`Sesión: ${auth.email}. Con el código de configuración que te entregamos se crea la clínica «${clinicSlug()}» y tú quedas como administrador.`}>
         <form onSubmit={clinic} noValidate style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <label style={labelStyle}>Código de configuración<input value={c.code} onChange={(e) => setC({ ...c, code: e.target.value })} style={field} autoComplete="off" /></label>
           <label style={labelStyle}>Nombre de la clínica<input value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} style={field} /></label>

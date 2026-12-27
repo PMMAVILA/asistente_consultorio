@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { modStore } from "@/lib/mod";
 import { canAccess, permsStore } from "@/lib/perms";
+import { moduleLicensed, useLicense } from "@/lib/license";
 import { currentUser, sessionStore } from "@/lib/session";
 
 /** Muestra el contenido solo si el rol del usuario tiene acceso al módulo; si no, vuelve al inicio. */
@@ -13,7 +14,8 @@ export default function Guard({ perm, children }: { perm: string; children: Reac
   const [mod] = modStore.useStore();
   const [perms] = permsStore.useStore();
   const user = currentUser(session, mod);
-  const allowed = canAccess(perms, rolesOf(user), perm);
+  const license = useLicense();
+  const allowed = canAccess(perms, rolesOf(user), perm) && moduleLicensed(license, perm);
   useEffect(() => {
     if (user && !allowed) router.replace("/intranet/inicio");
   }, [user, allowed, router]);

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { moduleLicensed, useLicense } from "@/lib/license";
 import { isRemote } from "@/lib/backend/config";
 import { isNetworkError, useOffline } from "@/lib/backend/offline";
 import { getCtx } from "@/lib/backend/sync";
@@ -46,7 +47,10 @@ export default function EmitirSunat({ group, defaultName, anularCobro = false }:
   const pending = pendingAll.find((p) => p.paymentNo === group.code && p.clinicId === getCtx()?.clinicId);
   const reload = useCallback(() => documentosDe(code).then(setDocs).catch(() => {}), [code]);
   useEffect(() => { if (isRemote) void reload(); }, [reload]);
+  const license = useLicense();
   if (!isRemote || (!group.lines.length && !docs.length)) return null;
+  // Sin SUNAT en el plan se siguen mostrando los comprobantes ya emitidos, pero no se ofrece emitir.
+  if (!moduleLicensed(license, "SUNAT") && !docs.length) return null;
 
   const accepted = docs.filter((d) => d.status === "aceptado");
   const active = vigente(docs);

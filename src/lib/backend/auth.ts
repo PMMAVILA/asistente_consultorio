@@ -3,7 +3,7 @@ import type { Session as SbSession } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
 import { sessionStore } from "../session";
 import { getClient } from "./client";
-import { CLINIC_SLUG, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
+import { clinicSlug, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
 import { releaseReceiptPool, startReceiptPool, stopReceiptPool, restoreStoredReceiptPool } from "./receipts";
 import { clearSnapshots, defaultKV, getOffline, isNetworkError, isOffline, loadSnapshot, onReconnect, saveSnapshotMeta, setOffline, startConnectivityWatch } from "./offline";
 import { flushQueue, hydrateAll, loadPublic, refreshAll, refreshIfStale, resetAll, setCtx, setQueueUser, startRealtime, stopRealtime } from "./sync";
@@ -11,6 +11,7 @@ import { registerSpecs } from "./specs";
 import { registerOfflineShell } from "./shell";
 import { agentReady } from "./agent";
 import { checkPassword, makeVerifier, verifierKey, type Verifier } from "./offline-auth";
+import { isWritable, licenseStore, type License } from "../license";
 
 /** loading: comprobando · anon: sin sesión · mfa: falta el código del doble factor · denied: con cuenta pero sin ficha de personal · ready: datos cargados */
 export type AuthStatus = "off" | "loading" | "anon" | "mfa" | "denied" | "ready" | "nodata";
@@ -71,10 +72,11 @@ async function enter(session: SbSession | null) {
     stopReceiptPool();
     resetAll();
     sessionStore.set(null);
+    licenseStore.set(null);
     // Sin conexión, una sesión que no se puede renovar no es un cierre de sesión; con el agente la copia queda en el disco de la clínica.
     if (!isOffline() && !(await agentReady())) void clearSnapshots();
     set({ status: "anon" });
-    if (!isOffline()) await loadPublic(db, CLINIC_SLUG);
+    if (!isOffline()) await loadPublic(db, clinicSlug());
     return;
   }
   if (readyFor === session.user.id) return;
@@ -88,8 +90,10 @@ async function enter(session: SbSession | null) {
     }
   }
   set({ status: "loading", email: session.user.email });
-  const { data, error } = await db.from("staff").select("id, clinic_id").eq("user_id", session.user.id).eq("active", true).limit(1);
-  const row = data?.[0] as { id: string; clinic_id: string } | undefined;
+  // Quien trabaja en varios consultorios entra al del dominio que visita (o al primero).
+  const { data, error } = await db.from("staff").select("id, clinic_id, clinics(slug)").eq("user_id", session.user.id).eq("active", true).order("created_at").limit(20);
+  const rows = (data ?? []) as unknown as { id: string; clinic_id: string; clinics: { slug: string } | null }[];
+  const row = rows.find((r) => r.clinics?.slug === clinicSlug()) ?? rows[0];
   if (error && (isNetworkError(error) || isOffline())) {
     // Sin conexión: se abre con la copia local de la última vez.
     await openOffline(session.user.id, session.user.email ?? "");
@@ -100,11 +104,15 @@ async function enter(session: SbSession | null) {
     stopReceiptPool();
     resetAll();
     sessionStore.set(null);
+    // Un consultorio suspendido no entrega datos: se carga su licencia para mostrar el motivo.
+    licenseStore.set(error ? null : await loadLicense(db, null));
     set({ status: "denied", email: session.user.email });
-    await loadPublic(db, CLINIC_SLUG);
+    await loadPublic(db, clinicSlug());
     return;
   }
   const ctx = { db, clinicId: row.clinic_id };
+  const license = await loadLicense(db, row.clinic_id);
+  licenseStore.set(license);
   setCtx(ctx);
   setQueueUser(session.user.id);
   await flushQueue(); // primero se envía lo hecho sin conexión; después se actualiza desde el servidor
@@ -113,8 +121,24 @@ async function enter(session: SbSession | null) {
   void saveSnapshotMeta({ userId: session.user.id, staffId: row.id, clinicId: row.clinic_id, email: session.user.email ?? "" });
   readyFor = session.user.id;
   startRealtime(ctx);
-  startReceiptPool(db, session.user.id);
+  if (isWritable(license)) startReceiptPool(db, session.user.id); // con la licencia vencida no se reservan números de comprobante
   set({ status: "ready", email: session.user.email });
+}
+
+/** Licencia del consultorio (plan, vencimiento, límites y uso). null si no se pudo leer: la base igual aplica los límites. */
+async function loadLicense(db: ReturnType<typeof getClient>, clinicId: string | null): Promise<License | null> {
+  try {
+    const { data, error } = await db.rpc("my_license", { p_clinic: clinicId });
+    return error || !data ? null : (data as License);
+  } catch {
+    return null;
+  }
+}
+
+/** Vuelve a leer la licencia (p. ej. después de crear un usuario, para actualizar el uso). */
+export async function refreshLicense() {
+  const c = (await import("./sync")).getCtx();
+  if (c) licenseStore.set(await loadLicense(c.db, c.clinicId));
 }
 
 /** Arranca la conexión (una vez): sesión, datos de la empresa y tiempo real. En modo demo no hace nada. */
@@ -197,10 +221,11 @@ export function authMessage(m: string): string {
 }
 
 /** Envía la invitación por correo a una persona del personal. Reintenta mientras su ficha termina de guardarse. */
-export async function inviteStaff(email: string): Promise<"ok" | "linked" | "registered" | "limit" | "notauth" | "fail"> {
+export async function inviteStaff(email: string, opts: { clinicId?: string; origin?: string } = {}): Promise<"ok" | "linked" | "registered" | "limit" | "notauth" | "fail"> {
   const db = getClient();
+  const redirectTo = (opts.origin || window.location.origin) + "/intranet/nueva-clave";
   for (let i = 0; i < 5; i++) {
-    const { data, error } = await db.functions.invoke("invite-staff", { body: { email, redirectTo: window.location.origin + "/intranet/nueva-clave" } });
+    const { data, error } = await db.functions.invoke("invite-staff", { body: { email, redirectTo, ...(opts.clinicId ? { clinicId: opts.clinicId } : {}) } });
     if (!error && (data as { ok?: boolean } | null)?.ok) return "ok";
     let code = "", detail = "";
     try { const b = (await (error as { context?: Response } | null)?.context?.json()) as { error?: string; detail?: string } | undefined; code = b?.error ?? ""; detail = b?.detail ?? ""; } catch { /* sin detalle */ }

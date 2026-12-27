@@ -17,6 +17,7 @@ import { initialsOf, modStore, stockLow } from "@/lib/mod";
 import { useReceivables } from "@/lib/receivables";
 import { MOBILE_TABS, NAV, type NavNode, navTitle, navTree } from "@/lib/nav";
 import { canAccess, permsStore } from "@/lib/perms";
+import { licenseNotice, moduleLicensed, useLicense } from "@/lib/license";
 import { currentUser, resolveSede, sedeStore, sessionStore, signOut } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import Toaster from "./Toaster";
@@ -34,6 +35,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const [session] = sessionStore.useStore();
   const [mod] = modStore.useStore();
   const [perms] = permsStore.useStore();
+  const license = useLicense();
   const owed = useReceivables();
   const [{ appts }] = agendaStore.useStore();
   const [sede, setSede] = sedeStore.useStore();
@@ -80,7 +82,7 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const cert = useCertAlert(Boolean(user) && hasRole(user, "Administrador"));
   if (!mounted || !user) return null;
 
-  const items = NAV.filter((n) => !n.module || canAccess(perms, rolesOf(user), n.module));
+  const items = NAV.filter((n) => !n.module || (canAccess(perms, rolesOf(user), n.module) && moduleLicensed(license, n.module)));
   const current = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const tree = navTree(items);
   const inGroup = (g: Extract<NavNode, { kind: "group" }>) => g.children.some((c) => current(c.item.href));
@@ -92,7 +94,9 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
   const sedeActiva = resolveSede(sede, sedes);
   const delays = delayAlerts(appts, today, nowMin);
   // Solo hay aviso (y punto rojo) cuando algo requiere atención.
+  const lic = licenseNotice(license, today);
   const notices: [IconName, string, string, string, string][] = [
+    ...(lic ? [["triangle-alert", lic.level === "warn" ? "var(--warning-fg)" : "var(--error-fg)", lic.title, lic.sub, "/intranet/inicio"] as [IconName, string, string, string, string]] : []),
     ...(cert ? [["triangle-alert", cert.level === "pronto" ? "var(--warning-fg)" : "var(--error-fg)", certExpiryText(cert).title, certExpiryText(cert).sub, "/intranet/modulos/configuracion"] as [IconName, string, string, string, string]] : []),
     ...delays.map((d): [IconName, string, string, string, string] => ["clock", "var(--warning-fg)", `Demora: ${d.current.p} sigue en atención`, `Próximo: ${d.next.p}`, "/intranet/agenda"]),
     ...(low.length ? [["package", "var(--error-fg)", `${low.length} ${low.length === 1 ? "producto con stock bajo" : "productos con stock bajo"}`, low.slice(0, 2).map((i) => i.n).join(", "), "/intranet/modulos/inventario"] as [IconName, string, string, string, string]] : []),
@@ -157,10 +161,19 @@ export default function IntranetShell({ children }: { children: React.ReactNode 
         <button type="button" className={s.avatar} style={{ width: 36, height: 36, margin: "0 6px 0 0" }} aria-label="Perfil" onClick={() => setPop(pop?.kind === "perfil" ? null : { kind: "perfil", mode: "top" })}>{ini}</button>
       </header>
 
-      <main className={s.main}><OfflineBanner />{children}</main>
+      <main className={s.main}>
+        <OfflineBanner />
+        {lic && (
+          <div role={lic.level === "error" ? "alert" : "status"} style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "0 0 12px", padding: "10px 14px", borderRadius: 12, fontSize: 13, background: lic.level === "warn" ? "var(--warning-bg)" : "var(--error-bg)", color: lic.level === "warn" ? "var(--warning-fg)" : "var(--error-fg)" }}>
+            <Icon name="triangle-alert" size={18} />
+            <span><b>{lic.title}.</b> {lic.sub}</span>
+          </div>
+        )}
+        {children}
+      </main>
 
       <nav className={s.tabs} aria-label="Navegación principal">
-        {MOBILE_TABS.filter((n) => !n.module || canAccess(perms, rolesOf(user), n.module)).map((n) => (
+        {MOBILE_TABS.filter((n) => !n.module || (canAccess(perms, rolesOf(user), n.module) && moduleLicensed(license, n.module))).map((n) => (
           <Link key={n.href} href={n.href} className={s.tab} aria-current={current(n.href) ? "page" : undefined}>
             <Icon name={n.mobileIcon ?? n.icon} />
             {n.label}

@@ -9,7 +9,7 @@ import { ensurePatient, patchPatient, patientsStore } from "../patients";
 import { paymentsStore } from "../payments";
 import type { PortalData } from "../portal";
 import { getClient, errText } from "./client";
-import { CLINIC_SLUG, isRemote } from "./config";
+import { clinicSlug, isRemote } from "./config";
 
 /** Reserva y "Mi cita": en modo demo trabajan sobre el almacén local; en modo remoto, sobre las funciones públicas de Supabase. */
 
@@ -18,7 +18,7 @@ const asAppt = (b: Busy, i: number): Appt => ({ id: -(i + 1), date: b.date, doc:
 
 export async function fetchBusy(): Promise<Appt[]> {
   const from = todayISO();
-  const { data, error } = await getClient().rpc("public_busy", { p_slug: CLINIC_SLUG, p_from: from, p_to: addDays(from, 62) });
+  const { data, error } = await getClient().rpc("public_busy", { p_slug: clinicSlug(), p_from: from, p_to: addDays(from, 62) });
   if (error) throw error;
   return (data as Busy[]).map(asAppt);
 }
@@ -72,7 +72,7 @@ export async function bookPublic(b: BookInput, doctorIds: number[]): Promise<Boo
     return { ok: true, ref: String(a.id), doc, existing: !!known, name };
   }
   const { data, error } = await getClient().rpc("public_book", {
-    p_slug: CLINIC_SLUG, p_doctor: b.doc, p_date: b.date, p_slot: b.slot, p_dur: b.dur, p_service: b.service, p_name: b.name, p_dni: b.dni, p_phone: b.phone, p_email: b.email?.trim() || null,
+    p_slug: clinicSlug(), p_doctor: b.doc, p_date: b.date, p_slot: b.slot, p_dur: b.dur, p_service: b.service, p_name: b.name, p_dni: b.dni, p_phone: b.phone, p_email: b.email?.trim() || null,
     p_doc_type: b.docType ?? "1", p_birth: b.birth || null, p_apo_tipo: b.guardian?.tipo ?? null, p_apo_dni: b.guardian?.dni ?? null, p_apo_nom: b.guardian?.name ?? null,
   });
   if (error) {
@@ -83,7 +83,10 @@ export async function bookPublic(b: BookInput, doctorIds: number[]): Promise<Boo
   return { ok: true, ref: r.token, doc: r.doctor_id, existing: r.existing, name: r.patient };
 }
 
+const OFF = "La reserva en línea no está disponible por ahora. Llama al consultorio para agendar o cambiar tu cita.";
 const BOOK_ERRORS: Record<string, string> = {
+  licencia_vencida: OFF,
+  licencia_suspendida: OFF,
   too_many_pending: "Ya tienes 3 citas pendientes con este documento. Confirma o cancela alguna para reservar otra.",
   invalid_dni: "Revisa el número de documento",
   invalid_doc_type: "Elige el tipo de documento",
@@ -135,7 +138,7 @@ export async function actMine(token: string, a: MineAction): Promise<string | nu
   const { data, error } = await getClient().rpc("public_appointment_action", {
     p_token: token, p_action: a.kind, p_date: a.kind === "reschedule" ? a.date : null, p_slot: a.kind === "reschedule" ? a.slot : null, p_doctor: a.kind === "reschedule" ? a.doc : null,
   });
-  if (error) return error.message.includes("slot_taken") ? "Ese horario ya fue ocupado, elige otro" : errText(error);
+  if (error) return error.message.includes("slot_taken") ? "Ese horario ya fue ocupado, elige otro" : /licencia_/.test(error.message) ? OFF : errText(error);
   const row = data as PublicAppt | null;
   emit({ ...mine, appt: row ? fromPublic(row, token) : mine.appt });
   void fetchBusy().then((busy) => emit({ ...mine, busy })).catch(() => {});
@@ -159,7 +162,7 @@ export async function lookupAppts(dni: string, phone: string): Promise<FoundAppt
       .sort((a, b) => a.date.localeCompare(b.date) || a.slot - b.slot)
       .map((a) => ({ ref: String(a.id), date: a.date, slot: a.slot, dur: a.dur, service: a.s, status: a.st, doc: a.doc }));
   }
-  const { data, error } = await getClient().rpc("public_lookup", { p_slug: CLINIC_SLUG, p_dni: dni, p_phone: phone });
+  const { data, error } = await getClient().rpc("public_lookup", { p_slug: clinicSlug(), p_dni: dni, p_phone: phone });
   if (error) throw tooMany(error);
   return (data as { token: string; date: string; slot: number; dur: number; service: string; status: Appt["st"]; doctor_id: number }[]).map((r) => ({ ref: r.token, date: r.date, slot: r.slot, dur: r.dur, service: r.service, status: r.status, doc: r.doctor_id }));
 }
@@ -188,7 +191,7 @@ export async function lookupPortal(dni: string, phone: string, birth?: string): 
       plan: verified && patient ? planItems(plansStore.get()[patient.id]).map((i) => ({ name: i.name, total: i.total, done: i.done, price: i.price, paid: i.paid, initial: i.initial })) : [],
     };
   }
-  const { data, error } = await getClient().rpc("public_portal", { p_slug: CLINIC_SLUG, p_dni: dni, p_phone: phone, p_birth: birth || null });
+  const { data, error } = await getClient().rpc("public_portal", { p_slug: clinicSlug(), p_dni: dni, p_phone: phone, p_birth: birth || null });
   if (error) throw tooMany(error);
   if (!data) return null;
   const d = data as { name: string; verified: boolean; hasBirth: boolean; appts: { id: number; ref: string; date: string; slot: number; dur: number; service: string; status: Appt["st"]; doctor_id: number }[]; payments: { id: number; no: string; appt_id: number | null; concept: string; amount: number; method: string; at: string }[]; notes: { id: number; date: string; text: string; created_at?: string }[]; plan: PortalData["plan"] };

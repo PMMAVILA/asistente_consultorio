@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
         ],
       },
       { source: "/intranet/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/plataforma/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/plataforma", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }, { key: "X-Robots-Tag", value: "noindex" }] },
       { source: "/clientes", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
       { source: "/mi-cita/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },

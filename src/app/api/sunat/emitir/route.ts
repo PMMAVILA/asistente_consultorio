@@ -21,6 +21,13 @@ export async function POST(req: Request) {
   const db = createClient(SUPABASE_URL, SUPABASE_KEY, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(token);
   if (!u.user) return json({ error: "Sesión inválida" }, 401);
+  // El plan del consultorio debe incluir la facturación electrónica y la licencia debe permitir cambios.
+  const { data: lic, error: licErr } = await db.rpc("my_license", { p_clinic: body.clinicId });
+  if (!licErr && lic) {
+    const l = lic as { state?: string; modules?: string[] };
+    if (l.state !== "activa" && l.state !== "gracia") return json({ error: "La licencia del consultorio no permite emitir comprobantes. Comunícate con DentAssist." }, 402);
+    if (!(l.modules ?? []).includes("SUNAT")) return json({ error: "Tu plan no incluye la facturación electrónica SUNAT. Mejora tu plan para usarla." }, 402);
+  }
   const cfg = await loadSunatConfig(db, body.clinicId);
   if (!cfg) return json({ error: "Falta configurar la facturación electrónica (Configuración → Facturación SUNAT)" }, 503);
 

@@ -1,4 +1,6 @@
-# Alta de un cliente nuevo
+# Alta de un cliente con instalación propia
+
+> **Modelo anterior.** Lo normal ahora es dar de alta al cliente desde el panel de la plataforma (ver `docs/plataforma.md`). Esta guía queda para un cliente que pida su propio proyecto de Supabase y Vercel.
 
 Modelo: **un proyecto de Supabase y uno de Vercel por cliente** (mismo repositorio, mismo código). La marca, los datos y las claves de cada cliente viven en su propio proyecto.
 

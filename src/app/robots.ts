@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
+import { siteBase } from "@/lib/backend/site-url";
 
-const BASE = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
-
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const base = await siteBase();
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/intranet", "/clientes", "/mi-cita", "/mis-citas"] },
-    ...(BASE ? { sitemap: `${BASE}/sitemap.xml` } : {}),
+    rules: { userAgent: "*", allow: "/", disallow: ["/intranet", "/plataforma", "/clientes", "/mi-cita", "/mis-citas"] },
+    ...(base ? { sitemap: `${base}/sitemap.xml` } : {}),
   };
 }
