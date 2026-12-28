@@ -144,6 +144,25 @@
 .plan li { display: flex; gap: 8px; align-items: flex-start; }
 .plan li svg { color: var(--laser); flex: none; margin-top: 3px; }
 .plan .btn, .plan .btnGhost { width: 100%; }
+.emer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+@media (max-width: 900px) { .emer { grid-template-columns: 1fr; gap: 28px; } }
+.emerPanel { margin-top: 26px; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 8px; box-shadow: 0 18px 40px -24px rgba(11, 22, 48, .25); display: flex; flex-direction: column; gap: 4px; }
+.emerRow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: var(--ink2); }
+.emerRow:first-child { background: #FFF4E5; color: #8A4B00; }
+.emerRow b { font-weight: 600; flex: 1; }
+.emerRow span { flex: 1; }
+.emerRow small { font-variant-numeric: tabular-nums; opacity: .8; }
+.emerRow svg { color: var(--laser); flex: none; }
+.emerOk { background: #E3FAF2; color: #0B6B52; }
+.dotOff, .dotOn { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.dotOff { background: #F08A00; animation: blink 1.6s ease-in-out infinite; }
+.dotOn { background: var(--signal); }
+@keyframes blink { 50% { opacity: .25; } }
+.emerList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.emerList li { display: flex; gap: 14px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+.emerList b { display: block; font: 600 17px "Space Grotesk", "Inter", sans-serif; color: var(--ink); margin-bottom: 3px; }
+.emerList span:not(.ico) { color: var(--ink2); font-size: 15px; line-height: 1.5; }
+.emerList .ico { flex: none; }
 .annual { margin-top: 16px; display: flex; align-items: center; gap: 16px 20px; flex-wrap: wrap; background: var(--mist); border: 1px solid #CFDAF7; border-radius: 20px; padding: 20px 24px; }
 .annual > div:nth-child(2) { flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px; }
 .annual b { font: 600 19px "Space Grotesk", "Inter", sans-serif; color: var(--ink); }
@@ -181,6 +200,6 @@
 .footIn a { text-decoration: none; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) {
-  .markLive .tablet, .markLive .eyes, .markLive .barUp, .drop, .tooth, .pulse, .ecgLive { animation: none; }
+  .markLive .tablet, .markLive .eyes, .markLive .barUp, .drop, .tooth, .pulse, .ecgLive, .dotOff { animation: none; }
   .simTooth, .feat, .btn, .btnGhost { transition: none; }
 }
