@@ -1,4 +1,5 @@
 import Icon, { type IconName } from "@/components/ui/Icon";
+import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
 import s from "./saas.module.css";
 
 /**
@@ -28,12 +29,13 @@ const STEPS = [
   { t: "Tu equipo entra", d: "Cada persona recibe su invitación y entra con su rol: administración, doctor, asistente o contabilidad." },
 ];
 
-type PlanCard = { name: string; price: string; per?: string; best?: boolean; items: string[]; cta: string };
+type PlanCard = { id: string; name: string; price: string; per?: string; best?: boolean; items: string[]; cta: string };
+// Precios de respaldo: los vigentes se leen de la base (los que se editan en el panel, pestaña Planes).
 const PLANS: PlanCard[] = [
-  { name: "Free", price: "S/ 0", per: "para empezar", items: ["1 doctor y 2 usuarios", "1 sede", "Agenda, pacientes y odontograma", "Reserva en línea", "Cobros y finanzas", "500 MB para archivos"], cta: "Empezar gratis" },
-  { name: "Pro", price: "A tu medida", per: "pago mensual", best: true, items: ["Hasta 5 doctores y 10 usuarios", "2 sedes", "Todos los módulos: inventario, reportes, campañas y SUNAT", "10 GB para fotos y radiografías", "Acompañamiento en la puesta en marcha"], cta: "Cotizar Pro" },
-  { name: "Personalizado", price: "A tu medida", per: "cadenas y policlínicos", items: ["Doctores, usuarios y sedes sin tope", "Todos los módulos", "Almacenamiento según tu volumen", "Dominio propio para tu web"], cta: "Hablemos" },
-  { name: "Licencia permanente", price: "Pago único", per: "sin mensualidades", items: ["Todo lo del plan Personalizado", "Pagas una vez y es tuyo", "Ideal si prefieres no tener gastos fijos"], cta: "Consultar" },
+  { id: "free", name: "Free", price: "S/ 0", per: "para empezar", items: ["1 doctor y 2 usuarios", "1 sede", "Agenda, pacientes y odontograma", "Reserva en línea", "Cobros y finanzas", "500 MB para archivos"], cta: "Empezar gratis" },
+  { id: "pro", name: "Pro", price: "S/ 149", per: "al mes", best: true, items: ["Hasta 5 doctores y 10 usuarios", "2 sedes", "Todos los módulos: inventario, reportes, campañas y SUNAT", "10 GB para fotos y radiografías", "Acompañamiento en la puesta en marcha"], cta: "Cotizar Pro" },
+  { id: "personalizado", name: "Personalizado", price: "Desde S/ 299", per: "al mes · cadenas y policlínicos", items: ["Doctores, usuarios y sedes sin tope", "Todos los módulos", "Almacenamiento según tu volumen", "Dominio propio para tu web"], cta: "Hablemos" },
+  { id: "permanente", name: "Licencia permanente", price: "S/ 4 990", per: "pago único", items: ["Todo lo del plan Personalizado", "Un solo pago, sin mensualidades", "Ideal si prefieres no tener gastos fijos"], cta: "Consultar" },
 ];
 
 const TRUST: { t: string; d: string }[] = [
@@ -97,7 +99,33 @@ function Mockup() {
   );
 }
 
-export default function SaasLanding() {
+type DbPlan = { id: string; period: string; price_pen: number | string | null };
+const soles = (n: number) => `S/ ${Math.round(n).toLocaleString("es-PE").replace(/,/g, " ")}`;
+
+/** Precios vigentes desde la base (se actualizan cada 10 minutos); si no hay conexión, quedan los de respaldo. */
+async function livePlans(): Promise<PlanCard[]> {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return PLANS;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/public_plans`, {
+      method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: "{}", next: { revalidate: 600 },
+    });
+    if (!r.ok) return PLANS;
+    const db = (await r.json()) as DbPlan[];
+    return PLANS.map((p) => {
+      const d = db.find((x) => x.id === p.id);
+      if (!d || d.price_pen === null) return p;
+      const n = Number(d.price_pen);
+      if (d.period === "gratis" || n === 0) return { ...p, price: "S/ 0" };
+      const per = d.period === "mensual" ? p.per?.replace(/^(pago mensual|al mes)/, "al mes") ?? "al mes" : d.period === "anual" ? "al año" : "pago único";
+      return { ...p, price: `${p.id === "personalizado" ? "Desde " : ""}${soles(n)}`, per };
+    });
+  } catch {
+    return PLANS;
+  }
+}
+
+export default async function SaasLanding() {
+  const plans = await livePlans();
   const hasContact = Boolean(WA || MAIL);
   return (
     <div className={s.page}>
@@ -164,7 +192,7 @@ export default function SaasLanding() {
             <h2 className={s.h2}>Un plan para cada etapa de tu consultorio</h2>
             <p className={s.sub}>Empieza gratis y sube de plan cuando crezcas, sin perder nada de lo que ya registraste.</p>
             <div className={s.plans}>
-              {PLANS.map((p) => (
+              {plans.map((p) => (
                 <div key={p.name} className={`${s.plan} ${p.best ? s.best : ""}`}>
                   {p.best && <span className={s.badge}>El más elegido</span>}
                   <h3>{p.name}</h3>
@@ -174,7 +202,7 @@ export default function SaasLanding() {
                 </div>
               ))}
             </div>
-            <p className={s.note}>Precios en soles. Te enviamos la cotización según el número de doctores y sedes.</p>
+            <p className={s.note}>Precios en soles. El plan Personalizado se cotiza según el número de doctores y sedes.</p>
           </div>
         </section>
 
