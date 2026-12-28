@@ -47,25 +47,36 @@ const TRUST: { t: string; d: string }[] = [
 ];
 
 const APPTS = [
-  { h: "09:00", p: "Lucía R.", s: "Profilaxis", c: "#1FD99A", tag: "Atendida", tc: "#DDFBEF", tf: "#00704A" },
+  { h: "09:00", p: "Lucía R.", s: "Profilaxis", c: "#19D9A6", tag: "Atendida", tc: "#DDF8EF", tf: "#0B6B52" },
   { h: "10:30", p: "Jorge M.", s: "Endodoncia · 2.ª sesión", c: "#2F6FDE", tag: "En sillón", tc: "#EAF2FE", tf: "#1A479C" },
   { h: "11:30", p: "Ana P.", s: "Control de ortodoncia", c: "#FFB547", tag: "Llegó", tc: "#FFF4E0", tf: "#8A5A00" },
 ];
 
-// Brackets del logo: x, y, lado, desplazamiento inicial y giro inicial (se usan al animar la entrada).
-const BRACKETS: [number, number, number, number, number][] = [[53, 78, 22, -26, -18], [101, 116, 22, 14, 14], [147, 127, 26, -20, -10], [197, 116, 22, 18, 20], [245, 78, 22, -12, -22]];
+const TOOTH = "M30 38C30 18 48 14 60 24C72 14 90 18 90 38C90 58 84 66 82 88C81 100 72 102 70 90C68 80 65 74 60 74C55 74 52 80 50 90C48 102 39 100 38 88C36 66 30 58 30 38Z";
 
-/** Logo de DentAssist: arco de ortodoncia con cinco brackets. `live` hace que los brackets encajen al aparecer. */
-function Mark({ size = 34, live = false, dark = true }: { size?: number; live?: boolean; dark?: boolean }) {
-  const bk = dark ? "#1FD99A" : "#00A86B";
-  const mid = dark ? "#E8FFF5" : "#04261B";
+/** Logo de DentAssist: un diente amigable con su tableta. `live` le da vida (parpadea, la tableta se mece y las barras crecen). */
+function Mark({ size = 34, live = false }: { size?: number; live?: boolean }) {
+  const small = size < 28;
   return (
-    <svg width={Math.round(size * 1.6)} height={size} viewBox="30 50 260 130" aria-hidden="true" className={live ? s.markLive : s.mark}>
-      <path className={s.wire} d="M40 60 Q160 220 280 60" fill="none" stroke={dark ? "#B8C7C1" : "#9AA8A3"} strokeWidth={size > 40 ? 6 : 12} strokeLinecap="round" />
-      {BRACKETS.map(([x, y, w, dy, r], i) => (
-        <rect key={x} className={s.bk} x={x} y={y} width={w} height={w} rx={w / 3.6} fill={i === 2 ? mid : bk}
-          style={{ "--dy": `${dy}px`, "--r": `${r}deg`, animationDelay: `${0.3 + i * 0.08}s` } as React.CSSProperties} />
-      ))}
+    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true" className={live ? s.markLive : s.mark}>
+      <path d={TOOTH} fill="#fff" stroke="#0B1630" strokeWidth={small ? 6 : 4.5} strokeLinejoin="round" />
+      {!small && <path d="M39 36C39 30 42 27 47 26" fill="none" stroke="#2E62FF" strokeWidth="3.5" strokeLinecap="round" opacity=".45" />}
+      <g className={s.eyes}>
+        <ellipse cx="50" cy="45" rx="4" ry="5" fill="#0B1630" /><ellipse cx="70" cy="45" rx="4" ry="5" fill="#0B1630" />
+        {!small && <><circle cx="51.5" cy="43" r="1.4" fill="#fff" /><circle cx="71.5" cy="43" r="1.4" fill="#fff" /></>}
+      </g>
+      <path d="M52 56Q60 63 68 56" fill="none" stroke="#0B1630" strokeWidth="3.5" strokeLinecap="round" />
+      {!small && <><circle cx="42" cy="55" r="4" fill="#FF9E8F" opacity=".55" /><circle cx="78" cy="55" r="4" fill="#FF9E8F" opacity=".55" /></>}
+      <g className={s.tablet}>
+        <g transform="rotate(-8 62 80)">
+          <rect x="40" y="64" width="46" height="32" rx="6" fill="#2E62FF" stroke="#0B1630" strokeWidth="4" />
+          <rect x="46" y="70" width="34" height="20" rx="3" fill="#fff" />
+          {[[51, 80], [57, 76], [63, 78], [69, 73]].map(([x, y], i) => (
+            <path key={x} className={s.barUp} d={`M${x} 85V${y}`} stroke={i === 3 ? "#19D9A6" : "#2E62FF"} strokeWidth="3.5" strokeLinecap="round" style={{ animationDelay: `${0.5 + i * 0.12}s` }} />
+          ))}
+          {!small && <><circle cx="38" cy="80" r="5" fill="#fff" stroke="#0B1630" strokeWidth="3.5" /><circle cx="88" cy="80" r="5" fill="#fff" stroke="#0B1630" strokeWidth="3.5" /></>}
+        </g>
+      </g>
     </svg>
   );
 }
@@ -77,7 +88,7 @@ function Mockup() {
         <div className={s.bar}><i /><i /><i /><span>tuconsultorio.pe/intranet/agenda</span></div>
         <div className={s.app}>
           <div className={s.side}>
-            <b><Mark size={12} />DentAssist</b>
+            <b><Mark size={20} />DentAssist</b>
             {["Inicio", "Agenda", "Pacientes", "Tratamientos", "Finanzas", "Inventario", "Reportes"].map((n) => <span key={n} className={n === "Agenda" ? s.on : undefined}>{n}</span>)}
           </div>
           <div className={s.main}>
@@ -98,7 +109,7 @@ function Mockup() {
               <div className={`${s.slot} ${s.drop}`}>
                 <time>12:45</time>
                 <div className={`${s.appt} ${s.apptNew}`}><b>Rosa T.</b> <em>· Blanqueamiento</em></div>
-                <span className={s.tag} style={{ background: "#04261B", color: "#1FD99A" }}>Reservó en línea</span>
+                <span className={s.tag} style={{ background: "#0B1630", color: "#5CF0C4" }}>Reservó en línea</span>
               </div>
             </div>
             <div className={s.odo} aria-hidden="true">
@@ -144,7 +155,7 @@ export default async function SaasLanding() {
     <div className={s.page}>
       <header className={s.nav}>
         <div className={s.navIn}>
-          <a href="#" className={s.logo} aria-label="DentAssist, inicio"><Mark size={24} /><span className={s.word}>dent<b>assist</b></span></a>
+          <a href="#" className={s.logo} aria-label="DentAssist, inicio"><Mark size={34} /><span className={s.word}>dent<b>assist</b></span></a>
           <nav className={s.links} aria-label="Secciones">
             <a href="#funciones">Funciones</a>
             <a href="#simulador">Simulador</a>
@@ -159,7 +170,7 @@ export default async function SaasLanding() {
         <section className={`${s.band} ${s.hero}`}>
           <div className={`${s.wrap} ${s.heroGrid}`}>
             <div>
-              <div className={s.heroMark}><Mark size={72} live /></div>
+              <div className={s.heroMark}><Mark size={112} live /></div>
               <span className={s.kicker}><span className={s.pulse} />Hecho en Perú para consultorios dentales</span>
               <h1 className={s.h1}>Tu consultorio, <span>alineado.</span></h1>
               <p className={s.lead}>Agenda, historia clínica con odontograma, reserva en línea, cobros, inventario y boletas SUNAT en un solo lugar. Cada parte encaja con la siguiente, como los brackets en su arco.</p>
@@ -244,8 +255,8 @@ export default async function SaasLanding() {
               <h2 className={s.h2}>Pensado para el día a día de un consultorio real</h2>
               <p className={s.sub}>DentAssist nació dentro de un consultorio en funcionamiento y se usa a diario con pacientes de verdad.</p>
               <svg className={s.ecg} viewBox="0 0 420 90" aria-hidden="true">
-                <path d="M4 50 L120 50 L138 14 L158 84 L176 32 L190 50 L230 50 Q323 98 416 50" fill="none" stroke="#D5DDD8" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
-                <path className={s.ecgLive} d="M4 50 L120 50 L138 14 L158 84 L176 32 L190 50 L230 50 Q323 98 416 50" fill="none" stroke="#00A86B" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
+                <path d="M4 50 L120 50 L138 14 L158 84 L176 32 L190 50 L230 50 Q323 98 416 50" fill="none" stroke="#DFE4EC" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
+                <path className={s.ecgLive} d="M4 50 L120 50 L138 14 L158 84 L176 32 L190 50 L230 50 Q323 98 416 50" fill="none" stroke="#2E62FF" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
               </svg>
             </div>
             <ul className={s.checks}>
@@ -256,7 +267,7 @@ export default async function SaasLanding() {
 
         <section id="contacto" className={`${s.band} ${s.cta}`}>
           <div className={`${s.wrap} ${s.ctaIn}`}>
-            <Mark size={46} live />
+            <Mark size={96} live />
             <h2 className={s.h2}>¿Lo vemos funcionando en tu consultorio?</h2>
             <p>Te mostramos DentAssist con tus servicios y horarios en una llamada corta. Sin compromiso.</p>
             <div className={s.ctas}>
@@ -270,7 +281,7 @@ export default async function SaasLanding() {
 
       <footer className={s.foot}>
         <div className={s.footIn}>
-          <span className={s.footLogo}><Mark size={16} dark={false} />© {new Date().getFullYear()} DentAssist · Software para consultorios dentales</span>
+          <span className={s.footLogo}><Mark size={24} />© {new Date().getFullYear()} DentAssist · Software para consultorios dentales</span>
           <a href="/plataforma">Ingreso administración</a>
         </div>
       </footer>
