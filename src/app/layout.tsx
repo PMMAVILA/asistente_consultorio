@@ -12,7 +12,7 @@ export const revalidate = 30;
 
 /** Título, descripción y favicon reales de la clínica (si el servidor no responde, los genéricos del producto). */
 export async function generateMetadata(): Promise<Metadata> {
-  if (PLATFORM_PANEL) return { title: { default: "DentAssist", template: "%s · DentAssist" }, icons: { icon: "/icon.svg" } };
+  if (PLATFORM_PANEL) return { title: { default: "DentAssist", template: "%s · DentAssist" }, icons: { icon: "/dentassist.svg", apple: "/dentassist.svg" } };
   const site = await getSite();
   if (!site) {
     // Sin la marca de la clínica (modo remoto): nada que pueda confundirse con otra clínica hasta que cargue.
@@ -34,8 +34,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
-const FONTS =
-  "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Lora:wght@500;700&family=DM+Sans:wght@400;500;600;700;800&family=Source+Serif+4:wght@500;700&display=swap";
+const FONTS = PLATFORM_PANEL
+  ? "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap"
+  : "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Lora:wght@500;700&family=DM+Sans:wght@400;500;600;700;800&family=Source+Serif+4:wght@500;700&display=swap";
 
 // Evita el destello de tema: aplica el tema guardado antes del primer pintado.
 const THEME_BOOT = `try{var t=JSON.parse(localStorage.getItem('da-theme-v1')||'"light"');document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light')}catch(e){}`;
