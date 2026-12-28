@@ -1,4 +1,5 @@
 import { type SupabaseClient, createClient } from "@supabase/supabase-js";
+import { licenseErrorText } from "../license";
 import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 
 let client: SupabaseClient | undefined;
@@ -11,8 +12,10 @@ export function getClient(): SupabaseClient {
 
 /** Mensaje en español para errores de la base de datos o de las funciones públicas. */
 export function errText(err: unknown): string {
-  const e = err as { message?: string; code?: string } | null;
+  const e = err as { message?: string; code?: string; hint?: string } | null;
   const msg = e?.message ?? "";
+  const lic = licenseErrorText(msg, e?.hint);
+  if (lic) return lic;
   if (e?.code === "23P01" || msg.includes("appointments_no_overlap") || msg.includes("slot_taken")) return "Ese horario ya fue ocupado";
   if (msg.includes("invalid_hours")) return "Fuera del horario de atención (día de descanso, cierre u hora no laborable)";
   if (e?.code === "42501" || /row-level security|permission denied/i.test(msg)) return "No tienes permiso para esta acción";

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import MiCita from "@/components/public/MiCita";
-import { CLINIC_SLUG, SUPABASE_KEY, SUPABASE_URL, isRemote } from "@/lib/backend/config";
+import { SUPABASE_KEY, SUPABASE_URL, isRemote } from "@/lib/backend/config";
+import { getClinicSlug } from "@/lib/backend/site-server";
 
 export const metadata: Metadata = { title: "Mi cita" };
 
@@ -27,6 +28,6 @@ async function existe(token: string): Promise<boolean> {
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // Con la base conectada, un enlace mal formado o que no corresponde a ninguna cita responde 404 (no una pantalla vacía con 200).
-  if (isRemote && CLINIC_SLUG && (!UUID.test(id) || !(await existe(id)))) notFound();
+  if (isRemote && (await getClinicSlug()) && (!UUID.test(id) || !(await existe(id)))) notFound();
   return <MiCita id={id} />;
 }

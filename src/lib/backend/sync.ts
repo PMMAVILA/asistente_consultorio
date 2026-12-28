@@ -6,7 +6,7 @@ import { flushUploads } from "./file-upload";
 import { OFFLINE_WRITABLE, applyIds, changedIds, conflictIds, createQueue, pickRecords, splitIds } from "./queue";
 
 export interface Ctx { db: SupabaseClient; clinicId: string }
-export interface PublicSite { clinic?: { id: string; name: string; slug: string }; brand?: unknown; media?: unknown; doctors?: unknown }
+export interface PublicSite { clinic?: { id: string; name: string; slug: string }; brand?: unknown; media?: unknown; doctors?: unknown; /** estado de la licencia: activa, gracia, vencida o suspendida */ license?: string }
 
 /** Adaptador de un store con Supabase. `save` recibe el estado anterior y el nuevo y escribe solo la diferencia. */
 export interface RemoteSpec<T> {

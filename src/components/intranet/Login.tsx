@@ -9,6 +9,7 @@ import { sendReset, signInWithGoogle, signInWithPassword, signOutRemote, useAuth
 import { isRemote } from "@/lib/backend/config";
 import { useMounted } from "@/lib/hooks";
 import { useMedia } from "@/lib/media";
+import { useLicense } from "@/lib/license";
 import { isEmail, sessionStore, signIn } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import Toaster from "./Toaster";
@@ -25,6 +26,7 @@ export default function Login() {
   const mounted = useMounted();
   const auth = useAuth();
   const media = useMedia();
+  const license = useLicense();
   const [session] = sessionStore.useStore();
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<View>("login");
@@ -120,7 +122,8 @@ export default function Login() {
             </div>
             {error && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>{error}</div>}
             {isRemote && auth.status === "nodata" && <div role="alert" style={{ fontSize: 13, color: "var(--warning-fg)", fontWeight: 600 }}>Sin conexión a internet y sin copia guardada en este equipo. Conéctate al menos una vez para poder trabajar sin internet después.</div>}
-            {isRemote && auth.status === "denied" && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>Tu cuenta aún no está asociada a una clínica. Pide a tu administrador que te registre con este correo. Si eres quien configura la clínica por primera vez, <Link href="/intranet/registro" style={{ color: "var(--brand-text)" }}>crea la clínica aquí</Link>.</div>}
+            {isRemote && auth.status === "denied" && license?.state === "suspendida" && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>El acceso a {license.clinic_name || "tu consultorio"} está suspendido. Comunícate con DentAssist para reactivarlo.</div>}
+            {isRemote && auth.status === "denied" && license?.state !== "suspendida" && <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)", fontWeight: 600 }}>Tu cuenta aún no está asociada a una clínica. Pide a tu administrador que te registre con este correo. Si eres quien configura la clínica por primera vez, <Link href="/intranet/registro" style={{ color: "var(--brand-text)" }}>crea la clínica aquí</Link>.</div>}
             <button type="submit" disabled={busy} style={{ ...primary, opacity: busy ? 0.7 : 1 }}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
             <button type="button" onClick={google} style={{ ...primary, background: "var(--surface)", color: "inherit", boxShadow: "inset 0 0 0 1px var(--line)", fontWeight: 600, gap: 8 }}>
               <GoogleG />Entrar con Google

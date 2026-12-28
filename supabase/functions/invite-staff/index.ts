@@ -12,7 +12,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /i, "");
-    const { email, redirectTo } = (await req.json()) as { email?: string; redirectTo?: string };
+    const { email, redirectTo, clinicId } = (await req.json()) as { email?: string; redirectTo?: string; clinicId?: string };
     if (!token || !email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "bad_request" }, 400);
 
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -21,7 +21,16 @@ Deno.serve(async (req) => {
 
     // Quien invita debe ser administrador activo, y la persona invitada debe estar registrada en el personal de su misma clínica.
     const { data: me } = await admin.from("staff").select("clinic_id").eq("user_id", who.user.id).eq("active", true).eq("rol", "Administrador");
-    const clinics = (me ?? []).map((r) => r.clinic_id);
+    let clinics = (me ?? []).map((r) => r.clinic_id);
+    // El administrador de la plataforma puede invitar al personal del consultorio que indique (alta de un cliente nuevo).
+    // platform_me se consulta con la sesión de quien llama: exige el doble factor si lo tiene activado.
+    if (clinicId) {
+      const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
+      const { data: isPlatform } = await asUser.rpc("platform_me");
+      if (isPlatform === true) clinics = [clinicId];
+      else if (!clinics.includes(clinicId)) return json({ error: "forbidden" }, 403);
+      else clinics = [clinicId];
+    }
     if (!clinics.length) return json({ error: "forbidden" }, 403);
     // Si el administrador activó el doble factor, la sesión debe estar verificada con el código (aal2), igual que en la base.
     const aal = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal;

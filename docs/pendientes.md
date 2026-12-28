@@ -4,6 +4,11 @@ Lista viva. Marcar con `[x]` lo terminado. Última actualización: 6 de noviembr
 
 ## Nuevos (pedidos por el dueño)
 
+- [ ] **Plataforma SaaS (27 dic):** panel `/plataforma`, planes, licencias, límites y cobro manual hechos en la rama (ver `docs/plataforma.md`).
+  Falta: aplicar la migración `20261227100000_plataforma_saas.sql` en producción, registrar al administrador de la plataforma,
+  volver a desplegar `invite-staff`, comprar/configurar el dominio de la plataforma (`*.dominio` en Vercel + `NEXT_PUBLIC_PLATFORM_DOMAIN`)
+  y probar un alta real de punta a punta. Siguiente etapa: pasarela de pago y avisos de vencimiento por correo.
+
 - [ ] **Modo sin internet (corte de conexión).** La clínica debe poder seguir trabajando si se cae el internet.
   - Alcance mínimo a acordar antes de construir: ver la agenda del día y las fichas de los pacientes ya abiertos, registrar notas de historia clínica, registrar cobros y entregar comprobantes.
   - Ideas de diseño: aplicación instalable (PWA) con la interfaz guardada en el dispositivo; copia local (IndexedDB) de agenda, pacientes, planes y cobros; cola de cambios que se sincroniza al volver la conexión; correlativos de comprobantes reservados por adelantado (ya existe `reserve_receipt_numbers_v2`); aviso visible "sin conexión" y "cambios por enviar".
