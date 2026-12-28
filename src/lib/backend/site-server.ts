@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { headers } from "next/headers";
-import { CLINIC_SLUG, MULTI_TENANT, PLATFORM_DOMAIN, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
+import { CLINIC_SLUG, MULTI_TENANT, PLATFORM_DOMAIN, PLATFORM_PANEL, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
 import type { PublicSite } from "./sync";
 
 const rpc = (fn: string, body: unknown, revalidate: number) =>
@@ -23,6 +23,7 @@ export async function requestHost(): Promise<string> {
  * (dominio propio o `<slug>.<dominio de la plataforma>`). Devuelve "" si el dominio no es de ningún consultorio.
  */
 export const getClinicSlug = cache(async (): Promise<string> => {
+  if (PLATFORM_PANEL) return ""; // el panel no pertenece a ninguna clínica
   if (!MULTI_TENANT) return CLINIC_SLUG;
   const host = await requestHost();
   if (!host) return CLINIC_SLUG;

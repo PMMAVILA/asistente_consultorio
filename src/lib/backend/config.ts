@@ -9,7 +9,13 @@ export const CLINIC_SLUG = process.env.NEXT_PUBLIC_CLINIC_SLUG ?? "";
  */
 export const PLATFORM_DOMAIN = (process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? "").trim().toLowerCase();
 export const MULTI_TENANT = Boolean(PLATFORM_DOMAIN);
-export const isRemote = Boolean(SUPABASE_URL && SUPABASE_KEY && (CLINIC_SLUG || MULTI_TENANT));
+/**
+ * Despliegue del panel de la plataforma (`NEXT_PUBLIC_PLATFORM_PANEL=1`): un proyecto de Vercel aparte, con su propio dominio
+ * (p. ej. admin.dentassist.pe), que solo sirve /plataforma, sin la marca de ninguna clínica. En los despliegues de las
+ * clínicas /plataforma no existe (404).
+ */
+export const PLATFORM_PANEL = process.env.NEXT_PUBLIC_PLATFORM_PANEL === "1";
+export const isRemote = Boolean(SUPABASE_URL && SUPABASE_KEY && (CLINIC_SLUG || MULTI_TENANT || PLATFORM_PANEL));
 
 /** Consultorio de esta visita: lo fija el servidor al resolver el dominio (SiteSeed); si no, el de la variable de entorno. */
 let runtimeSlug = "";

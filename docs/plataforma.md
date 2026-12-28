@@ -5,7 +5,16 @@ Un solo proyecto de Supabase y uno de Vercel atienden a **todos** los consultori
 Los datos ya estaban separados por consultorio (`clinic_id` + RLS en cada tabla); la migración
 `20261227100000_plataforma_saas.sql` agrega planes, licencias, límites y el panel.
 
-## Panel: `/plataforma`
+## Panel: `/plataforma` (despliegue propio)
+
+El panel **no vive en el dominio de ninguna clínica**: es un proyecto de Vercel aparte, del mismo repositorio, con
+`NEXT_PUBLIC_PLATFORM_PANEL=1` y su propio dominio (por ejemplo `admin.dentassist.pe`). Ese despliegue solo sirve
+`/plataforma` (todo lo demás redirige ahí), no muestra la marca de ninguna clínica y no se indexa. En los despliegues de
+las clínicas `/plataforma` responde 404.
+
+Variables del proyecto del panel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (las mismas de la base) y
+`NEXT_PUBLIC_PLATFORM_PANEL=1`. Sin `NEXT_PUBLIC_CLINIC_SLUG`. Los enlaces de invitación apuntan al dominio de cada clínica
+(registrado en «Acceso y dominios»), nunca al del panel.
 
 Solo para los administradores de la plataforma (tabla `private.platform_admins`). El panel **no muestra datos de pacientes**:
 solo consultorios, licencias, pagos y cantidades de uso.

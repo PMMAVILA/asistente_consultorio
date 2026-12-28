@@ -3,7 +3,7 @@ import type { Session as SbSession } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
 import { sessionStore } from "../session";
 import { getClient } from "./client";
-import { clinicSlug, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
+import { PLATFORM_PANEL, clinicSlug, SUPABASE_KEY, SUPABASE_URL, isRemote } from "./config";
 import { releaseReceiptPool, startReceiptPool, stopReceiptPool, restoreStoredReceiptPool } from "./receipts";
 import { clearSnapshots, defaultKV, getOffline, isNetworkError, isOffline, loadSnapshot, onReconnect, saveSnapshotMeta, setOffline, startConnectivityWatch } from "./offline";
 import { flushQueue, hydrateAll, loadPublic, refreshAll, refreshIfStale, resetAll, setCtx, setQueueUser, startRealtime, stopRealtime } from "./sync";
@@ -141,10 +141,30 @@ export async function refreshLicense() {
   if (c) licenseStore.set(await loadLicense(c.db, c.clinicId));
 }
 
+/**
+ * Panel de la plataforma: solo se sigue la sesión (sin datos de ninguna clínica, sin copia local ni modo sin internet).
+ * Con sesión iniciada el estado queda en "denied" (cuenta sin clínica cargada); el panel pregunta a la base si es administrador.
+ */
+function initPanelAuth() {
+  const db = getClient();
+  db.auth.onAuthStateChange((event, session) => {
+    setTimeout(() => {
+      if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED") return;
+      void (async () => {
+        if (!session) return set({ status: "anon" });
+        const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") return set({ status: "mfa", email: session.user.email });
+        set({ status: "denied", email: session.user.email });
+      })().catch(() => set({ status: "anon" }));
+    }, 0);
+  });
+}
+
 /** Arranca la conexión (una vez): sesión, datos de la empresa y tiempo real. En modo demo no hace nada. */
 export function initBackend() {
   if (!isRemote || started) return;
   started = true;
+  if (PLATFORM_PANEL) return initPanelAuth();
   registerSpecs();
   const db = getClient();
   startConnectivityWatch();

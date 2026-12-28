@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import BackendBoot from "@/components/BackendBoot";
 import BrandProvider from "@/components/BrandProvider";
 import SiteSeed from "@/components/SiteSeed";
-import { isRemote } from "@/lib/backend/config";
+import { PLATFORM_PANEL, isRemote } from "@/lib/backend/config";
 import { getSite, letterFavicon } from "@/lib/backend/site-server";
 import type { BrandConfig } from "@/lib/brand";
 import "@/styles/globals.css";
@@ -12,6 +12,7 @@ export const revalidate = 30;
 
 /** Título, descripción y favicon reales de la clínica (si el servidor no responde, los genéricos del producto). */
 export async function generateMetadata(): Promise<Metadata> {
+  if (PLATFORM_PANEL) return { title: "DentAssist · Plataforma", icons: { icon: "/icon.svg" }, robots: { index: false, follow: false } };
   const site = await getSite();
   if (!site) {
     // Sin la marca de la clínica (modo remoto): nada que pueda confundirse con otra clínica hasta que cargue.
