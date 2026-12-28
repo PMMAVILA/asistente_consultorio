@@ -40,10 +40,16 @@ const PLANS: PlanCard[] = [
 ];
 
 const TRUST: { t: string; d: string }[] = [
-  { t: "Funciona aunque se caiga el internet", d: "Sigue atendiendo: lo que registres se guarda en el equipo y se envía solo cuando vuelve la conexión." },
   { t: "Cada quien ve lo que le toca", d: "Roles y permisos por persona: el contador no ve historias clínicas y la recepción no ve la caja si no quieres." },
   { t: "Datos protegidos y respaldados", d: "Conexión cifrada, doble factor para administradores y copias de seguridad automáticas." },
   { t: "En la computadora, la tablet y el celular", d: "Se instala como app desde el navegador, sin descargas ni equipos especiales." },
+];
+
+const EMERGENCY: { icon: IconName; t: string; d: string }[] = [
+  { icon: "calendar-days", t: "La agenda y las fichas siguen a la mano", d: "Cada equipo guarda una copia de lo último cargado: citas del día, pacientes, historias y odontogramas se pueden consultar sin conexión." },
+  { icon: "notebook-pen", t: "Sigues registrando la atención", d: "Notas clínicas, cobros, abonos y archivos se guardan en el equipo mientras dure el corte, marcados como pendientes." },
+  { icon: "receipt", t: "Boletas y facturas en espera", d: "Los comprobantes quedan en cola y se emiten a SUNAT apenas vuelve el internet, sin tener que volver a escribirlos." },
+  { icon: "rotate-ccw", t: "Se pone al día solo", d: "Al volver la conexión envía todo automáticamente, sin duplicar nada, y te avisa si algo cruzó con lo que otra persona cambió." },
 ];
 
 const APPTS = [
@@ -179,7 +185,7 @@ export default async function SaasLanding() {
                 <a className={s.btnGhost} href="#planes">Ver planes y precios</a>
               </div>
               <ul className={s.ticks}>
-                {["Plan gratis para empezar", "Sin instalar nada", "Funciona sin internet"].map((t) => <li key={t}><Icon name="circle-check" size={18} />{t}</li>)}
+                {["Plan gratis para empezar", "Sin instalar nada", "Modo emergencia sin internet"].map((t) => <li key={t}><Icon name="circle-check" size={18} />{t}</li>)}
               </ul>
             </div>
             <Mockup />
@@ -225,6 +231,25 @@ export default async function SaasLanding() {
             <ol className={s.steps}>
               {STEPS.map((st, i) => <li key={st.t} className={s.step}><span className={s.stepN}>{i + 1}</span><h3>{st.t}</h3><p>{st.d}</p></li>)}
             </ol>
+          </div>
+        </section>
+
+        <section id="emergencia" className={s.band}>
+          <div className={`${s.wrap} ${s.emer}`}>
+            <div>
+              <span className={s.eyebrow}>Sistema de emergencia</span>
+              <h2 className={s.h2}>Si se cae el internet, tu consultorio no se detiene</h2>
+              <p className={s.sub}>Una caída del wifi o una falla del proveedor no debería cancelar citas ni dejar cobros sin registrar. DentAssist detecta el corte al instante, pasa a modo emergencia y sigue trabajando con lo que tiene guardado en el equipo.</p>
+              <div className={s.emerPanel} aria-hidden="true">
+                <div className={s.emerRow}><i className={s.dotOff} /><b>Sin conexión · modo emergencia</b><small>10:42</small></div>
+                <div className={s.emerRow}><Icon name="save" size={16} /><span>Nota clínica de Lucía R. guardada en el equipo</span></div>
+                <div className={s.emerRow}><Icon name="banknote" size={16} /><span>Cobro S/ 120 · boleta por emitir</span></div>
+                <div className={`${s.emerRow} ${s.emerOk}`}><i className={s.dotOn} /><b>Conexión restablecida · 2 cambios enviados</b><small>10:58</small></div>
+              </div>
+            </div>
+            <ul className={s.emerList}>
+              {EMERGENCY.map((e) => <li key={e.t}><span className={s.ico}><Icon name={e.icon} size={20} /></span><div><b>{e.t}</b><span>{e.d}</span></div></li>)}
+            </ul>
           </div>
         </section>
 
