@@ -470,8 +470,9 @@ function PaymentForm({ c, plans, onSaved }: { c: ClinicRow; plans: Plan[]; onSav
 function AccessForm({ c, onSaved }: { c: ClinicRow; onSaved: () => Promise<void> }) {
   const [hosts, setHosts] = useState(c.domains.join("\n"));
   const [busy, setBusy] = useState(false);
-  const base = clinicUrl(c) || (typeof window !== "undefined" ? window.location.origin : "");
-  const registro = `${base}/intranet/registro`;
+  // Los enlaces van al dominio de la clínica (nunca al del panel). Sin dominio todavía no hay a dónde invitar.
+  const base = clinicUrl(c);
+  const registro = base ? `${base}/intranet/registro` : "";
 
   async function save() {
     setBusy(true);
@@ -487,11 +488,12 @@ function AccessForm({ c, onSaved }: { c: ClinicRow; onSaved: () => Promise<void>
   }
 
   async function sendInvite(mail: string) {
-    const r = await inviteStaff(mail, { clinicId: c.id, origin: clinicUrl(c) || undefined });
+    if (!base) return toast("Primero registra el dominio de la clínica (abajo, en Dominios propios)");
+    const r = await inviteStaff(mail, { clinicId: c.id, origin: base });
     toast({ ok: "Invitación enviada", linked: "Esa persona ya tiene acceso", registered: "Ese correo ya tiene cuenta: que entre con su contraseña (se vincula sola)", limit: "Demasiados correos seguidos. Prueba en unos minutos", notauth: "El correo del proyecto no permite enviar a ese destinatario (configura el SMTP propio)", fail: "No se pudo enviar. Usa el mensaje para copiar" }[r]);
   }
   const copy = (t: string) => void navigator.clipboard?.writeText(t).then(() => toast("Copiado"));
-  const invite = `Hola, ya está listo DentAssist para ${c.name}. Crea tu cuenta en ${registro} con el correo ${c.admins[0]?.mail ?? ""}. Al confirmar el correo entrarás como administrador.`;
+  const invite = !base ? "" : `Hola, ya está listo DentAssist para ${c.name}. Crea tu cuenta en ${registro} con el correo ${c.admins[0]?.mail ?? ""}. Al confirmar el correo entrarás como administrador.`;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -507,9 +509,10 @@ function AccessForm({ c, onSaved }: { c: ClinicRow; onSaved: () => Promise<void>
           </div>
         ))}
         <div style={{ ...card, background: "var(--muted)", boxShadow: "none", fontSize: 13, marginTop: 8 }}>
+          {!base ? <p style={{ margin: 0 }}>Registra primero el dominio de la clínica (abajo) para generar el enlace de acceso.</p> : <>
           <p style={{ margin: "0 0 8px" }}>Mensaje para el administrador:</p>
           <p style={{ margin: "0 0 10px", fontStyle: "italic" }}>{invite}</p>
-          <button type="button" style={btnSm()} onClick={() => copy(invite)}>Copiar mensaje</button>
+          <button type="button" style={btnSm()} onClick={() => copy(invite)}>Copiar mensaje</button></>}
         </div>
       </div>
       <div>
