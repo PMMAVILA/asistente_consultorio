@@ -4,14 +4,14 @@ import Icon from "@/components/ui/Icon";
 import ThemeToggle from "@/components/ThemeToggle";
 import Toaster from "@/components/intranet/Toaster";
 import { Modal, CloseBtn, Notice, Segmented, btnOutline, btnPrimary, fieldStyle, labelStyle } from "@/components/ui/kit";
-import { inviteStaff, signInWithPassword, signOutRemote, useAuth, verifyMfa } from "@/lib/backend/auth";
+import { inviteStaff, mfaConfirm, mfaEnroll, signInWithPassword, signOutRemote, useAuth, verifyMfa } from "@/lib/backend/auth";
 import { getClient } from "@/lib/backend/client";
 import { MULTI_TENANT, PLATFORM_DOMAIN, isRemote } from "@/lib/backend/config";
 import { todayISO } from "@/lib/dates";
 import { useMounted } from "@/lib/hooks";
 import type { LicenseState } from "@/lib/license";
 import {
-  type ClinicRow, type LogEntry, MODULE_OPTIONS, PERIOD_LABEL, type Payment, type Period, type Plan, STATE_LABEL,
+  type ClinicRow, type LogEntry, MODULE_OPTIONS, PERIOD_LABEL, type Payment, type Period, type Plan, type PlatformStatus, STATE_LABEL,
   bytesText, countByState, defaultExpiry, monthlyRevenue, platformApi, slugOk, slugify, usageText,
 } from "@/lib/platform";
 import { toast } from "@/lib/toast";
@@ -45,22 +45,25 @@ export default function Plataforma() {
   const mounted = useMounted();
   const auth = useAuth();
   const signedIn = auth.status === "ready" || auth.status === "denied";
-  // Respuesta de platform_me por cuenta: al cambiar de cuenta no se reutiliza la anterior.
-  const [check, setCheck] = useState<{ email?: string; ok: boolean } | null>(null);
-  const me = signedIn && check && check.email === auth.email ? check.ok : null;
+  // Paso de la cuenta según la base (por cuenta y por intento: al cambiar de cuenta o activar el doble factor se vuelve a preguntar).
+  const [check, setCheck] = useState<{ key: string; st: PlatformStatus } | null>(null);
+  const [round, setRound] = useState(0);
+  const key = `${auth.email}|${round}`;
+  const st = signedIn && check && check.key === key ? check.st : null;
 
   useEffect(() => {
     if (!signedIn) return;
-    const email = auth.email;
-    api().me().then((ok) => setCheck({ email, ok })).catch(() => setCheck({ email, ok: false }));
-  }, [signedIn, auth.email]);
+    api().status().then((s) => setCheck({ key, st: s })).catch(() => setCheck({ key, st: "no" }));
+  }, [signedIn, key]);
 
   if (!mounted) return null;
   if (!isRemote) return <Shell><Notice tone="info" icon="info">El panel de la plataforma necesita la base de datos conectada (variables de Supabase).</Notice></Shell>;
-  if (auth.status === "loading" || (signedIn && me === null)) return <Shell><p style={small}>Cargando…</p></Shell>;
+  if (auth.status === "loading" || (signedIn && st === null)) return <Shell><p style={small}>Cargando…</p></Shell>;
   if (auth.status === "mfa") return <Shell><MfaForm /></Shell>;
   if (!signedIn) return <Shell><LoginForm /></Shell>;
-  if (!me) {
+  if (st === "activar") return <Shell email={auth.email}><MfaSetup onDone={() => setRound((r) => r + 1)} /></Shell>;
+  if (st === "verificar") return <Shell email={auth.email}><MfaForm onDone={() => setRound((r) => r + 1)} /></Shell>;
+  if (st !== "ok") {
     return (
       <Shell email={auth.email}>
         <Notice tone="error" icon="triangle-alert">La cuenta {auth.email} no administra la plataforma. Si deberías tener acceso, pide que te agreguen como administrador de la plataforma.</Notice>
@@ -108,13 +111,14 @@ function LoginForm() {
   );
 }
 
-function MfaForm() {
+function MfaForm({ onDone }: { onDone?: () => void }) {
   const [code, setCode] = useState("");
   const [err, setErr] = useState("");
   async function go(e: React.FormEvent) {
     e.preventDefault();
     const m = await verifyMfa(code);
     if (m) setErr(m);
+    else onDone?.();
   }
   return (
     <form onSubmit={go} style={{ ...card, maxWidth: 400, margin: "40px auto", display: "flex", flexDirection: "column", gap: 12, width: "100%" }}>
@@ -122,6 +126,50 @@ function MfaForm() {
       <label style={labelStyle}>Código de 6 dígitos<input style={fieldStyle} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></label>
       {err && <Notice tone="error">{err}</Notice>}
       <button type="submit" style={btnPrimary()}>Verificar</button>
+    </form>
+  );
+}
+
+/** Primera entrada al panel: el doble factor es obligatorio para administrar la plataforma. */
+function MfaSetup({ onDone }: { onDone: () => void }) {
+  const [setup, setSetup] = useState<{ id: string; qr: string; secret: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function start() {
+    setBusy(true); setErr("");
+    const r = await mfaEnroll();
+    setBusy(false);
+    if ("error" in r) return setErr(r.error);
+    setSetup(r);
+  }
+  async function confirm(e: React.FormEvent) {
+    e.preventDefault();
+    if (!setup || code.replace(/\D/g, "").length !== 6) return setErr("Escribe los 6 dígitos que muestra la app");
+    setBusy(true); setErr("");
+    const m = await mfaConfirm(setup.id, code);
+    setBusy(false);
+    if (m) return setErr(m);
+    toast("Doble factor activado");
+    onDone();
+  }
+  return (
+    <form onSubmit={confirm} style={{ ...card, maxWidth: 440, margin: "40px auto", display: "flex", flexDirection: "column", gap: 12, width: "100%" }}>
+      <h1 style={{ fontSize: 22, margin: 0 }}>Activa el doble factor</h1>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>Para administrar la plataforma es obligatorio un segundo paso: además de la contraseña, un código de 6 dígitos de tu celular que cambia cada 30 segundos.</p>
+      {!setup ? (
+        <button type="button" style={btnPrimary(!busy)} disabled={busy} onClick={() => void start()}>{busy ? "Un momento…" : "Empezar"}</button>
+      ) : (
+        <>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>1. Instala <b>Google Authenticator</b> o <b>Microsoft Authenticator</b>.<br />2. Escanea este código QR (o escribe la clave a mano).<br />3. Escribe el código de 6 dígitos que muestra la app.</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={setup.qr} alt="Código QR para la app de autenticación" width={180} height={180} style={{ background: "#fff", borderRadius: 12, padding: 8, alignSelf: "center" }} />
+          <code style={{ fontSize: 13, overflowWrap: "anywhere", textAlign: "center" }}>{setup.secret}</code>
+          <label style={labelStyle}>Código de 6 dígitos<input style={fieldStyle} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} /></label>
+          <button type="submit" style={btnPrimary(!busy)} disabled={busy}>{busy ? "Verificando…" : "Confirmar y activar"}</button>
+        </>
+      )}
+      {err && <Notice tone="error">{err}</Notice>}
     </form>
   );
 }
