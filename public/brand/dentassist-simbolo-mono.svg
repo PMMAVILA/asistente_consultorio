@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="DentAssist">
+<path d="M30 38C30 18 48 14 60 24C72 14 90 18 90 38C90 58 84 66 82 88C81 100 72 102 70 90C68 80 65 74 60 74C55 74 52 80 50 90C48 102 39 100 38 88C36 66 30 58 30 38Z" fill="#fff" stroke="#0B1630" stroke-width="4.5" stroke-linejoin="round"/>
+<ellipse cx="50" cy="45" rx="4" ry="5" fill="#0B1630"/><ellipse cx="70" cy="45" rx="4" ry="5" fill="#0B1630"/>
+<path d="M52 56Q60 63 68 56" fill="none" stroke="#0B1630" stroke-width="3.5" stroke-linecap="round"/>
+
+<g transform="rotate(-8 62 80)"><rect x="40" y="64" width="46" height="32" rx="6" fill="#0B1630" stroke="#0B1630" stroke-width="4"/><rect x="46" y="70" width="34" height="20" rx="3" fill="#fff"/><path d="M51 85V80M57 85V76M63 85V78" stroke="#0B1630" stroke-width="3.5" stroke-linecap="round"/><path d="M69 85V73" stroke="#0B1630" stroke-width="3.5" stroke-linecap="round"/><circle cx="38" cy="80" r="5" fill="#fff" stroke="#0B1630" stroke-width="3.5"/><circle cx="88" cy="80" r="5" fill="#fff" stroke="#0B1630" stroke-width="3.5"/></g>
+</svg>

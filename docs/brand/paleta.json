@@ -1,0 +1,20 @@
+{
+  "nombre": "DentAssist · Escáner intraoral",
+  "colores": {
+    "laser":   { "hex": "#2E62FF", "uso": "Acento principal: botones, enlaces, palabra «assist», tableta del logo" },
+    "laser-oscuro": { "hex": "#1F4FE0", "uso": "Botón al pasar el mouse" },
+    "senal":   { "hex": "#19D9A6", "uso": "Toque menta: checks, «listo», barra destacada del logo. Solo como forma, no para texto sobre blanco" },
+    "niebla":  { "hex": "#E6EDFF", "uso": "Fondos suaves de íconos, bandas y fondo del ícono de app" },
+    "noche":   { "hex": "#0B1630", "uso": "Texto principal, títulos y contorno del logo" },
+    "pizarra": { "hex": "#4E5873", "uso": "Texto secundario" },
+    "linea":   { "hex": "#DFE4EC", "uso": "Bordes y divisores" },
+    "clinico": { "hex": "#F5F7FA", "uso": "Fondo de secciones" },
+    "blanco":  { "hex": "#FFFFFF", "uso": "Fondo principal y tarjetas" },
+    "rubor":   { "hex": "#FF9E8F", "uso": "Mejillas del personaje (al 55 %)" },
+    "coral":   { "hex": "#FF6A4D", "uso": "Contorno de foco del teclado y alertas" }
+  },
+  "tipografia": {
+    "titulos": "Space Grotesk 600–700, interletrado −0,02 a −0,035 em",
+    "textos": "Inter 400–600"
+  }
+}
