@@ -16,6 +16,12 @@ Variables del proyecto del panel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPAB
 `NEXT_PUBLIC_PLATFORM_PANEL=1`. Sin `NEXT_PUBLIC_CLINIC_SLUG`. Los enlaces de invitación apuntan al dominio de cada clínica
 (registrado en «Acceso y dominios»), nunca al del panel.
 
+### Portada de DentAssist (`/`)
+
+En el mismo despliegue, `/` es la página de venta de DentAssist (funciones, planes, contacto) y sí se indexa.
+Los botones de contacto usan `NEXT_PUBLIC_SALES_WHATSAPP` (solo dígitos con código de país, p. ej. `51987654321`) y/o
+`NEXT_PUBLIC_SALES_EMAIL`. Sin ninguno de los dos, los botones llevan a la sección de contacto sin enlace de mensaje.
+
 Solo para los administradores de la plataforma (tabla `private.platform_admins`). El panel **no muestra datos de pacientes**:
 solo consultorios, licencias, pagos y cantidades de uso.
 
