@@ -37,7 +37,6 @@ const PLANS: PlanCard[] = [
   { id: "free", name: "Free", price: "Gratis", per: "para empezar", fixed: true, items: ["1 doctor y 2 usuarios", "1 sede", "Agenda, pacientes y odontograma", "Reserva en línea", "Cobros y finanzas", "500 MB para archivos"], cta: "Empezar gratis" },
   { id: "pro", name: "Pro", price: "Consultar", per: "según el tamaño de tu consultorio", best: true, fixed: true, items: ["Hasta 5 doctores y 10 usuarios", "2 sedes", "Todos los módulos: inventario, reportes, campañas y SUNAT", "10 GB para fotos y radiografías", "Acompañamiento en la puesta en marcha"], cta: "Pedir precio" },
   { id: "personalizado", name: "Personalizado", price: "A cotizar", per: "cadenas y policlínicos", fixed: true, items: ["Doctores, usuarios y sedes sin tope", "Todos los módulos", "Almacenamiento según tu volumen", "Dominio propio para tu web"], cta: "Hablemos" },
-  { id: "permanente", name: "Licencia permanente", price: "S/ 4 990", per: "pago único", items: ["Todo lo del plan Personalizado", "Un solo pago, sin mensualidades", "Ideal si prefieres no tener gastos fijos"], cta: "Consultar" },
 ];
 
 const TRUST: { t: string; d: string }[] = [
@@ -244,6 +243,14 @@ export default async function SaasLanding() {
                   <a className={p.best ? s.btn : s.btnGhost} href={contactHref(`Hola, me interesa el plan ${p.name} de DentAssist.`)}>{p.cta}</a>
                 </div>
               ))}
+            </div>
+            <div className={s.annual}>
+              <div className={s.annualIco}><Icon name="calendar-days" size={22} /></div>
+              <div>
+                <b>¿Prefieres pagar por año?</b>
+                <span>Consulta por nuestros planes anuales y paga una sola vez al año.</span>
+              </div>
+              <a className={s.btn} href={contactHref("Hola, quiero información sobre los planes anuales de DentAssist.")}>Consultar planes anuales</a>
             </div>
             <p className={s.note}>Precios en soles, incluyen IGV. Pro y Personalizado se cotizan según el número de doctores y sedes.</p>
           </div>
