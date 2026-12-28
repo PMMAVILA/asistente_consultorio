@@ -1,5 +1,6 @@
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/backend/config";
+import StageSim from "./StageSim";
 import s from "./saas.module.css";
 
 /**
@@ -46,30 +47,37 @@ const TRUST: { t: string; d: string }[] = [
 ];
 
 const APPTS = [
-  { h: "09:00", p: "Lucía R.", s: "Profilaxis", c: "#00a86b", tag: "Atendida", tc: "#e6f7ef", tf: "#00704a" },
-  { h: "10:30", p: "Jorge M.", s: "Endodoncia · 2.ª sesión", c: "#2f6fde", tag: "En sillón", tc: "#eaf2fe", tf: "#1a479c" },
-  { h: "11:30", p: "Ana P.", s: "Control de ortodoncia", c: "#ffb547", tag: "Llegó", tc: "#fff4e0", tf: "#8a5a00" },
-  { h: "12:15", p: "Carlos V.", s: "Evaluación", c: "#9db0a6", tag: "Confirmada", tc: "#f1f5f2", tf: "#4a5f55" },
+  { h: "09:00", p: "Lucía R.", s: "Profilaxis", c: "#1FD99A", tag: "Atendida", tc: "#DDFBEF", tf: "#00704A" },
+  { h: "10:30", p: "Jorge M.", s: "Endodoncia · 2.ª sesión", c: "#2F6FDE", tag: "En sillón", tc: "#EAF2FE", tf: "#1A479C" },
+  { h: "11:30", p: "Ana P.", s: "Control de ortodoncia", c: "#FFB547", tag: "Llegó", tc: "#FFF4E0", tf: "#8A5A00" },
 ];
-const MARKED: Record<number, string> = { 2: "#2f6fde", 5: "#dc4d2d", 9: "#00a86b", 12: "#ffb547" };
 
-function Logo() {
+// Brackets del logo: x, y, lado, desplazamiento inicial y giro inicial (se usan al animar la entrada).
+const BRACKETS: [number, number, number, number, number][] = [[53, 78, 22, -26, -18], [101, 116, 22, 14, 14], [147, 127, 26, -20, -10], [197, 116, 22, 18, 20], [245, 78, 22, -12, -22]];
+
+/** Logo de DentAssist: arco de ortodoncia con cinco brackets. `live` hace que los brackets encajen al aparecer. */
+function Mark({ size = 34, live = false, dark = true }: { size?: number; live?: boolean; dark?: boolean }) {
+  const bk = dark ? "#1FD99A" : "#00A86B";
+  const mid = dark ? "#E8FFF5" : "#04261B";
   return (
-    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="9" fill="#00a86b" />
-      <path d="M10 9c-2 0-3.5 1.6-3.5 4 0 3 1.4 4.3 2 7.5.5 2.7 1 4.5 2.3 4.5 1.5 0 1.6-3.6 2.6-5.6.4-.8 1-1.2 2.6-1.2s2.2.4 2.6 1.2c1 2 1.1 5.6 2.6 5.6 1.3 0 1.8-1.8 2.3-4.5.6-3.2 2-4.5 2-7.5 0-2.4-1.5-4-3.5-4-2.2 0-3.2 1.3-6 1.3S12.2 9 10 9z" fill="#fff" />
+    <svg width={Math.round(size * 1.6)} height={size} viewBox="30 50 260 130" aria-hidden="true" className={live ? s.markLive : s.mark}>
+      <path className={s.wire} d="M40 60 Q160 220 280 60" fill="none" stroke={dark ? "#B8C7C1" : "#9AA8A3"} strokeWidth={size > 40 ? 6 : 12} strokeLinecap="round" />
+      {BRACKETS.map(([x, y, w, dy, r], i) => (
+        <rect key={x} className={s.bk} x={x} y={y} width={w} height={w} rx={w / 3.6} fill={i === 2 ? mid : bk}
+          style={{ "--dy": `${dy}px`, "--r": `${r}deg`, animationDelay: `${0.3 + i * 0.08}s` } as React.CSSProperties} />
+      ))}
     </svg>
   );
 }
 
 function Mockup() {
   return (
-    <div>
-      <div className={s.device} role="img" aria-label="Vista de la agenda de DentAssist con las citas del día y el odontograma de un paciente">
-        <div className={s.bar}><i /><i /><i /><span>tuconsultorio.dentassist.pe/intranet/agenda</span></div>
+    <div className={s.mock}>
+      <div className={s.device} role="img" aria-label="Vista de la agenda de DentAssist: citas del día y una reserva en línea que acaba de entrar">
+        <div className={s.bar}><i /><i /><i /><span>tuconsultorio.pe/intranet/agenda</span></div>
         <div className={s.app}>
           <div className={s.side}>
-            <b>DentAssist</b>
+            <b><Mark size={12} />DentAssist</b>
             {["Inicio", "Agenda", "Pacientes", "Tratamientos", "Finanzas", "Inventario", "Reportes"].map((n) => <span key={n} className={n === "Agenda" ? s.on : undefined}>{n}</span>)}
           </div>
           <div className={s.main}>
@@ -87,9 +95,14 @@ function Mockup() {
                   <span className={s.tag} style={{ background: a.tc, color: a.tf }}>{a.tag}</span>
                 </div>
               ))}
+              <div className={`${s.slot} ${s.drop}`}>
+                <time>12:45</time>
+                <div className={`${s.appt} ${s.apptNew}`}><b>Rosa T.</b> <em>· Blanqueamiento</em></div>
+                <span className={s.tag} style={{ background: "#04261B", color: "#1FD99A" }}>Reservó en línea</span>
+              </div>
             </div>
             <div className={s.odo} aria-hidden="true">
-              {Array.from({ length: 16 }, (_, i) => <span key={i} className={s.tooth} style={MARKED[i] ? { background: MARKED[i], borderColor: MARKED[i] } : undefined} />)}
+              {Array.from({ length: 16 }, (_, i) => <span key={i} className={s.tooth} style={{ animationDelay: `${0.6 + (i < 8 ? i : 23 - i) * 0.09}s` }} />)}
             </div>
           </div>
         </div>
@@ -131,11 +144,11 @@ export default async function SaasLanding() {
     <div className={s.page}>
       <header className={s.nav}>
         <div className={s.navIn}>
-          <a href="#" className={s.logo}><Logo />DentAssist</a>
+          <a href="#" className={s.logo} aria-label="DentAssist, inicio"><Mark size={24} /><span className={s.word}>dent<b>assist</b></span></a>
           <nav className={s.links} aria-label="Secciones">
             <a href="#funciones">Funciones</a>
+            <a href="#simulador">Simulador</a>
             <a href="#planes">Planes</a>
-            <a href="#seguridad">Seguridad</a>
             <a href="#contacto">Contacto</a>
           </nav>
           <a className={`${s.btn} ${s.navCta}`} href={contactHref("Hola, quiero una demostración de DentAssist para mi consultorio.")}>Pedir demo</a>
@@ -146,12 +159,13 @@ export default async function SaasLanding() {
         <section className={`${s.band} ${s.hero}`}>
           <div className={`${s.wrap} ${s.heroGrid}`}>
             <div>
-              <span className={s.kicker}><span className={s.dot} />Hecho en Perú para consultorios dentales</span>
-              <h1 className={s.h1}>Todo tu consultorio dental en un solo lugar</h1>
-              <p className={s.lead}>Agenda, historia clínica con odontograma, reserva en línea, cobros, inventario y boletas SUNAT. Tu equipo trabaja más ordenado y tus pacientes reservan solos, desde el celular.</p>
+              <div className={s.heroMark}><Mark size={72} live /></div>
+              <span className={s.kicker}><span className={s.pulse} />Hecho en Perú para consultorios dentales</span>
+              <h1 className={s.h1}>Tu consultorio, <span>alineado.</span></h1>
+              <p className={s.lead}>Agenda, historia clínica con odontograma, reserva en línea, cobros, inventario y boletas SUNAT en un solo lugar. Cada parte encaja con la siguiente, como los brackets en su arco.</p>
               <div className={s.ctas}>
                 <a className={s.btn} href={contactHref("Hola, quiero una demostración de DentAssist para mi consultorio.")}>Pedir una demo<Icon name="arrow-right" size={18} /></a>
-                <a className={s.btnGhost} href="#planes">Ver planes</a>
+                <a className={s.btnGhost} href="#planes">Ver planes y precios</a>
               </div>
               <ul className={s.ticks}>
                 {["Plan gratis para empezar", "Sin instalar nada", "Funciona sin internet"].map((t) => <li key={t}><Icon name="circle-check" size={18} />{t}</li>)}
@@ -163,6 +177,7 @@ export default async function SaasLanding() {
 
         <section id="funciones" className={s.band}>
           <div className={s.wrap}>
+            <span className={s.eyebrow}>Funciones</span>
             <h2 className={s.h2}>Lo que tu consultorio necesita, sin hojas de cálculo</h2>
             <p className={s.sub}>Desde que el paciente reserva hasta que paga y vuelve a su control: cada paso queda registrado y a mano.</p>
             <div className={s.grid}>
@@ -177,18 +192,34 @@ export default async function SaasLanding() {
           </div>
         </section>
 
+        <section id="simulador" className={`${s.band} ${s.deepBand}`}>
+          <div className={`${s.wrap} ${s.simGrid}`}>
+            <div>
+              <span className={s.eyebrow}>Planes de tratamiento</span>
+              <h2 className={s.h2}>Muéstrale al paciente hacia dónde va su sonrisa</h2>
+              <p className={s.sub}>Arma el tratamiento por etapas, entrega la proforma y lleva el control de lo que ya se hizo y lo que falta cobrar. Mueve la barra y mira cómo avanza.</p>
+              <ul className={s.ticks}>
+                {["Etapas con fecha y precio", "Proforma lista para enviar", "Saldo por cobrar al día"].map((t) => <li key={t}><Icon name="circle-check" size={18} />{t}</li>)}
+              </ul>
+            </div>
+            <StageSim />
+          </div>
+        </section>
+
         <section className={`${s.band} ${s.soft}`}>
           <div className={s.wrap}>
+            <span className={s.eyebrow}>Puesta en marcha</span>
             <h2 className={s.h2}>Empiezas en días, no en meses</h2>
             <p className={s.sub}>Nosotros configuramos el sistema contigo. No necesitas servidores ni técnicos.</p>
-            <div className={s.steps}>
-              {STEPS.map((st) => <div key={st.t} className={s.step}><h3>{st.t}</h3><p>{st.d}</p></div>)}
-            </div>
+            <ol className={s.steps}>
+              {STEPS.map((st, i) => <li key={st.t} className={s.step}><span className={s.stepN}>{i + 1}</span><h3>{st.t}</h3><p>{st.d}</p></li>)}
+            </ol>
           </div>
         </section>
 
         <section id="planes" className={s.band}>
           <div className={s.wrap}>
+            <span className={s.eyebrow}>Planes</span>
             <h2 className={s.h2}>Un plan para cada etapa de tu consultorio</h2>
             <p className={s.sub}>Empieza gratis y sube de plan cuando crezcas, sin perder nada de lo que ya registraste.</p>
             <div className={s.plans}>
@@ -209,8 +240,13 @@ export default async function SaasLanding() {
         <section id="seguridad" className={`${s.band} ${s.soft}`}>
           <div className={`${s.wrap} ${s.trust}`}>
             <div>
+              <span className={s.eyebrow}>Confianza</span>
               <h2 className={s.h2}>Pensado para el día a día de un consultorio real</h2>
               <p className={s.sub}>DentAssist nació dentro de un consultorio en funcionamiento y se usa a diario con pacientes de verdad.</p>
+              <svg className={s.ecg} viewBox="0 0 420 90" aria-hidden="true">
+                <path d="M4 50 L120 50 L138 14 L158 84 L176 32 L190 50 L230 50 Q323 98 416 50" fill="none" stroke="#D5DDD8" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
+                <path className={s.ecgLive} d="M4 50 L120 50 L138 14 L158 84 L176 32 L190 50 L230 50 Q323 98 416 50" fill="none" stroke="#00A86B" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
+              </svg>
             </div>
             <ul className={s.checks}>
               {TRUST.map((t) => <li key={t.t}><Icon name="shield-check" size={20} /><div><b>{t.t}</b><span>{t.d}</span></div></li>)}
@@ -219,7 +255,8 @@ export default async function SaasLanding() {
         </section>
 
         <section id="contacto" className={`${s.band} ${s.cta}`}>
-          <div className={s.wrap}>
+          <div className={`${s.wrap} ${s.ctaIn}`}>
+            <Mark size={46} live />
             <h2 className={s.h2}>¿Lo vemos funcionando en tu consultorio?</h2>
             <p>Te mostramos DentAssist con tus servicios y horarios en una llamada corta. Sin compromiso.</p>
             <div className={s.ctas}>
@@ -233,7 +270,7 @@ export default async function SaasLanding() {
 
       <footer className={s.foot}>
         <div className={s.footIn}>
-          <span>© {new Date().getFullYear()} DentAssist · Software para consultorios dentales</span>
+          <span className={s.footLogo}><Mark size={16} dark={false} />© {new Date().getFullYear()} DentAssist · Software para consultorios dentales</span>
           <a href="/plataforma">Ingreso administración</a>
         </div>
       </footer>
