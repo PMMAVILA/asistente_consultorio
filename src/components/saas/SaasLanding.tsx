@@ -30,12 +30,13 @@ const STEPS = [
   { t: "Tu equipo entra", d: "Cada persona recibe su invitación y entra con su rol: administración, doctor, asistente o contabilidad." },
 ];
 
-type PlanCard = { id: string; name: string; price: string; per?: string; best?: boolean; items: string[]; cta: string };
+// `fixed`: el precio no se publica (o es fijo) y no se toma de la base.
+type PlanCard = { id: string; name: string; price: string; per?: string; best?: boolean; fixed?: boolean; items: string[]; cta: string };
 // Precios de respaldo: los vigentes se leen de la base (los que se editan en el panel, pestaña Planes).
 const PLANS: PlanCard[] = [
-  { id: "free", name: "Free", price: "S/ 0", per: "para empezar", items: ["1 doctor y 2 usuarios", "1 sede", "Agenda, pacientes y odontograma", "Reserva en línea", "Cobros y finanzas", "500 MB para archivos"], cta: "Empezar gratis" },
-  { id: "pro", name: "Pro", price: "S/ 149", per: "al mes", best: true, items: ["Hasta 5 doctores y 10 usuarios", "2 sedes", "Todos los módulos: inventario, reportes, campañas y SUNAT", "10 GB para fotos y radiografías", "Acompañamiento en la puesta en marcha"], cta: "Cotizar Pro" },
-  { id: "personalizado", name: "Personalizado", price: "Desde S/ 299", per: "al mes · cadenas y policlínicos", items: ["Doctores, usuarios y sedes sin tope", "Todos los módulos", "Almacenamiento según tu volumen", "Dominio propio para tu web"], cta: "Hablemos" },
+  { id: "free", name: "Free", price: "Gratis", per: "para empezar", fixed: true, items: ["1 doctor y 2 usuarios", "1 sede", "Agenda, pacientes y odontograma", "Reserva en línea", "Cobros y finanzas", "500 MB para archivos"], cta: "Empezar gratis" },
+  { id: "pro", name: "Pro", price: "Consultar", per: "según el tamaño de tu consultorio", best: true, fixed: true, items: ["Hasta 5 doctores y 10 usuarios", "2 sedes", "Todos los módulos: inventario, reportes, campañas y SUNAT", "10 GB para fotos y radiografías", "Acompañamiento en la puesta en marcha"], cta: "Pedir precio" },
+  { id: "personalizado", name: "Personalizado", price: "A cotizar", per: "cadenas y policlínicos", fixed: true, items: ["Doctores, usuarios y sedes sin tope", "Todos los módulos", "Almacenamiento según tu volumen", "Dominio propio para tu web"], cta: "Hablemos" },
   { id: "permanente", name: "Licencia permanente", price: "S/ 4 990", per: "pago único", items: ["Todo lo del plan Personalizado", "Un solo pago, sin mensualidades", "Ideal si prefieres no tener gastos fijos"], cta: "Consultar" },
 ];
 
@@ -137,7 +138,7 @@ async function livePlans(): Promise<PlanCard[]> {
     const db = (await r.json()) as DbPlan[];
     return PLANS.map((p) => {
       const d = db.find((x) => x.id === p.id);
-      if (!d || d.price_pen === null) return p;
+      if (p.fixed || !d || d.price_pen === null) return p;
       const n = Number(d.price_pen);
       if (d.period === "gratis" || n === 0) return { ...p, price: "S/ 0" };
       const per = d.period === "mensual" ? p.per?.replace(/^(pago mensual|al mes)/, "al mes") ?? "al mes" : d.period === "anual" ? "al año" : "pago único";
@@ -244,7 +245,7 @@ export default async function SaasLanding() {
                 </div>
               ))}
             </div>
-            <p className={s.note}>Precios en soles. El plan Personalizado se cotiza según el número de doctores y sedes.</p>
+            <p className={s.note}>Precios en soles, incluyen IGV. Pro y Personalizado se cotizan según el número de doctores y sedes.</p>
           </div>
         </section>
 
