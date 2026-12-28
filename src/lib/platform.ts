@@ -62,6 +62,8 @@ export const PERIOD_LABEL: Record<Period, string> = { gratis: "Gratis", mensual:
 export const STATE_LABEL: Record<LicenseState, string> = { activa: "Activa", gracia: "En gracia", vencida: "Vencida", suspendida: "Suspendida" };
 
 /** Identificador a partir del nombre: minúsculas, sin tildes, con guiones (3 a 40 caracteres). */
+export type PlatformStatus = "no" | "activar" | "verificar" | "ok";
+
 export function slugify(name: string): string {
   return name
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -130,6 +132,8 @@ async function call<T>(db: SupabaseClient, fn: string, args?: Record<string, unk
 
 export const platformApi = (db: SupabaseClient) => ({
   me: () => call<boolean>(db, "platform_me"),
+  /** Paso de la cuenta: no administra · activar doble factor · verificar código · ok. */
+  status: () => call<PlatformStatus>(db, "platform_status"),
   clinics: () => call<ClinicRow[]>(db, "platform_clinics"),
   plans: () => call<Plan[]>(db, "platform_plans"),
   savePlan: (p: Plan) => call<void>(db, "platform_save_plan", { p }),
