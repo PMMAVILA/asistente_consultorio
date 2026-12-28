@@ -13,7 +13,7 @@ export default function StageSim() {
   return (
     <div className={s.sim}>
       <svg viewBox="0 0 400 170" className={s.simArt} role="img" aria-label={`Simulación de alineación en la etapa ${stage} de 10`}>
-        <path d="M20 40 Q200 210 380 40" fill="none" stroke="#B8C7C1" strokeWidth="3" strokeDasharray="5 7" />
+        <path d="M20 40 Q200 210 380 40" fill="none" stroke="#AEB8CC" strokeWidth="3" strokeDasharray="5 7" />
         {OFFS.map(([dy, r], i) => {
           const t = (i + 0.5) / OFFS.length;
           const x = (1 - t) * (1 - t) * 20 + 2 * (1 - t) * t * 200 + t * t * 380;
@@ -21,8 +21,8 @@ export default function StageSim() {
           const ang = Math.atan2(2 * (1 - t) * 170 + 2 * t * -170, 2 * (1 - t) * 180 + 2 * t * 180) * (180 / Math.PI);
           return (
             <g key={i} className={s.simTooth} style={{ transform: `translate(${x}px, ${y + dy * k}px) rotate(${ang + r * k}deg)` }}>
-              <rect x="-17" y="-26" width="34" height="46" rx="13" fill="#fff" stroke="#00704A" strokeWidth="3" />
-              <rect x="-6" y="-8" width="12" height="12" rx="3" fill={i === 3 || i === 4 ? "#04261B" : "#1FD99A"} />
+              <rect x="-17" y="-26" width="34" height="46" rx="13" fill="#fff" stroke="#0B1630" strokeWidth="3" />
+              <rect x="-6" y="-8" width="12" height="12" rx="3" fill={i === 3 || i === 4 ? "#2E62FF" : "#19D9A6"} />
             </g>
           );
         })}
