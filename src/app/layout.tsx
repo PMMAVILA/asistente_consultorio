@@ -12,7 +12,7 @@ export const revalidate = 30;
 
 /** Título, descripción y favicon reales de la clínica (si el servidor no responde, los genéricos del producto). */
 export async function generateMetadata(): Promise<Metadata> {
-  if (PLATFORM_PANEL) return { title: "DentAssist · Plataforma", icons: { icon: "/icon.svg" }, robots: { index: false, follow: false } };
+  if (PLATFORM_PANEL) return { title: { default: "DentAssist", template: "%s · DentAssist" }, icons: { icon: "/icon.svg" } };
   const site = await getSite();
   if (!site) {
     // Sin la marca de la clínica (modo remoto): nada que pueda confundirse con otra clínica hasta que cargue.

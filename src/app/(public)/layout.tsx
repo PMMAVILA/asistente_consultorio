@@ -1,6 +1,5 @@
 import ConsentBanner from "@/components/public/ConsentBanner";
 import PublicGate from "@/components/public/PublicGate";
-import { redirect } from "next/navigation";
 import { MULTI_TENANT, PLATFORM_PANEL, isRemote } from "@/lib/backend/config";
 import { getClinicSlug, getSite } from "@/lib/backend/site-server";
 
@@ -16,7 +15,8 @@ function Unavailable({ title, text }: { title: string; text: string }) {
 }
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  if (PLATFORM_PANEL) redirect("/plataforma"); // el despliegue del panel no tiene sitio público
+  // Despliegue de la plataforma: solo llega aquí la portada de DentAssist (el resto lo redirige src/proxy.ts).
+  if (PLATFORM_PANEL) return <>{children}</>;
   if (isRemote) {
     // Plataforma: un dominio que no es de ningún consultorio no muestra la web de otro.
     if (MULTI_TENANT && !(await getClinicSlug())) return <Unavailable title="Consultorio no encontrado" text="Esta dirección no corresponde a ningún consultorio. Revisa el enlace." />;
