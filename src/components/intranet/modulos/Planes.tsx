@@ -96,7 +96,8 @@ function NewPlan({ onDone }: { onDone: () => void }) {
     const patient = patients.find((x) => x.name === pac[0]);
     if (!patient) return toast("Indica el paciente");
     if (!chosen.length) return toast("Elige al menos un servicio");
-    if (chosen.some((s) => !(priceOf(s.name) > 0))) return toast("Cada tratamiento necesita un precio mayor a 0");
+    // Se permite S/ 0: tratamientos sin costo (por ejemplo, para colaboradores o como beneficio).
+    if (chosen.some((s) => !(priceOf(s.name) >= 0))) return toast("Indica un precio válido (puede ser S/ 0)");
     if (r.err) return toast(r.err);
     const k = base > 0 ? r.total / base : 1;
     const items: PlanItem[] = chosen.map((s): PlanItem => { const q = qOf(s.name); return { id: uid(), name: qtyName(s.name, q), total: nOf(s.name), done: 0, price: Math.round(priceOf(s.name) * q * k * 100) / 100, paid: 0, at: todayISO(), ...(s.initial && s.initial < priceOf(s.name) ? { initial: Math.round(s.initial * q * k * 100) / 100 } : {}) }; });

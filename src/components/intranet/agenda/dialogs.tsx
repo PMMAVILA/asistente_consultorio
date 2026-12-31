@@ -359,9 +359,9 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
   function addNew() {
     if (!patient) return toast("Registra primero al paciente en Pacientes para crear su plan");
     const n = Math.max(1, parseInt(nt.n, 10) || 1), price = parseFloat(nt.price);
-    if (nt.name.trim().length < 3 || !(price > 0)) return toast("Indica el tratamiento, sus sesiones y su precio total");
+    if (nt.name.trim().length < 3 || !(price >= 0)) return toast("Indica el tratamiento, sus sesiones y su precio total (puede ser S/ 0)");
     const ini = parseFloat(nt.initial);
-    if (ini >= price) return toast("El pago inicial debe ser menor al precio total");
+    if (ini > 0 && ini >= price) return toast("El pago inicial debe ser menor al precio total");
     // Con cantidad mayor a 1 es un solo tratamiento («Carillas ×2») con el precio y el pago inicial multiplicados; las sesiones no cambian (las define el odontólogo).
     const qty = qtyOf(nt.q);
     const it: PlanItem = { id: uid(), name: qtyName(nt.name, qty), total: n, done: 0, price: Math.round(price * qty * 100) / 100, paid: 0, at: todayISO(), ...(ini > 0 ? { initial: Math.round(ini * qty * 100) / 100 } : {}) };
