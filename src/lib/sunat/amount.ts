@@ -1,26 +1,41 @@
-import type { Afectacion, Item, Totals } from "./types";
+import type { Afectacion, FreeCode, Item, Totals } from "./types";
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Totales del comprobante a partir de precios con IGV incluido. */
+/** Afectación de una entrega gratuita según su motivo: 11-16 gravado, 21 exonerado, 31-37 inafecto. */
+export const freeAfectacion = (code: FreeCode): Afectacion => (code.startsWith("1") ? "10" : code === "21" ? "20" : "30");
+
 export function computeTotals(items: Item[], igvRate = 18): { lines: LineCalc[]; totals: Totals } {
-  const lines = items.map((it) => {
+  const lines = items.map((it): LineCalc => {
+    if (it.free) {
+      // Entrega gratuita: se calcula sobre el valor referencial, pero nada de esto se cobra ni suma al total.
+      const af = freeAfectacion(it.free.code);
+      const gross = round2(it.qty * it.free.refUnitPrice);
+      const net = af === "10" ? round2(gross / (1 + igvRate / 100)) : gross;
+      const igv = af === "10" ? round2(gross - net) : 0;
+      const unitNet = af === "10" ? round2(it.free.refUnitPrice / (1 + igvRate / 100)) : it.free.refUnitPrice;
+      return { item: it, af, gross, net, igv, unitNet, free: true };
+    }
     const af: Afectacion = it.afectacion ?? "10";
     const gross = round2(it.qty * it.unitPrice);
     const net = af === "10" ? round2(gross / (1 + igvRate / 100)) : gross;
     const igv = af === "10" ? round2(gross - net) : 0;
     const unitNet = af === "10" ? round2(it.unitPrice / (1 + igvRate / 100)) : it.unitPrice;
-    return { item: it, af, gross, net, igv, unitNet };
+    return { item: it, af, gross, net, igv, unitNet, free: false };
   });
-  const sum = (af: Afectacion, k: "net" | "igv") => round2(lines.filter((l) => l.af === af).reduce((n, l) => n + l[k], 0));
+  const paid = lines.filter((l) => !l.free), free = lines.filter((l) => l.free);
+  const sum = (af: Afectacion, k: "net" | "igv") => round2(paid.filter((l) => l.af === af).reduce((n, l) => n + l[k], 0));
+  const gratuito = round2(free.reduce((n, l) => n + l.net, 0));
+  const igvGratuito = round2(free.reduce((n, l) => n + l.igv, 0));
   const gravado = sum("10", "net");
   const igv = sum("10", "igv");
   const exonerado = sum("20", "net");
   const inafecto = sum("30", "net");
-  return { lines, totals: { gravado, exonerado, inafecto, igv, total: round2(gravado + exonerado + inafecto + igv) } };
+  return { lines, totals: { gravado, exonerado, inafecto, igv, total: round2(gravado + exonerado + inafecto + igv), gratuito, igvGratuito } };
 }
 
-export interface LineCalc { item: Item; af: Afectacion; gross: number; net: number; igv: number; unitNet: number }
+export interface LineCalc { item: Item; af: Afectacion; gross: number; net: number; igv: number; unitNet: number; /** entrega gratuita: montos sobre el valor referencial */ free: boolean }
 
 const U = ["", "UN", "DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE", "DIEZ", "ONCE", "DOCE", "TRECE", "CATORCE", "QUINCE", "DIECISEIS", "DIECISIETE", "DIECIOCHO", "DIECINUEVE", "VEINTE", "VEINTIUN", "VEINTIDOS", "VEINTITRES", "VEINTICUATRO", "VEINTICINCO", "VEINTISEIS", "VEINTISIETE", "VEINTIOCHO", "VEINTINUEVE"];
 const D = ["", "", "", "TREINTA", "CUARENTA", "CINCUENTA", "SESENTA", "SETENTA", "OCHENTA", "NOVENTA"];

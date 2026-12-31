@@ -12,6 +12,14 @@ export type CustomerDocType = "0" | "1" | "4" | "6" | "7";
 /** Afectación al IGV por ítem: 10 gravado · 20 exonerado · 30 inafecto */
 export type Afectacion = "10" | "20" | "30";
 
+/**
+ * Motivo de una entrega gratuita (catálogo 07 de SUNAT):
+ * 11 premio · 12 donación · 13 retiro · 14 publicidad · 15 bonificación · 16 entrega a trabajadores (gravados con IGV);
+ * 21 exonerado; 31 bonificación · 32 retiro · 33 muestras médicas · 34 convenio colectivo · 35 premio · 36 publicidad · 37 inafecto.
+ */
+export type FreeCode = "11" | "12" | "13" | "14" | "15" | "16" | "21" | "31" | "32" | "33" | "34" | "35" | "36" | "37";
+export const FREE_CODES: readonly FreeCode[] = ["11", "12", "13", "14", "15", "16", "21", "31", "32", "33", "34", "35", "36", "37"];
+
 export interface Issuer {
   ruc: string;
   razonSocial: string;
@@ -38,6 +46,8 @@ export interface Item {
   /** unidad SUNAT: NIU (bien) · ZZ (servicio) */
   unit?: string;
   afectacion?: Afectacion;
+  /** entrega gratuita (transferencia a título gratuito): unitPrice debe ser 0 y va el valor referencial (de mercado) por unidad */
+  free?: { code: FreeCode; /** valor referencial unitario; con IGV incluido si el motivo es gravado (11-16) */ refUnitPrice: number };
 }
 
 export interface Comprobante {
@@ -76,6 +86,10 @@ export interface Totals {
   inafecto: number;
   igv: number;
   total: number;
+  /** valor referencial (sin IGV) de las entregas gratuitas: no suma al total */
+  gratuito: number;
+  /** IGV que corresponde a las entregas gratuitas gravadas (11-16): no se cobra al cliente */
+  igvGratuito: number;
 }
 
 export interface Credentials {

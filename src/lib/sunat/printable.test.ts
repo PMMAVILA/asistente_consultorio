@@ -25,4 +25,10 @@ describe("comprobante impreso", () => {
     expect(con).toContain("Mi Clínica");
     expect(con.split("CONSULTORIO SAC").length - 1).toBe(1);
   });
+  it("muestra la entrega gratuita con su valor referencial y la leyenda", async () => {
+    const html = await comprobanteHtml(issuer, { ...doc, total: 0, igv: 0, items: [{ description: "Canasta Navideña", qty: 1, unitPrice: 0, free: { code: "16", refUnitPrice: 118 } }] });
+    expect(html).toContain("valor referencial S/ 118.00");
+    expect(html).toContain("Op. gratuitas");
+    expect(html).toContain("TRANSFERENCIA GRATUITA");
+  });
 });
