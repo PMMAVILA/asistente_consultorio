@@ -123,7 +123,10 @@ export default function EmitirSunat({ group, defaultName, anularCobro = false }:
           <button type="button" onClick={() => { if (window.confirm("¿Cancelar el comprobante pendiente? No se emitirá.")) void cancelEmission(code); }} style={{ ...link, color: "var(--error-fg)" }}>Cancelar</button>
         </div>
       )}
-      {!active && !pending && group.lines.length > 0 && !open && (
+      {!active && !pending && group.lines.length > 0 && !(group.total > 0) && (
+        <div role="note" style={{ fontSize: 13, padding: "8px 12px", borderRadius: 10, background: "var(--surface)", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--ink-500)" }}>Cobro de S/ 0 (tratamiento sin costo): no se emite boleta ni factura electrónica.</div>
+      )}
+      {!active && !pending && group.lines.length > 0 && group.total > 0 && !open && (
         <button type="button" onClick={() => setOpen(true)} style={{ cursor: "pointer", border: 0, padding: 13, minHeight: 48, borderRadius: 12, background: "transparent", boxShadow: "inset 0 0 0 1px var(--line)", color: "var(--brand-text)", fontWeight: 700, fontSize: 14, fontFamily: "inherit" }}>{offline ? "Guardar boleta / factura para emitir al volver el internet" : "Emitir boleta / factura electrónica"}</button>
       )}
       {open && !active && !pending && (

@@ -145,15 +145,17 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
   const dc = useChargeDiscount(amt);
   const disc = dc.result;
   const discOn = amt > 0 && disc.t !== "" && !disc.err;
+  // Un tratamiento sin costo (S/ 0) también deja su cobro de S/ 0 registrado.
+  const pays = amt > 0 || (amt === 0 && item.price === 0);
   const charge = (withSession: boolean) => {
     if (withSession && finished) return toast("Las sesiones de este tratamiento ya están completas");
     if (amt > 0 && disc.t !== "" && (disc.err || !(disc.total > 0))) return toast(disc.err || "El descuento cubre todo el monto: el cobro debe ser mayor a S/ 0");
     const d = discountLines([{ concept: item.name, amount: amt }], discOn ? disc : undefined)[0];
     if (withSession) recordSession(pid, { itemId: item.id, name: item.name, no: item.done + 1, total: item.total });
-    if (amt > 0) addPayment({ patient: pac, concept: d.concept, amount: d.amount, method, date: todayISO(), itemId: item.id, patientId: pid });
+    if (pays) addPayment({ patient: pac, concept: d.concept, amount: d.amount, method, date: todayISO(), itemId: item.id, patientId: pid });
     patch((pl) => discountItems(withSession ? applyLines(pl, [{ planItem: item.id, amount: d.amount }]) : payItem(pl, item.id, d.amount), [{ id: item.id, amt: d.share }]));
     if (discOn) commitDiscount(disc);
-    toast(withSession ? `Sesión ${Math.min(item.total, item.done + 1)} de ${item.total} registrada${amt > 0 ? ` · cobro ${money0(d.amount)}` : ""}${discOn ? ` · descuento ${disc.label}` : ""}` : `Pago registrado · ${money0(d.amount)}${discOn ? ` · descuento ${disc.label}` : ""}`);
+    toast(withSession ? `Sesión ${Math.min(item.total, item.done + 1)} de ${item.total} registrada${pays ? ` · cobro ${money0(d.amount)}` : ""}${discOn ? ` · descuento ${disc.label}` : ""}` : `Pago registrado · ${money0(d.amount)}${discOn ? ` · descuento ${disc.label}` : ""}`);
     onDone();
   };
   return (
@@ -166,7 +168,7 @@ function ItemDetail({ pid, pac, item, onDone }: { pid: number; pac: string; item
       <Actions items={[
         { t: `Registrar sesión ${Math.min(item.total, item.done + 1)} y cobro${discOn ? ` · ${money0(disc.total)}` : ""}`, kind: "p", icon: "check", off: finished, run: () => charge(true) },
         { t: "Solo registrar la sesión (sin cobro)", icon: "check", off: finished, run: () => { patch((pl) => applyLines(pl, [{ planItem: item.id, amount: 0 }])); toast(`Sesión ${item.done + 1} de ${item.total} registrada`); onDone(); } },
-        { t: "Solo registrar un pago", icon: "banknote", off: !(amt > 0), run: () => charge(false) },
+        { t: "Solo registrar un pago", icon: "banknote", off: !pays, run: () => charge(false) },
       ]} />
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <b style={{ fontSize: 14 }}>Pagos de este tratamiento</b>
