@@ -1,14 +1,17 @@
 "use client";
 import { getClient } from "../backend/client";
 import { getCtx } from "../backend/sync";
-import type { Customer, DocType, Item } from "./types";
+import type { Customer, DocType, FreeCode, Item } from "./types";
 import type { SessionGroup } from "../receipts";
 import { EmitError, type EmitResult } from "./pending-core";
 
 export type EmitResponse = EmitResult;
 
-/** Líneas del comprobante a partir de los cobros vigentes de una cita. */
-export const itemsOf = (g: SessionGroup): Item[] => g.lines.map((p) => ({ description: p.concept, qty: 1, unitPrice: p.amount }));
+/** Datos de una entrega gratuita por cobro de S/ 0 (clave: id del cobro): motivo SUNAT y valor de mercado con IGV. */
+export type FreeLines = Record<number, { code: FreeCode; refUnitPrice: number }>;
+
+/** Líneas del comprobante a partir de los cobros vigentes de una cita; un cobro de S/ 0 va como entrega gratuita. */
+export const itemsOf = (g: SessionGroup, free: FreeLines = {}): Item[] => g.lines.map((p) => ({ description: p.concept, qty: 1, unitPrice: p.amount, ...(p.amount === 0 && free[p.id] ? { free: free[p.id] } : {}) }));
 
 /** Pide al servidor emitir un comprobante electrónico. Lanza EmitError (con el estado HTTP) si el servidor lo rechaza. `issuedAt`: instante del cobro hecho sin internet. */
 export async function emitirPayload(p: { type: DocType; paymentNo: string; customer: Customer; items: Item[]; issuedAt?: string }): Promise<EmitResponse> {
@@ -26,7 +29,7 @@ export async function emitirPayload(p: { type: DocType; paymentNo: string; custo
 }
 
 /** Pide al servidor emitir el comprobante electrónico de una sesión de cobro. */
-export const emitirComprobante = (g: SessionGroup, type: DocType, customer: Customer, issuedAt?: string): Promise<EmitResponse> => emitirPayload({ type, paymentNo: g.code, customer, items: itemsOf(g), ...(issuedAt ? { issuedAt } : {}) });
+export const emitirComprobante = (g: SessionGroup, type: DocType, customer: Customer, issuedAt?: string, free?: FreeLines): Promise<EmitResponse> => emitirPayload({ type, paymentNo: g.code, customer, items: itemsOf(g, free), ...(issuedAt ? { issuedAt } : {}) });
 
 /** Abre la representación impresa (con QR) en una ventana lista para imprimir. Devuelve false si el navegador bloqueó la ventana. */
 export async function abrirComprobante(serie: string, numero: number): Promise<boolean> {
