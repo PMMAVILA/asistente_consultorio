@@ -2,6 +2,7 @@
 import { useMemo } from "react";
 import { isRemote } from "./backend/config";
 import { defineStore } from "./store";
+import type { FreeCode } from "./sunat/types";
 
 export interface Stat { id: number; n: string; l: string }
 export interface Quote { id: number; t: string; a: string }
@@ -13,7 +14,10 @@ export interface DoctorProfile { id: number; title?: string; spec: string; photo
 export interface Facility { id: number; cap: string; photo: string }
 export interface BeforeAfter { id: number; label: string; before: string; after: string }
 /** Catálogo único: lo editan el módulo Servicios y Medios de marca; lo usan landing, reserva y agenda. */
-export interface Service { id: number; name: string; /** código para organizar el catálogo (ej. TRT-012) */ code?: string; desc: string; price: string; /** sesiones del tratamiento: el precio es el total y cada sesión vale precio ÷ sesiones (1 si falta) */ sessions?: number; /** pago inicial (S/), parte del precio total que se cobra al empezar; las sesiones valen (precio − inicial) ÷ sesiones */ initial?: number; /** minutos */ dur?: number; /** false = oculto en reserva y agenda */ on?: boolean; /** false = no se muestra en el landing (sí puede estar en la reserva si `book` es true; si no, es solo uso interno: agenda, planes y cobros) */ web?: boolean; /** true = aparece en la reserva web aunque no esté en el landing */ book?: boolean; /** true = exige el consentimiento firmado en los archivos del paciente antes de iniciar la atención */ consent?: boolean }
+export interface Service { id: number; name: string; /** código para organizar el catálogo (ej. TRT-012) */ code?: string; desc: string; price: string; /** sesiones del tratamiento: el precio es el total y cada sesión vale precio ÷ sesiones (1 si falta) */ sessions?: number; /** pago inicial (S/), parte del precio total que se cobra al empezar; las sesiones valen (precio − inicial) ÷ sesiones */ initial?: number; /** minutos */ dur?: number; /** false = oculto en reserva y agenda */ on?: boolean; /** false = no se muestra en el landing (sí puede estar en la reserva si `book` es true; si no, es solo uso interno: agenda, planes y cobros) */ web?: boolean; /** true = aparece en la reserva web aunque no esté en el landing */ book?: boolean; /** true = exige el consentimiento firmado en los archivos del paciente antes de iniciar la atención */ consent?: boolean;
+  /** true = servicio sin costo (entrega gratuita: canastas, bonos a colaboradores). Solo estos pueden ir a S/ 0 en planes, cobros y boletas */ free?: boolean;
+  /** valor de mercado (S/, con IGV si es gravado) que se propone en la boleta de entrega gratuita */ freeRef?: number;
+  /** motivo SUNAT (catálogo 07) que se propone en la boleta de entrega gratuita */ freeCode?: FreeCode }
 export interface MediaImages { logoL?: string; logoD?: string; hero?: string; favicon?: string; /** imagen del panel derecho de la pantalla de acceso del personal */ login?: string }
 
 /** Diapositiva del hero: foto, video en bucle (enlace .mp4/.webm) o animación incluida. */
@@ -136,6 +140,15 @@ export const serviceSlots = (svc: Pick<Service, "dur"> | undefined, index = 0) =
 
 /** Servicios que se ofrecen (activos). */
 export const activeServices = (m: Media) => m.services.filter((x) => x.on !== false);
+
+/** Nombre del tratamiento sin la cantidad («Carillas ×2» → «Carillas»). */
+const baseTreatment = (name: string) => name.replace(/\s×\d+$/, "").trim();
+/** Servicio marcado «Sin costo» al que corresponde un tratamiento o un concepto de cobro, si lo hay. */
+export const freeServiceOf = (services: Service[], name: string) => services.find((s) => s.free === true && s.name.trim() === baseTreatment(name));
+/** ¿Es un tratamiento sin costo? Precio 0 y viene de un servicio marcado «Sin costo». Solo estos admiten cobros de S/ 0. */
+export const isFreeItem = (it: { name: string; price: number; free?: boolean } | undefined, services: Service[]) => !!it && it.price === 0 && (it.free === true || !!freeServiceOf(services, it.name));
+/** Aviso común cuando se intenta poner S/ 0 a un servicio que no está marcado como sin costo. */
+export const FREE_ONLY_MSG = "Solo los servicios marcados «Sin costo» (en Servicios) pueden ir a S/ 0";
 /** Servicios que el paciente ve en el sitio y en la reserva web. */
 /** Servicios del landing (pocos, por espacio visual). */
 export const webServices = (m: Media) => m.services.filter((x) => x.on !== false && x.web !== false);

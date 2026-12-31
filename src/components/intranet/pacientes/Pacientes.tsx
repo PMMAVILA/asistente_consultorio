@@ -9,7 +9,7 @@ import MaterialsDialog from "../agenda/MaterialsDialog";
 import { inProgress } from "@/lib/attention";
 import { type PlanItem, addItems, qtyOf, qtyName, initialDue, anamnesisStore, emptyAnam, filesStore, itemBalance, discountItems, payItem, planItems, plansStore, sessionPrice, suggestedPayment } from "@/lib/clinical";
 import { useMediaQuery } from "@/lib/media-query";
-import { activeServices, initials, parsePrice, serviceSessions, useMedia } from "@/lib/media";
+import { FREE_ONLY_MSG, activeServices, initials, isFreeItem, mediaStore, parsePrice, resolveMedia, serviceSessions, useMedia } from "@/lib/media";
 import { matUseOf } from "@/lib/materials";
 import { modStore, uid } from "@/lib/mod";
 import { type Patient, patientOf, patientsStore } from "@/lib/patients";
@@ -205,19 +205,22 @@ function PlanDialog({ p, seed, sheet, onClose, onCreated }: { p: Patient; seed?:
   const existing = plansStore.get()[p.id];
   const [rows, setRows] = useState<PlanRow[]>(() => (seed?.length ? seed.map((x, k) => ({ key: k + 1, name: x.name, total: String(x.total), price: String(x.price) })) : [{ key: 1, name: "", total: "12", price: "" }]));
   const [tried, setTried] = useState(false);
-  const valid = (r: PlanRow) => r.name.trim().length > 2 && parseInt(r.total, 10) > 0 && parseFloat(r.price) >= 0 && !(parseFloat(r.initial ?? "") > 0 && parseFloat(r.initial ?? "") >= parseFloat(r.price));
-  const patch = (key: number, x: Partial<PlanRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...x } : r)));
   const svOf = (name: string) => activeServices(media).find((x) => x.name === name);
+  // S/ 0 solo para un servicio marcado «Sin costo»; cualquier otro tratamiento necesita un precio mayor a 0.
+  const freeRow = (r: PlanRow) => svOf(r.name)?.free === true;
+  const priceOk = (r: PlanRow) => (freeRow(r) ? parseFloat(r.price) === 0 : parseFloat(r.price) > 0);
+  const valid = (r: PlanRow) => r.name.trim().length > 2 && parseInt(r.total, 10) > 0 && priceOk(r) && !(parseFloat(r.initial ?? "") > 0 && parseFloat(r.initial ?? "") >= parseFloat(r.price));
+  const patch = (key: number, x: Partial<PlanRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...x } : r)));
   function pick(key: number, name: string) {
     // El precio del servicio es el total del tratamiento y trae su número de sesiones (cada sesión vale precio ÷ sesiones).
     const sv = svOf(name);
-    patch(key, { name, ...(sv && parsePrice(sv.price) > 0 ? { price: String(parsePrice(sv.price)), total: String(serviceSessions(sv)), initial: sv.initial ? String(sv.initial) : "", auto: true } : { auto: false }) });
+    patch(key, { name, ...(sv?.free ? { price: "0", total: String(serviceSessions(sv)), initial: "", auto: true } : sv && parsePrice(sv.price) > 0 ? { price: String(parsePrice(sv.price)), total: String(serviceSessions(sv)), initial: sv.initial ? String(sv.initial) : "", auto: true } : { auto: false }) });
   }
   const setTotal = (key: number, total: string) => patch(key, { total });
   function save() {
     if (!rows.every(valid)) return setTried(true);
     // Con cantidad mayor a 1 es un solo tratamiento («Carillas ×2») con el precio y el pago inicial multiplicados; las sesiones no cambian (las define el odontólogo).
-    const items = rows.map((r): PlanItem => { const k = qtyOf(r.qty); return { id: uid(), name: qtyName(r.name, k), total: parseInt(r.total, 10), done: 0, price: Math.round(parseFloat(r.price) * k * 100) / 100, paid: 0, at: todayISO(), ...(parseFloat(r.initial ?? "") > 0 ? { initial: Math.round(parseFloat(r.initial!) * k * 100) / 100 } : {}) }; });
+    const items = rows.map((r): PlanItem => { const k = qtyOf(r.qty); return { id: uid(), name: qtyName(r.name, k), total: parseInt(r.total, 10), done: 0, price: Math.round(parseFloat(r.price) * k * 100) / 100, paid: 0, at: todayISO(), ...(freeRow(r) ? { free: true } : parseFloat(r.initial ?? "") > 0 ? { initial: Math.round(parseFloat(r.initial!) * k * 100) / 100 } : {}) }; });
     plansStore.update((all) => ({ ...all, [p.id]: addItems(all[p.id], items) }));
     onCreated();
     onClose();
@@ -240,8 +243,9 @@ function PlanDialog({ p, seed, sheet, onClose, onCreated }: { p: Patient; seed?:
             <label style={labelStyle}>Cantidad<input aria-label="Cantidad de tratamientos iguales" value={r.qty ?? "1"} inputMode="numeric" onChange={(e) => patch(r.key, { qty: e.target.value.replace(/\D/g, "").slice(0, 2) })} onBlur={() => patch(r.key, { qty: String(qtyOf(r.qty)) })} style={input(true)} /></label>
             <label style={labelStyle}>N.° de sesiones<input value={r.total} inputMode="numeric" onChange={(e) => setTotal(r.key, e.target.value)} style={input(parseInt(r.total, 10) > 0)} /></label>
             <label style={labelStyle}>Pago inicial (S/)<input value={r.initial ?? ""} inputMode="decimal" placeholder="Opcional" onChange={(e) => patch(r.key, { initial: e.target.value })} style={input(!(parseFloat(r.initial ?? "") >= parseFloat(r.price)))} /></label>
-            <label style={labelStyle}>{qtyOf(r.qty) > 1 ? "Precio de cada uno (S/)" : "Precio total (S/)"}{parseFloat(r.price) > 0 && parseInt(r.total, 10) > 0 ? <span className="tnum" style={{ fontWeight: 400, color: "var(--ink-500)" }}> · {money(Math.round((parseFloat(r.price) * qtyOf(r.qty) / parseInt(r.total, 10)) * 100) / 100)} por sesión</span> : null}<input value={r.price} inputMode="decimal" onChange={(e) => patch(r.key, { price: e.target.value, auto: false })} style={input(parseFloat(r.price) >= 0)} /></label>
+            <label style={labelStyle}>{qtyOf(r.qty) > 1 ? "Precio de cada uno (S/)" : "Precio total (S/)"}{parseFloat(r.price) > 0 && parseInt(r.total, 10) > 0 ? <span className="tnum" style={{ fontWeight: 400, color: "var(--ink-500)" }}> · {money(Math.round((parseFloat(r.price) * qtyOf(r.qty) / parseInt(r.total, 10)) * 100) / 100)} por sesión</span> : null}<input value={r.price} inputMode="decimal" readOnly={freeRow(r)} onChange={(e) => patch(r.key, { price: e.target.value, auto: false })} style={input(priceOk(r))} /></label>
           </div>
+          {freeRow(r) ? <div role="status" style={{ fontSize: 13, color: "var(--ink-500)" }}>Servicio sin costo (entrega gratuita) · S/ 0</div> : parseFloat(r.price) === 0 ? <div role="alert" style={{ fontSize: 13, color: "var(--error-fg)" }}>{FREE_ONLY_MSG}</div> : null}
           {qtyOf(r.qty) > 1 && parseFloat(r.price) > 0 && <div className="tnum" role="status" style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.5 }}>Se creará <b style={{ color: "var(--ink-900)" }}>{qtyName(r.name.trim() || "Tratamiento", qtyOf(r.qty))}</b> · {qtyOf(r.qty)} × {money(parseFloat(r.price))} = <b style={{ color: "var(--ink-900)" }}>{money(Math.round(qtyOf(r.qty) * parseFloat(r.price) * 100) / 100)}</b></div>}
           {rows.length > 1 && <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} style={{ alignSelf: "flex-start", cursor: "pointer", background: "transparent", border: 0, color: "var(--error-fg)", fontWeight: 700, fontSize: 13, minHeight: 32, fontFamily: "inherit" }}>Quitar este tratamiento</button>}
         </div>
@@ -262,7 +266,8 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
   const items = planItems(plansStore.get()[p.id]);
   const appts = agendaStore.get().appts.filter((a) => a.p === p.name && !["cancelada", "bloqueo", "no-show", "reprogramada"].includes(a.st)).sort((x, y) => y.date.localeCompare(x.date) || y.slot - x.slot).slice(0, 8);
   const [apptId, setApptId] = useState<string>(() => { const t = todaysApptOf(appts, p.name, todayISO()); return t ? String(t.id) : ""; });
-  const suggested = (x: PlanItem) => (x.price === 0 ? "0" : String(suggestedPayment(x) || ""));
+  const services = resolveMedia(mediaStore.get()).services;
+  const suggested = (x: PlanItem) => (isFreeItem(x, services) ? "0" : String(suggestedPayment(x) || ""));
   const [lines, setLines] = useState<Record<string, PayLineState>>(() => {
     const o: Record<string, PayLineState> = {};
     for (const x of items) o[x.id] = { on: x.id === itemId, amount: suggested(x) };
@@ -273,7 +278,7 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
   const [tried, setTried] = useState(false);
   const num = (v: string) => parseFloat(v.replace(",", "."));
   // S/ 0 solo vale para un tratamiento sin costo (canastas o beneficios a colaboradores); en uno con precio el cobro debe ser mayor a 0.
-  const amountOk = (it: PlanItem | undefined, v: string) => num(v) > 0 || (num(v) === 0 && it?.price === 0);
+  const amountOk = (it: PlanItem | undefined, v: string) => num(v) > 0 || (num(v) === 0 && isFreeItem(it, services));
   const patchLine = (k: string, x: Partial<PayLineState>) => setLines((l) => ({ ...l, [k]: { ...l[k], ...x } }));
   const chosen = items.map((x) => ({ key: x.id, item: x })).filter((c) => lines[c.key]?.on);
   const total = chosen.reduce((n, c) => n + (num(lines[c.key].amount) > 0 ? num(lines[c.key].amount) : 0), 0);

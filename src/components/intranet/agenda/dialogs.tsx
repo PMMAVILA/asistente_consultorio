@@ -5,7 +5,7 @@ import { type Appt, type SeriesRule, checkReschedule, clash, freeStarts, generat
 import { type BlockForm, CANCEL_REASONS, type NewApptForm, createBlocks, validateBlock, cancelAppt, chargeSession, createAppts, priceFor, rescheduleAppt, validateNew } from "@/lib/agenda-actions";
 import { agendaStore } from "@/lib/agenda-store";
 import { labelShort, weekday, WEEKDAYS_SHORT } from "@/lib/dates";
-import { type Doctor, activeServices, parsePrice, serviceSessions, serviceSlots, sessionValue, useMedia } from "@/lib/media";
+import { type Doctor, FREE_ONLY_MSG, activeServices, freeServiceOf, isFreeItem, parsePrice, serviceSessions, serviceSlots, sessionValue, useMedia } from "@/lib/media";
 import { type PlanItem, addItems, itemBalance, planItems, plansStore, qtyOf, suggestedPayment, qtyName } from "@/lib/clinical";
 import { todayISO } from "@/lib/dates";
 import { uid } from "@/lib/mod";
@@ -341,7 +341,9 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
   const dc = useChargeDiscount(total);
   const disc = dc.result;
   const discBad = !!disc.err || (disc.t !== "" && !(disc.total > 0));
-  const ok = on.length > 0 && on.every((l) => num(l) > 0) && !discBad && !!patient;
+  // S/ 0 solo en un tratamiento o servicio marcado «Sin costo».
+  const freeLine = (l: PayLine) => (l.planItem ? isFreeItem(pending.find((it) => it.id === l.planItem), media.services) : !!freeServiceOf(media.services, l.concept));
+  const ok = on.length > 0 && on.every((l) => num(l) > 0 || (num(l) === 0 && freeLine(l))) && !discBad && !!patient;
   const patch = (key: string, p: Partial<PayLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const extra = activeServices(media).filter((sv) => !lines.some((l) => l.concept === sv.name));
   // Tratamiento nuevo indicado durante la sesión (por ejemplo, tras la evaluación): entra al plan del paciente y a este cobro.
@@ -353,18 +355,20 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
     if (name === "__otro") return setNt((x) => ({ ...x, name: "", custom: true, auto: false }));
     const sv = svOf(name);
     // El precio del servicio es el total del tratamiento y trae su número de sesiones; cada sesión vale precio ÷ sesiones.
-    setNt((x) => (sv && parsePrice(sv.price) > 0 ? { ...x, name, custom: false, price: String(parsePrice(sv.price)), n: String(serviceSessions(sv)), initial: sv.initial ? String(sv.initial) : "", auto: true } : { ...x, name, custom: false, auto: false }));
+    setNt((x) => (sv?.free ? { ...x, name, custom: false, price: "0", n: String(serviceSessions(sv)), initial: "", auto: true } : sv && parsePrice(sv.price) > 0 ? { ...x, name, custom: false, price: String(parsePrice(sv.price)), n: String(serviceSessions(sv)), initial: sv.initial ? String(sv.initial) : "", auto: true } : { ...x, name, custom: false, auto: false }));
   }
   const setSessions = (n: string) => setNt((x) => ({ ...x, n }));
   function addNew() {
     if (!patient) return toast("Registra primero al paciente en Pacientes para crear su plan");
     const n = Math.max(1, parseInt(nt.n, 10) || 1), price = parseFloat(nt.price);
-    if (nt.name.trim().length < 3 || !(price >= 0)) return toast("Indica el tratamiento, sus sesiones y su precio total (puede ser S/ 0)");
+    const freeSv = !nt.custom && svOf(nt.name)?.free === true;
+    if (nt.name.trim().length < 3 || !(price >= 0)) return toast("Indica el tratamiento, sus sesiones y su precio total");
+    if (freeSv ? price !== 0 : !(price > 0)) return toast(freeSv ? "Este servicio es sin costo: su precio es S/ 0" : `El precio debe ser mayor a 0. ${FREE_ONLY_MSG}`);
     const ini = parseFloat(nt.initial);
     if (ini > 0 && ini >= price) return toast("El pago inicial debe ser menor al precio total");
     // Con cantidad mayor a 1 es un solo tratamiento («Carillas ×2») con el precio y el pago inicial multiplicados; las sesiones no cambian (las define el odontólogo).
     const qty = qtyOf(nt.q);
-    const it: PlanItem = { id: uid(), name: qtyName(nt.name, qty), total: n, done: 0, price: Math.round(price * qty * 100) / 100, paid: 0, at: todayISO(), ...(ini > 0 ? { initial: Math.round(ini * qty * 100) / 100 } : {}) };
+    const it: PlanItem = { id: uid(), name: qtyName(nt.name, qty), total: n, done: 0, price: Math.round(price * qty * 100) / 100, paid: 0, at: todayISO(), ...(freeSv ? { free: true } : ini > 0 ? { initial: Math.round(ini * qty * 100) / 100 } : {}) };
     plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], [it]) }));
     setLines((ls) => [...ls, { key: "p:" + it.id, concept: it.name, amount: String(suggestedPayment(it)), on: true, planItem: it.id }]);
     setAdding(false);
@@ -380,7 +384,7 @@ export function PayDialog({ a, alerts, sheet, onClose }: { a: Appt; alerts: stri
       if (l.planItem) return { concept: l.concept, amount: num(l), planItem: l.planItem };
       const sv = svOf(l.concept), amount = num(l);
       const price = sv && parsePrice(sv.price) > 0 ? Math.max(parsePrice(sv.price), amount) : amount;
-      const it: PlanItem = { id: uid(), name: l.concept, total: sv ? serviceSessions(sv) : 1, done: 0, price, paid: 0, at: todayISO(), ...(sv?.initial && sv.initial < price ? { initial: sv.initial } : {}) };
+      const it: PlanItem = { id: uid(), name: l.concept, total: sv ? serviceSessions(sv) : 1, done: 0, price, paid: 0, at: todayISO(), ...(sv?.free ? { free: true } : sv?.initial && sv.initial < price ? { initial: sv.initial } : {}) };
       plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], [it]) }));
       return { concept: l.concept, amount, planItem: it.id };
     });
