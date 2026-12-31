@@ -262,7 +262,7 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
   const items = planItems(plansStore.get()[p.id]);
   const appts = agendaStore.get().appts.filter((a) => a.p === p.name && !["cancelada", "bloqueo", "no-show", "reprogramada"].includes(a.st)).sort((x, y) => y.date.localeCompare(x.date) || y.slot - x.slot).slice(0, 8);
   const [apptId, setApptId] = useState<string>(() => { const t = todaysApptOf(appts, p.name, todayISO()); return t ? String(t.id) : ""; });
-  const suggested = (x: PlanItem) => String(suggestedPayment(x) || "");
+  const suggested = (x: PlanItem) => (x.price === 0 ? "0" : String(suggestedPayment(x) || ""));
   const [lines, setLines] = useState<Record<string, PayLineState>>(() => {
     const o: Record<string, PayLineState> = {};
     for (const x of items) o[x.id] = { on: x.id === itemId, amount: suggested(x) };
@@ -272,6 +272,8 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
   const [day, setDay] = useState(todayISO());
   const [tried, setTried] = useState(false);
   const num = (v: string) => parseFloat(v.replace(",", "."));
+  // S/ 0 solo vale para un tratamiento sin costo (canastas o beneficios a colaboradores); en uno con precio el cobro debe ser mayor a 0.
+  const amountOk = (it: PlanItem | undefined, v: string) => num(v) > 0 || (num(v) === 0 && it?.price === 0);
   const patchLine = (k: string, x: Partial<PayLineState>) => setLines((l) => ({ ...l, [k]: { ...l[k], ...x } }));
   const chosen = items.map((x) => ({ key: x.id, item: x })).filter((c) => lines[c.key]?.on);
   const total = chosen.reduce((n, c) => n + (num(lines[c.key].amount) > 0 ? num(lines[c.key].amount) : 0), 0);
@@ -279,7 +281,7 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
   const disc = dc.result;
   const discBad = !!disc.err || (disc.t !== "" && !(disc.total > 0));
   const dayOk = /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= todayISO() && day >= "2020-01-01";
-  const valid = chosen.length > 0 && chosen.every((c) => num(lines[c.key].amount) > 0) && !discBad && dayOk;
+  const valid = chosen.length > 0 && chosen.every((c) => amountOk(c.item, lines[c.key].amount)) && !discBad && dayOk;
   function save() {
     if (!valid) return setTried(true);
     const appt = appts.find((a) => String(a.id) === apptId);
@@ -307,7 +309,7 @@ function PayDialog({ p, itemId, sheet, onClose, onSaved }: { p: Patient; itemId?
       </label>
       {lines[k].on && (
         <>
-          <input aria-label={`Monto de ${items.find((x) => x.id === k)?.name}`} value={lines[k].amount} inputMode="decimal" className="tnum" onChange={(e) => patchLine(k, { amount: e.target.value })} placeholder="Monto (S/)" style={{ ...fieldStyle, height: 44, fontSize: 16, fontWeight: 700, border: border(num(lines[k].amount) > 0, tried) }} />
+          <input aria-label={`Monto de ${items.find((x) => x.id === k)?.name}`} value={lines[k].amount} inputMode="decimal" className="tnum" onChange={(e) => patchLine(k, { amount: e.target.value })} placeholder="Monto (S/)" style={{ ...fieldStyle, height: 44, fontSize: 16, fontWeight: 700, border: border(amountOk(items.find((x) => x.id === k), lines[k].amount), tried) }} />
           {(() => { const it = items.find((x) => x.id === k); return it && itemBalance(it) > 0 ? <button type="button" aria-label={`Cancelar el saldo total de ${it.name}`} onClick={() => patchLine(k, { amount: String(itemBalance(it)) })} style={{ cursor: "pointer", border: 0, background: "transparent", padding: "4px 0", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: "var(--brand-700)", textDecoration: "underline", textAlign: "left" }}>Cancelar saldo total · {money(itemBalance(it))}</button> : null; })()}
         </>
       )}

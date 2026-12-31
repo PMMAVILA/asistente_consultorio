@@ -40,11 +40,13 @@ export function setVoided(p: Payment, voided: boolean) {
 export function correctPayment(p: Payment, next: { amount: number; method: PayMethod; concept?: string }): { ok: true } | { ok: false; error: string } {
   const amount = round2(next.amount);
   if (p.voided) return { ok: false, error: "El pago está anulado: restablécelo antes de corregirlo" };
-  if (!(amount > 0)) return { ok: false, error: "El monto debe ser mayor a S/ 0 (si el pago no corresponde, anúlalo)" };
   const concept = next.concept === undefined ? p.concept : next.concept.trim();
   if (concept.length < 2) return { ok: false, error: "Escribe el concepto del pago" };
+  const linked = p.itemId && p.patientId !== undefined ? planItems(plansStore.get()[p.patientId]).find((x) => x.id === p.itemId) : undefined;
+  // S/ 0 solo en un tratamiento sin costo; en cualquier otro caso el cobro debe ser mayor a 0.
+  if (!(amount > 0) && !(amount === 0 && linked?.price === 0)) return { ok: false, error: "El monto debe ser mayor a S/ 0 (si el pago no corresponde, anúlalo)" };
   if (p.itemId && p.patientId !== undefined) {
-    const it = planItems(plansStore.get()[p.patientId]).find((x) => x.id === p.itemId);
+    const it = linked;
     if (it) {
       const max = round2(it.price - ((it.paid ?? 0) - p.amount));
       if (amount > max + 0.005) return { ok: false, error: `El pago supera el saldo del tratamiento (máximo ${money(max)})` };

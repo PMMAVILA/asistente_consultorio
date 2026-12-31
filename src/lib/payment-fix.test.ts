@@ -57,6 +57,16 @@ describe("corregir y retornar pagos del plan", () => {
     expect(paymentsStore.get()[0].concept).toBe("Limpieza");
     expect(correctPayment(p, { amount: 100, method: "Efectivo", concept: " " }).ok).toBe(false);
   });
+  it("un cobro de S/ 0 solo vale en un tratamiento sin costo", () => {
+    const p = pay(9, 100);
+    paymentsStore.set([p]);
+    expect(correctPayment(p, { amount: 0, method: "Efectivo" }).ok).toBe(false);
+    plansStore.set({ [PID]: { name: "x", total: 1, done: 0, price: 0, paidBase: 0, items: [{ id: "a", name: "Canasta Navideña", total: 1, done: 0, price: 0, paid: 0 }] } });
+    const z = pay(10, 0, { concept: "Canasta Navideña" });
+    paymentsStore.set([z]);
+    expect(correctPayment(z, { amount: 0, method: "Yape" })).toEqual({ ok: true });
+    expect(item().paid).toBe(0);
+  });
   it("no deja corregir a un monto inválido, a más del saldo ni un pago anulado", () => {
     const p = pay(4, 100);
     paymentsStore.set([p]);
