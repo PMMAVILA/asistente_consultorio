@@ -57,11 +57,16 @@ describe("corregir y retornar pagos del plan", () => {
     expect(paymentsStore.get()[0].concept).toBe("Limpieza");
     expect(correctPayment(p, { amount: 100, method: "Efectivo", concept: " " }).ok).toBe(false);
   });
-  it("un cobro de S/ 0 solo vale en un tratamiento sin costo", () => {
+  it("un cobro de S/ 0 solo vale en un tratamiento de un servicio marcado «Sin costo»", () => {
     const p = pay(9, 100);
     paymentsStore.set([p]);
     expect(correctPayment(p, { amount: 0, method: "Efectivo" }).ok).toBe(false);
+    // precio 0 pero sin la marca «Sin costo»: no se admite
     plansStore.set({ [PID]: { name: "x", total: 1, done: 0, price: 0, paidBase: 0, items: [{ id: "a", name: "Canasta Navideña", total: 1, done: 0, price: 0, paid: 0 }] } });
+    const y = pay(11, 5, { concept: "Canasta Navideña" });
+    paymentsStore.set([y]);
+    expect(correctPayment(y, { amount: 0, method: "Efectivo" }).ok).toBe(false);
+    plansStore.set({ [PID]: { name: "x", total: 1, done: 0, price: 0, paidBase: 0, items: [{ id: "a", name: "Canasta Navideña", total: 1, done: 0, price: 0, paid: 0, free: true }] } });
     const z = pay(10, 0, { concept: "Canasta Navideña" });
     paymentsStore.set([z]);
     expect(correctPayment(z, { amount: 0, method: "Yape" })).toEqual({ ok: true });

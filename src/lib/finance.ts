@@ -5,6 +5,7 @@ import { PAY_METHODS, type PayMethod, type Payment, addPayment, money, paymentsS
 import { type Range, limaDateOf } from "./reports";
 import { limaHM } from "./attention";
 import { todayISO } from "./dates";
+import { isFreeItem, mediaStore, resolveMedia } from "./media";
 
 /** Cobros cuya fecha (Lima) cae dentro del rango, de los más recientes a los más antiguos. */
 export function paymentsInRange(list: Payment[], range: Range | null): Payment[] {
@@ -44,7 +45,7 @@ export function correctPayment(p: Payment, next: { amount: number; method: PayMe
   if (concept.length < 2) return { ok: false, error: "Escribe el concepto del pago" };
   const linked = p.itemId && p.patientId !== undefined ? planItems(plansStore.get()[p.patientId]).find((x) => x.id === p.itemId) : undefined;
   // S/ 0 solo en un tratamiento sin costo; en cualquier otro caso el cobro debe ser mayor a 0.
-  if (!(amount > 0) && !(amount === 0 && linked?.price === 0)) return { ok: false, error: "El monto debe ser mayor a S/ 0 (si el pago no corresponde, anúlalo)" };
+  if (!(amount > 0) && !(amount === 0 && isFreeItem(linked, resolveMedia(mediaStore.get()).services))) return { ok: false, error: "El monto debe ser mayor a S/ 0 (si el pago no corresponde, anúlalo)" };
   if (p.itemId && p.patientId !== undefined) {
     const it = linked;
     if (it) {

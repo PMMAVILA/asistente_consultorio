@@ -45,7 +45,7 @@ export function deleteNote(patientId: number, id: number) {
  * Un tratamiento del plan = un servicio con su propio plan de sesiones: sesiones previstas y hechas, precio total y lo pagado.
  * Se pueden agregar más tratamientos en cualquier momento (por ejemplo, tras la evaluación odontológica).
  */
-export interface PlanItem { id: string; name: string; /** sesiones previstas */ total: number; /** sesiones hechas */ done: number; price: number; /** monto pagado a este tratamiento */ paid?: number; /** fecha de alta (AAAA-MM-DD) */ at?: string; /** pago inicial pactado (parte del precio total que se cobra al empezar) */ initial?: number }
+export interface PlanItem { id: string; name: string; /** sesiones previstas */ total: number; /** sesiones hechas */ done: number; price: number; /** monto pagado a este tratamiento */ paid?: number; /** fecha de alta (AAAA-MM-DD) */ at?: string; /** pago inicial pactado (parte del precio total que se cobra al empezar) */ initial?: number; /** viene de un servicio marcado «Sin costo» (entrega gratuita): admite cobros de S/ 0 */ free?: boolean }
 /** Plan del paciente: la lista de sus tratamientos (`items`); `name`, `total`, `done` y `price` son los totales. */
 export interface TreatmentPlan { name: string; total: number; done: number; price: number; paidBase: number; items?: PlanItem[] }
 

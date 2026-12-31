@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { btnOutline, btnPrimary, fieldStyle } from "@/components/ui/kit";
 import { addItems, type PlanItem, plansStore, qtyName } from "@/lib/clinical";
 import { labelShort, todayISO } from "@/lib/dates";
-import { activeServices, parsePrice, sessionValue, useMedia } from "@/lib/media";
+import { FREE_ONLY_MSG, activeServices, freeServiceOf, mediaStore, parsePrice, resolveMedia, sessionValue, useMedia } from "@/lib/media";
 import { modStore, uid, useMod } from "@/lib/mod";
 import { patientsStore, samePatientName } from "@/lib/patients";
 import { type Proforma, type ProformaLine, type ProformaPlan, limpiar, lineTotal, planName, planTotal, proformaHtml, validateProforma } from "@/lib/proformas";
@@ -77,7 +77,11 @@ function Editor({ rec, onDone }: { rec?: Proforma; onDone: () => void }) {
     if (!patient) return toast("Para pasarla al plan de tratamiento, el paciente debe estar registrado en Pacientes");
     const lines = pl.lines.filter((l) => l.desc.trim());
     if (!lines.length) return;
-    const items: PlanItem[] = lines.map((l) => ({ id: uid(), name: qtyName(l.desc, l.qty), total: 1, done: 0, price: lineTotal(l), paid: 0, at: todayISO() }));
+    // S/ 0 solo para los servicios marcados «Sin costo».
+    const services = resolveMedia(mediaStore.get()).services;
+    const zero = lines.find((l) => !(lineTotal(l) > 0) && !freeServiceOf(services, l.desc));
+    if (zero) return toast(`«${zero.desc}» está en S/ 0. ${FREE_ONLY_MSG}`);
+    const items: PlanItem[] = lines.map((l) => ({ id: uid(), name: qtyName(l.desc, l.qty), total: 1, done: 0, price: lineTotal(l), paid: 0, at: todayISO(), ...(!(lineTotal(l) > 0) ? { free: true } : {}) }));
     plansStore.update((all) => ({ ...all, [patient.id]: addItems(all[patient.id], items) }));
     toast(`${pl.name} agregado al plan de tratamiento de ${patient.name} (${items.length} ${items.length === 1 ? "tratamiento" : "tratamientos"}, 1 sesión cada uno: ajústalas en el plan)`);
   }

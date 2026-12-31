@@ -15,6 +15,8 @@ import { CorregirPago } from "./PaymentFix";
 import { confirmarAnulacion } from "@/lib/sunat/void-guard";
 import { type EmittedDoc, type FreeLines, abrirComprobante, anularComprobante, documentosDe, emitirComprobante, itemsOf, vigente } from "@/lib/sunat/client";
 import type { CustomerDocType, FreeCode } from "@/lib/sunat/types";
+import { FREE_LABEL, FREE_ORDER } from "@/lib/sunat/free-labels";
+import { freeServiceOf, mediaStore, resolveMedia } from "@/lib/media";
 import { anamnesisStore } from "@/lib/clinical";
 import { boletaCustomer, isMinorRecord } from "@/lib/age";
 import { todayISO } from "@/lib/dates";
@@ -24,13 +26,6 @@ import { toast } from "@/lib/toast";
 const field = { padding: "10px 12px", minHeight: 44, borderRadius: 10, border: "1px solid var(--line)", fontFamily: "inherit", fontSize: 14, background: "var(--surface, #fff)", color: "inherit" } as const;
 const link = { cursor: "pointer", background: "transparent", border: 0, padding: 0, color: "inherit", textDecoration: "underline", fontWeight: 700, fontSize: 13, fontFamily: "inherit" } as const;
 const NAME: Record<string, string> = { "01": "Factura", "03": "Boleta", "07": "Nota de crédito" };
-/** Motivos de entrega gratuita (catálogo 07 de SUNAT). */
-const FREE_LABEL: Record<FreeCode, string> = {
-  "16": "Entrega a trabajadores · gravado (16)", "15": "Bonificación · gravado (15)", "12": "Donación · gravado (12)", "11": "Premio · gravado (11)", "13": "Retiro · gravado (13)", "14": "Publicidad · gravado (14)",
-  "21": "Transferencia gratuita · exonerado (21)",
-  "34": "Convenio colectivo · inafecto (34)", "31": "Bonificación · inafecto (31)", "32": "Retiro · inafecto (32)", "33": "Muestras médicas · inafecto (33)", "35": "Premio · inafecto (35)", "36": "Publicidad · inafecto (36)", "37": "Transferencia gratuita · inafecto (37)",
-};
-const FREE_ORDER: FreeCode[] = ["16", "15", "12", "11", "13", "14", "21", "34", "31", "32", "33", "35", "36", "37"];
 
 /** Emite, reimprime y anula (nota de crédito) la boleta o factura electrónica de los cobros de una cita. Solo con la base remota activa. */
 export default function EmitirSunat({ group, defaultName, anularCobro = false }: { group: SessionGroup; defaultName: string; /** muestra también «Anular cobro» (para las vistas que no tienen su propio botón de anulación) */ anularCobro?: boolean }) {
@@ -72,7 +67,14 @@ export default function EmitirSunat({ group, defaultName, anularCobro = false }:
   const guardianMissing = billed.error;
   const customer = () => billed.customer;
   const freeLines = group.lines.filter((p) => p.amount === 0);
-  const freeOf = (id: number) => freeCfg[id] ?? { code: "16" as FreeCode, ref: "" };
+  // Valores propuestos: los del servicio marcado «Sin costo» (valor de mercado y motivo), editables al emitir.
+  const freeOf = (id: number) => {
+    if (freeCfg[id]) return freeCfg[id];
+    const concept = group.lines.find((p) => p.id === id)?.concept ?? "";
+    const sv = freeServiceOf(resolveMedia(mediaStore.get()).services, concept);
+    const qty = Number(/×(\d+)$/.exec(concept)?.[1] ?? 1);
+    return { code: sv?.freeCode ?? ("16" as FreeCode), ref: sv?.freeRef ? String(Math.round(sv.freeRef * qty * 100) / 100) : "" };
+  };
   const refOf = (id: number) => parseFloat(freeOf(id).ref.replace(",", "."));
   const freeMissing = freeLines.some((p) => !(refOf(p.id) > 0));
   const free = (): FreeLines => Object.fromEntries(freeLines.map((p) => [p.id, { code: freeOf(p.id).code, refUnitPrice: Math.round(refOf(p.id) * 100) / 100 }]));
